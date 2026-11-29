@@ -1903,6 +1903,21 @@ body.theme-gaming #dash-goal-board .dgm-body { padding-bottom: 26px; }
 .dgm-pickbox .dgm-list button.span i { background: #FDEBB8; }
 .dgm-pickbox .dgm-list span { flex: 1; font-weight: 700; }
 body.theme-gaming .dgm-pickbox .dgm-list button { border: 2px solid #2F3A5C; border-radius: 0; box-shadow: 2px 2px 0 rgba(47,58,92,.35); }
+/* 인사이트 집필 활동: 장르별 글자수는 한 줄에 5칸 이상, 칸이 좁으면 숫자를 줄인다 (폰은 2칸) */
+#tab-tax .grid.wa-genres { grid-template-columns: repeat(var(--wa-n, 5), minmax(0, 1fr)); gap: 8px; container-type: inline-size; }
+#tab-tax .wa-genres > div { min-width: 0; padding-left: 8px; padding-right: 6px; }
+#tab-tax .wa-genres .wa-num { font-size: clamp(10px, 2.5cqw, 14px); white-space: nowrap; letter-spacing: -.02em; }
+@media (max-width: 767px) { #tab-tax .grid.wa-genres { grid-template-columns: repeat(2, minmax(0, 1fr)); } #tab-tax .wa-genres .wa-num { font-size: 14px; } }
+/* 인사이트의 목표 메모: 대시보드 것과 같은 모양, 자리만 카드 칸에 맞춤 */
+#tax-memo-board { display: flex; flex-direction: column; min-width: 0; padding-top: 14px; }
+html body #tax-memo-board > .dgb-goals.dgb-goals { display: block; margin: 0; }
+html body #tax-memo-board .dgb-goals > .dgb-items.dgb-items { width: auto; margin-top: 0; }
+html body #tax-memo-board .dgb-items .dgb-add.dgb-add { display: block; width: calc(100% - 86px); }
+/* 견출지: 인사이트 '집필 활동' 큰 카드는 크림색 */
+html body.theme-label:not(.theme-candy) #tab-tax .glass-card.eb-writing.eb-writing { background: #FFFAEB !important; }
+/* 대시보드 MONTHLY 는 모든 테마에서 한 줄에 4달 (좁은 창 2달, 폰 1달) */
+#dash-goal-board .tlm-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1099px) { #dash-goal-board .tlm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) { #dash-goal-board .dgb-hl { flex-wrap: wrap; row-gap: 4px; } #dash-goal-board .tlm-grid { grid-template-columns: minmax(0, 1fr); } }
 /* LABEL YEARLINE START (연간 일정 견출지 = 흰 라벨, 2026-11-28 사용자 선택 1번) */
 .tl-band { display: none; }
@@ -17965,8 +17980,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (badge) {
                 // 알약: N종 M권(웹툰 제외 권수 = 본편 volumes + 외전 수) / 옆 괄호: 출간일이 지난 것만 센 종·권
                 const todayStr = getYYYYMMDD(new Date());
-                const isWt = w => w.genre && w.genre.includes('웹툰');
                 const done = d => !!d && d <= todayStr;
+                const isWt = w => w.genre && w.genre.includes('웹툰');
                 const nonWebtoon = worksToShow.filter(w => !isWt(w));
                 const totalVols = nonWebtoon.reduce((sum, w) => sum + (parseInt(w.volumes) || 1) + (w.extras || []).length, 0);
                 const pubWorks = worksToShow.filter(w => !w.isPending && done(w.publishDate));
@@ -18305,7 +18320,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const today = new Date().toISOString().slice(0, 10);
             return !w.isPending && !!w.publishDate && w.publishDate <= today;
         }
-        // 웹툰 카드 전용 출간일 표시: 출간 완료는 초록, 출간 예정은 핑크, 둘 다 굵기 없음
+        // 작품 수·권수 집계용 (본편·외전/후속권 각각): 출간일이 지났거나 '완결' 체크했으면 출간한 것으로 센다 (2026-11-29 사용자 요청)
+        function isCountedReleased(x) { return !!x.isFinished || isWebtoonPublished(x); }
+        function countedDate(x) { return String(x.publishDate || x.pendingMonth || ''); }   // 어느 해로 셀지: 출간일, 없으면 예정 달
+        function isCountedInYear(x, year) { return isCountedReleased(x) && countedDate(x).startsWith(year + '-'); }
+        function isCountedThisYear(x) { return isCountedInYear(x, new Date().getFullYear()); }
+        // 조건에 맞는 권수: 본편은 volumes, 외전·후속권은 한 권씩 각자 판정
+        function releasedVolumes(w, test = isCountedReleased) { return (test(w) ? (parseInt(w.volumes) || 1) : 0) + (w.extras || []).filter(test).length; }
+        // 웹툰 카드 전용 출간일 표시:출간 완료는 초록, 출간 예정은 핑크, 둘 다 굵기 없음
         function webtoonDateDisplayHTML(w) {
             if (isWebtoonPublished(w)) {
                 return `<span style="color:#475569;font-weight:500;">${w.publishDate} 런칭</span>`;
@@ -19321,7 +19343,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const today = new Date().toISOString().slice(0, 10);
                 const nx = (w.extras || []).filter(e => e.publishDate && e.publishDate > today).sort((a, b) => a.publishDate.localeCompare(b.publishDate))[0];
                 if (nx) return `<span style="color:#ec4899;font-weight:500;">${escapeHtml(nx.name || '외전')} ${nx.publishDate}</span>`;
-                const pd = (w.extras || []).filter(e => e.isPending && !e.isFinished).sort((a, b) => (a.pendingMonth || '9999').localeCompare(b.pendingMonth || '9999'))[0];
+                const pd = (w.extras || []).filter(e => !isWebtoonPublished(e) && !(e.publishDate > today)).sort((a, b) => (a.pendingMonth || '9999').localeCompare(b.pendingMonth || '9999'))[0];
                 if (pd) return `<span style="color:#ec4899;font-weight:500;">${escapeHtml(pd.name || '외전')} ${getPendingLabel(pd)}</span>`;
             }
             if (isWebtoonPublished(w)) {
@@ -19415,7 +19437,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const days = target ? Math.round((Date.parse(target) - Date.parse(today)) / 86400000) : null;
             const dday = days !== null && days >= 0
                 ? `<span class="gq-dday">${published ? esc(next.name || '외전') + ' ' : ''}${days ? 'D-' + days : 'D-DAY'}</span>`
-                : (published && (w.extras || []).some(e => e.isPending && !e.isFinished)) ? '<span class="gq-dday">출간 예정</span>'
+                : (published && (w.extras || []).some(e => !isWebtoonPublished(e))) ?'<span class="gq-dday">출간 예정</span>'
                 : `<span class="gq-dday${published ? ' clear' : ''}">${published ? (isLabelQuestCard() ? '출간 완료' : 'CLEAR ★') : '출간 예정'}</span>`;
             const count = (a, b) => (!a && !b) ? '' : `${Number(a || 0).toLocaleString()} / ${Number(b || 0).toLocaleString()}자`;
             // 아래 부분 = 아이템 칸 (웹툰 카드와 같은 모양): 출판사 / 비율 / 글자수 / 선인세 / 프로모션 / 외전·후속권
@@ -19574,9 +19596,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             let filtered = allWorks;
             if (workManageViewFilter === 'published') filtered = allWorks.filter(isWebtoonPublished);
             else if (workManageViewFilter === 'upcoming') {
-                // 본편이 이미 나왔어도 외전·후속권 출간일이 아직 안 왔으면 '출간 예정'에 같이 보여준다
-                const today = new Date().toISOString().slice(0, 10);
-                filtered = allWorks.filter(w => !isWebtoonPublished(w) || (w.extras || []).some(e => (e.publishDate && e.publishDate > today) || (e.isPending && !e.isFinished)));
+                // 본편이 이미 나왔어도 외전·후속권 출간일이 아직 안 왔으면 '출간 예정'에 같이 보여준다 (완결 체크와 상관없이 출간일 기준)
+                filtered = allWorks.filter(w => !isWebtoonPublished(w) || (w.extras || []).some(e => !isWebtoonPublished(e)));
             }
             filtered = sortWorkManageWorks(filtered);
             if (workManageViewFilter === 'upcoming' && workManageSortMode !== 'genre') {
@@ -19584,7 +19605,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const today = new Date().toISOString().slice(0, 10);
                 const key = w => {
                     if (!isWebtoonPublished(w)) return sortKeyDate(w);
-                    const next = (w.extras || []).map(e => e.publishDate && e.publishDate > today ? e.publishDate : (e.isPending && !e.isFinished && e.pendingMonth ? e.pendingMonth + '-01' : '')).filter(Boolean).sort()[0];
+                    const next = (w.extras || []).map(e => e.publishDate && e.publishDate > today ? e.publishDate : (e.isPending && e.pendingMonth ?e.pendingMonth + '-01' : '')).filter(Boolean).sort()[0];
                     return next ? '1_' + next : sortKeyDate(w);
                 };
                 filtered = [...filtered].sort((a, b) => key(a).localeCompare(key(b)));
@@ -22209,15 +22230,16 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             monthlyChars.forEach((v, i) => { if (v > bestMonthVal) { bestMonthVal = v; bestMonthIdx = i; } });
             const dailyAvg = daysWithRecord > 0 ? Math.round(yearCharTotal / daysWithRecord) : 0;
 
-            // 올해 출간작 (본편 + 외전), 출간일 기준
+            // 올해 출간작 (본편 + 외전·후속권 각각): 출간일이 지났거나 완결 체크한 것
             const published = [];
             masterWorks.forEach(w => {
-                if (w.publishDate && w.publishDate.startsWith(prefix) && !w.isPending) {
-                    published.push({ title: w.title, genre: w.genre, publisher: w.publisher, date: w.publishDate });
+                if (w.contractBroken) return;
+                if (isCountedInYear(w, year)) {
+                    published.push({ title: w.title, genre: w.genre, publisher: w.publisher, date: countedDate(w) });
                 }
                 (w.extras || []).forEach(ex => {
-                    if (ex.publishDate && ex.publishDate.startsWith(prefix)) {
-                        published.push({ title: `${w.title} [${ex.name}]`, genre: w.genre, publisher: w.publisher, date: ex.publishDate });
+                    if (isCountedInYear(ex, year)) {
+                        published.push({ title: `${w.title} [${ex.name}]`, genre: w.genre, publisher: w.publisher, date: countedDate(ex) });
                     }
                 });
             });
@@ -22474,12 +22496,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     <h4 data-eyebrow="writing" class="text-sm font-bold text-slate-600 mb-3 flex items-center gap-2"><i class="fa-solid fa-keyboard text-blue-500"></i> 집필 활동</h4>
                     <div class="flex items-center gap-1 mb-4">${renderMonthBarsHtml(d)}</div>
                     <div class="grid grid-cols-4 gap-3 text-sm">
+                        <div class="rounded-xl p-3" style="background:#f8fafc;"><p class="text-[11px] mb-1" style="color:#94a3b8;">연간 누적 글자수</p><p class="font-bold" style="color:#334155;">${d.yearCharTotal.toLocaleString()}자</p></div>
+                        <div class="rounded-xl p-3" style="background:#f8fafc;"><p class="text-[11px] mb-1" style="color:#94a3b8;">기록한 날</p><p class="font-bold" style="color:#334155;">${d.daysWithRecord}일</p></div>
                         <div class="rounded-xl p-3" style="background:#f8fafc;"><p class="text-[11px] mb-1" style="color:#94a3b8;">일평균 글자수</p><p class="font-bold" style="color:#334155;">${d.dailyAvg.toLocaleString()}자</p></div>
                         <div class="rounded-xl p-3" style="background:#f8fafc;"><p class="text-[11px] mb-1" style="color:#94a3b8;">가장 많이 쓴 달</p><p class="font-bold" style="color:#334155;">${d.bestMonthIdx >= 0 ? MONTH_NAMES_KO[d.bestMonthIdx] + ` (${d.bestMonthVal.toLocaleString()}자)` : '-'}</p></div>
-                        <div class="rounded-xl p-3" style="background:#f8fafc;"><p class="text-[11px] mb-1" style="color:#94a3b8;">기록한 날</p><p class="font-bold" style="color:#334155;">${d.daysWithRecord}일</p></div>
-                        <div class="rounded-xl p-3" style="background:#f8fafc;"><p class="text-[11px] mb-1" style="color:#94a3b8;">연간 누적 글자수</p><p class="font-bold" style="color:#334155;">${d.yearCharTotal.toLocaleString()}자</p></div>
-                        ${(d.charGenreList || []).map(([g, chars]) => `<div class="rounded-xl p-3" style="background:var(--primary-light);"><p class="text-[11px] mb-1 truncate" style="color:var(--primary);">${escapeHtml(g)}</p><p class="font-bold" style="color:var(--primary);">${chars.toLocaleString()}자</p></div>`).join('')}
                     </div>
+                    ${(d.charGenreList || []).length ? `<div class="grid grid-cols-4 gap-3 text-sm mt-3 wa-genres" style="--wa-n:${Math.max(5, d.charGenreList.length)}">
+                        ${d.charGenreList.map(([g, chars]) => `<div class="rounded-xl p-3" style="background:var(--primary-light);"><p class="text-[11px] mb-1 truncate" style="color:var(--primary);">${escapeHtml(g)}</p><p class="font-bold wa-num" style="color:var(--primary);">${chars.toLocaleString()}자</p></div>`).join('')}
+                    </div>` : ''}
                 </div>`;
         }
         function renderTopWorksCardHtml(d, extraClass){
@@ -22528,7 +22552,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     <div class="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                         <p class="text-xs font-bold mb-2" style="color:var(--primary)">${escapeHtml(grp.genre)} <span class="text-slate-400 font-normal">${grp.items.length}건</span></p>
                         <div class="space-y-1">
-                            ${grp.items.map(p => `<div class="flex items-center justify-between text-sm"><span class="text-slate-700 font-medium truncate">${escapeHtml(p.title)}</span><span class="text-[11px] text-slate-400 shrink-0 ml-2">${p.date.slice(5)}</span></div>`).join('')}
+                            ${grp.items.map(p => `<div class="flex items-center justify-between text-sm"><span class="text-slate-700 font-medium truncate">${escapeHtml(p.title)}</span><span class="text-[11px] text-slate-400 shrink-0 ml-2">${p.date.length === 7 ? Number(p.date.slice(5)) + '월' : p.date.slice(5)}</span></div>`).join('')}
                         </div>
                     </div>`).join('') + `</div>`;
 
@@ -22646,68 +22670,21 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             }
             return taxGoalItems[year];
         }
+        // 인사이트의 목표 메모 = 대시보드의 목표 메모와 같은 부품·같은 디자인 (2026-11-29)
         function renderTaxGoalMemoList(){
-            const wrap = document.getElementById('tax-goal-memo-list');
-            if (!wrap) return;
-            const items = getYearGoalItems(taxViewYear);
-            if (items.length === 0) {
-                wrap.innerHTML = `<p class="text-xs text-slate-400 leading-relaxed">예: 신작 2개 연재 시작 · 1편 완결 · 누적 50만자 쓰기 같은 올해 목표를 한 줄씩 추가해보세요.</p>`;
-                return;
-            }
-            wrap.innerHTML = items.map(it => `
-                <div class="flex items-center gap-2 group/item rounded-xl px-2.5 py-2 -mx-2.5 transition-colors ${it.done ? 'bg-emerald-50' : 'hover:bg-white/60'}">
-                    <button onclick="toggleTaxGoalItem('${it.id}')" class="shrink-0 w-5 h-5 flex items-center justify-center" title="${it.done ? '완료 취소' : '완료 처리'}">
-                        <i class="fa-solid ${it.done ? 'fa-circle-check' : 'fa-circle'} ${it.done ? 'text-emerald-500' : 'text-slate-300'} text-base"></i>
-                    </button>
-                    <span class="flex-1 text-sm ${it.done ? 'text-emerald-700' : 'text-slate-600'} cursor-pointer" onclick="toggleTaxGoalItem('${it.id}')">${escapeHtml(it.text)}</span>
-                    ${it.done ? '<span class="shrink-0 text-[11px] font-bold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full">달성 완료!</span>' : ''}
-                    <button onclick="deleteTaxGoalItem('${it.id}')" class="no-print shrink-0 opacity-0 group-hover/item:opacity-100 transition-opacity text-slate-300 hover:text-rose-500 text-xs px-1" title="삭제"><i class="fa-solid fa-xmark"></i></button>
-                </div>`).join('');
+            const box = document.getElementById('tax-memo-board'); if (!box) return;
+            try { dgbMirrorCss(); } catch (e) { console.error(e); }
+            box.innerHTML = `<div class="dgb-goals">${dgbMemoHtml(taxViewYear, true)}</div>`;
         }
-        function toggleTaxGoalItem(id){
-            const items = getYearGoalItems(taxViewYear);
-            const it = items.find(x => x.id === id);
-            if (!it) return;
-            it.done = !it.done;
-            save(true);
-            renderTaxGoalMemoList();
+        // 대시보드용 CSS(#dash-goal-board …, 모든 테마)가 인사이트 목표 메모에도 똑같이 걸리게 선택자를 넓힌다 (우선순위는 그대로)
+        function dgbMirrorCss() {
+            const walk = rules => { for (const r of rules) {
+                if (r.selectorText) { const t = r.selectorText; if (t.includes('#dash-goal-board') && !t.includes('#tax-memo-board')) r.selectorText = t.replace(/#dash-goal-board/g, ':is(#dash-goal-board, #tax-memo-board)'); }
+                else if (r.cssRules) walk(r.cssRules);
+            } };
+            for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch (e) {} }   // 다른 주소의 글꼴 CSS 는 못 읽으니 건너뜀
         }
-        function deleteTaxGoalItem(id){
-            const items = getYearGoalItems(taxViewYear);
-            taxGoalItems[taxViewYear] = items.filter(x => x.id !== id);
-            save(true);
-            renderTaxGoalMemoList();
-        }
-        function showTaxGoalItemInput(){
-            const wrap = document.getElementById('tax-goal-item-inputwrap');
-            if (!wrap) return;
-            wrap.classList.remove('hidden');
-            const input = document.getElementById('tax-goal-item-input');
-            if (input) input.focus();
-        }
-        function hideTaxGoalItemInput(){
-            const wrap = document.getElementById('tax-goal-item-inputwrap');
-            if (!wrap) return;
-            wrap.classList.add('hidden');
-            const input = document.getElementById('tax-goal-item-input');
-            if (input) input.value = '';
-        }
-        function addTaxGoalItem(){
-            const input = document.getElementById('tax-goal-item-input');
-            if (!input) return;
-            const text = input.value.trim();
-            if (!text) { hideTaxGoalItemInput(); return; }
-            const items = getYearGoalItems(taxViewYear);
-            items.push({ id: genTaxGoalItemId(), text, done: false });
-            input.value = '';
-            save(true);
-            renderTaxGoalMemoList();
-            input.focus();
-        }
-        function handleTaxGoalItemKeydown(e){
-            if (e.key === 'Enter') { e.preventDefault(); addTaxGoalItem(); }
-            else if (e.key === 'Escape') { e.preventDefault(); hideTaxGoalItemInput(); }
-        }
+
         // ── 올해 글자수 목표 ──
         function setCharGoal(val){
             const g = Number(String(val).replace(/[^0-9]/g,'')) || 0;
@@ -22844,15 +22821,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     const amt = Number(d[w.id]) || 0;
                     if (!amt) return;
                     const y = ym.slice(0, 4);
-                    const Y = years[y] || (years[y] = { adv: 0, fresh: 0, old: 0, unknown: 0, lastMonth: 0 });
+                    const Y = years[y] || (years[y] = { adv: 0, fresh: 0, old: 0, unknown: 0, lastMonth: 0, works: { fresh: {}, old: {}, adv: {}, unknown: {} } });
                     Y.lastMonth = Math.max(Y.lastMonth, Number(ym.slice(5, 7)));
                     const a = adv[ym] || 0;
-                    Y.adv += a;
+                    const put = (k, v) => { Y[k] += v; if (v) Y.works[k][w.id] = (Y.works[k][w.id] || 0) + v; };   // 펼쳐 보기용 작품별 금액
+                    put('adv', a);
                     const roy = amt - a;
                     if (!roy) return;
-                    if (pIdx === null) Y.unknown += roy;
-                    else if (ymToIdx(ym) - pIdx >= 12) Y.old += roy;
-                    else Y.fresh += roy;
+                    put(pIdx === null ? 'unknown' : (ymToIdx(ym) - pIdx >= 12 ? 'old' : 'fresh'), roy);
                 });
             });
             return Object.entries(years).sort((a, b) => a[0].localeCompare(b[0])).map(([year, Y]) => {
@@ -22913,17 +22889,34 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 : dvRows + `<p class="text-[11px] text-slate-400 mt-3">※ 집필 기록은 ${dayVal.firstDate || '-'}부터 있어요. 수익은 지금까지 들어온 금액(선인세 포함)이라 최근 출간작은 앞으로 더 올라가요.${dayVal.writtenNoIncome ? ` 아직 수입이 없는 집필작 ${dayVal.writtenNoIncome}개는 빠졌어요.` : ''}</p>`;
 
             // ── 3) 신작 의존도 ──
-            const seg = (v, total, color, label) => v > 0 ? `<div data-k="${label}" style="width:${v / total * 100}%;background:${color}" class="no-seg h-full flex items-center justify-center overflow-hidden" title="${label} ${won(v)} (${Math.round(v / total * 100)}%)">${v / total >= 0.09 ? `<span class="text-[10px] font-bold text-white px-1 whitespace-nowrap">${Math.round(v / total * 100)}%</span>` : ''}</div>` : '';
+            const seg = (v, total, color, label) => v > 0 ? `<div data-k="${label}" style="width:${v / total * 100}%;background:${color}" class="no-seg h-full flex items-center justify-center overflow-hidden">${v / total >= 0.09 ? `<span class="text-[10px] font-bold text-white px-1 whitespace-nowrap">${Math.round(v / total * 100)}%</span>` : ''}</div>` : '';
             const C_OLD = '#94a3b8', C_ADV = '#f59e0b', C_UNK = '#cbd5e1';
             const nowY = String(new Date().getFullYear());
+            // 연도 줄을 누르면 펼쳐지는 작품 매출: 신작 · 구작 · 선인세 탭으로 나눠 본다
+            const noDetail = r => {
+                const cats = [['fresh', '신작', 'var(--primary)'], ['old', '구작', C_OLD], ['adv', '선인세', C_ADV], ['unknown', '출간일 없음', C_UNK]]
+                    .filter(([k]) => k !== 'unknown' || Object.keys(r.works[k]).length);   // '출간일 없음'은 있을 때만
+                const saved = newOldTab[r.year];
+                const cur = cats.some(c => c[0] === saved) ? saved : (cats.find(([k]) => Object.keys(r.works[k]).length) || cats[0])[0];
+                const tabs = cats.map(([k, label]) => `<button type="button" data-k="${k}" onclick="setNewOldTab('${r.year}','${k}')" class="no-tab px-3 py-1 rounded-md text-xs font-bold transition-all ${k === cur ? 'bg-white shadow-sm text-slate-700' : 'text-slate-400 hover:text-slate-600'}">${label}</button>`).join('');
+                const panes = cats.map(([k, label, color]) => {
+                    const list = Object.entries(r.works[k]).sort((a, b) => b[1] - a[1]);
+                    return `<div class="no-pane ${k === cur ? '' : 'hidden'}" data-k="${k}">
+                        <div class="flex items-center justify-between gap-2 pb-1 border-b border-slate-100"><span class="flex items-center gap-1.5 text-xs font-bold text-slate-700"><span class="no-sw w-2.5 h-2.5 rounded-sm" data-k="${label.split(' ')[0]}" style="background:${color}"></span>${label} <span class="font-normal text-slate-400">${list.length}작품</span></span><span class="text-xs font-bold text-slate-700 whitespace-nowrap">${won(r[k])} <span class="font-normal text-slate-400">${Math.round(r[k] / r.total * 100)}%</span></span></div>
+                        ${list.length ? list.map(([id, v]) => { const w = masterWorks.find(x => x.id === id) || {}; return `<div class="flex items-center justify-between gap-2 py-1"><span class="flex items-center gap-1.5 min-w-0">${badge(w.genre || '')}<span class="text-xs text-slate-600 truncate" title="${escapeHtml(w.title || '')}">${escapeHtml(w.title || '')}</span></span><span class="text-xs text-slate-600 whitespace-nowrap shrink-0">${won(v)}</span></div>`; }).join('') : '<p class="text-xs text-slate-400 py-2">내역이 없어요.</p>'}
+                    </div>`;
+                }).join('');
+                return `<div class="inline-flex items-center gap-1 bg-slate-100 rounded-lg p-1 mb-2 flex-wrap">${tabs}</div>${panes}`;
+            };
             const noRows = newOld.map(r => `
-                <div class="flex items-center gap-3 py-1.5">
-                    <span class="w-20 shrink-0 text-xs font-bold text-slate-600">${r.year}년${r.year === nowY ? `<span class="block text-[10px] font-normal text-slate-400">${r.lastMonth}월까지</span>` : ''}</span>
-                    <div class="no-bar flex-1 h-6 rounded-lg overflow-hidden flex bg-slate-100">
+                <div class="flex items-center gap-3 py-1.5 cursor-pointer" role="button" tabindex="0" onclick="toggleNewOldYear('${r.year}')" onkeydown="if(event.key==='Enter')toggleNewOldYear('${r.year}')">
+                    <span class="w-20 shrink-0 text-xs font-bold text-slate-600"><i class="fa-solid ${newOldOpen.has(r.year) ? 'fa-chevron-down' : 'fa-chevron-right'} no-chev text-[9px] text-slate-400 mr-1" data-y="${r.year}"></i>${r.year}년${r.year === nowY ? `<span class="block text-[10px] font-normal text-slate-400">${r.lastMonth}월까지</span>` : ''}</span>
+                    <div class="no-bar flex-1 h-6 rounded-lg overflow-hidden flex bg-slate-100" onmousemove="showNewOldTip(event,'${r.year}',${r.fresh},${r.old},${r.adv},${r.unknown})" onmouseleave="hideWriterDayTip()">
                         ${seg(r.fresh, r.total, 'var(--primary)', '신작')}${seg(r.old, r.total, C_OLD, '구작')}${seg(r.adv, r.total, C_ADV, '선인세')}${seg(r.unknown, r.total, C_UNK, '출간일 없음')}
                     </div>
                     <span class="w-24 shrink-0 text-right text-xs font-bold text-slate-700">${man(r.total)}원</span>
-                </div>`).join('');
+                </div>
+                <div class="no-detail ${newOldOpen.has(r.year) ? '' : 'hidden'} rounded-lg bg-white border border-slate-100 px-3 pt-2 pb-1 mb-2" data-y="${r.year}">${noDetail(r)}</div>`).join('');
             const cur = newOld.find(r => r.year === nowY), prev = newOld.find(r => r.year === String(Number(nowY) - 1));
             const oldPct = r => r && r.total ? Math.round(r.old / r.total * 100) : null;
             let noTip = '';
@@ -23089,6 +23082,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             </div>`;
 
             const goalSectionHtml = `
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="glass-card p-6 relative group">
                 <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
                     <h3 data-eyebrow="income goal" class="text-sm font-bold text-slate-500 flex items-center gap-2"><i class="fa-solid fa-bullseye text-amber-500"></i> ${taxViewYear} 수익 목표</h3>
@@ -23105,7 +23099,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 </div>
                 <div id="tax-goal-label" class="text-base text-slate-500 mt-2">순수익 <b class="text-slate-700">₩ ${taxFmt(net)}</b> / 목표 ₩ ${taxFmt(goal)} <span class="text-emerald-600 font-bold">(${pct}%)</span></div>
             </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div class="rounded-2xl p-6 relative group" style="background:var(--primary-light); border:1px solid var(--glass-border);">
                     <div class="flex items-center justify-between mb-3">
                         <h3 data-eyebrow="char goal" class="text-sm font-bold flex items-center gap-2" style="color:var(--primary)"><i class="fa-solid fa-keyboard"></i> ${taxViewYear} 글자수 목표</h3>
@@ -23121,18 +23114,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     </div>
                     <div id="char-goal-label" class="text-xs text-slate-500 mt-2">누적 <b class="text-slate-700">${charTotal.toLocaleString()}자</b> / 목표 ${charGoal.toLocaleString()}자 <span class="text-emerald-600 font-bold">(${charPct}%)</span></div>
                 </div>
-                <div class="rounded-2xl p-6 relative group" style="background:var(--primary-light); border:1px solid var(--glass-border);">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 data-eyebrow="notes" class="text-sm font-bold flex items-center gap-2" style="color:var(--primary)"><i class="fa-solid fa-pen-to-square"></i> ${taxViewYear} 목표 메모</h3>
-                        <button onclick="showTaxGoalItemInput()" class="no-print shrink-0 w-7 h-7 rounded-lg text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity" style="background:var(--primary)" title="목표 추가"><i class="fa-solid fa-plus text-xs"></i></button>
-                    </div>
-                    <div id="tax-goal-memo-list" class="flex flex-col gap-0.5 mb-1"></div>
-                    <div id="tax-goal-item-inputwrap" class="hidden flex items-center gap-2 no-print mt-2">
-                        <input id="tax-goal-item-input" type="text" placeholder="목표를 입력하고 Enter (예: 신작 2개 연재 시작)" onkeydown="handleTaxGoalItemKeydown(event)" class="flex-1 p-2.5 bg-white/80 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-[var(--primary)]">
-                        <button onclick="addTaxGoalItem()" class="shrink-0 w-9 h-9 rounded-lg text-white flex items-center justify-center" style="background:var(--primary)" title="추가"><i class="fa-solid fa-check"></i></button>
-                    </div>
-                </div>
             </div>
+            <div id="tax-memo-board"></div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 ${renderWritingActivityCardHtml(yearSummaryD)}
                 ${renderTopWorksCardHtml(yearSummaryD)}
@@ -24114,23 +24097,25 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (k === 'inc') incomeGoals[yr] = g; else charGoals[yr] = g;
             _dgbEdit = ''; save(true); renderDashGoalBoard(true);
         }
-        function dgbToggleItem(id) { const it = getYearGoalItems(dgbYr()).find(x => x.id === id); if (!it) return; it.done = !it.done; save(true); renderDashGoalBoard(true); }
-        function dgbEditItem(id, span) {
-            const it = getYearGoalItems(dgbYr()).find(x => x.id === id); if (!it || span.querySelector('input')) return;
+        function dgbMemoYr(inTax) { return inTax ? taxViewYear : dgbYr(); }
+        function dgbMemoRedraw() { renderDashGoalBoard(true); renderTaxGoalMemoList(); }
+        function dgbToggleItem(id, inTax) { const it = getYearGoalItems(dgbMemoYr(inTax)).find(x => x.id === id); if (!it) return; it.done = !it.done; save(true); dgbMemoRedraw(); }
+        function dgbEditItem(id, span, inTax) {
+            const it = getYearGoalItems(dgbMemoYr(inTax)).find(x => x.id === id); if (!it || span.querySelector('input')) return;
             const inp = document.createElement('input'); inp.type = 'text'; inp.value = it.text;
             inp.style.cssText = 'width:100%;min-width:0;font:inherit;color:inherit;background:rgba(255,255,255,.7);border:0;border-bottom:1px dashed #999;outline:none;padding:0 2px;';
             let fin = false;
-            const done = ok => { if (fin) return; fin = true; const t = inp.value.trim(); if (ok && t && t !== it.text) { it.text = t; save(true); } renderDashGoalBoard(true); };
+            const done = ok => { if (fin) return; fin = true; const t = inp.value.trim(); if (ok && t && t !== it.text) { it.text = t; save(true); } dgbMemoRedraw(); };
             inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') done(false); };
             inp.onblur = () => done(true);
             span.textContent = ''; span.appendChild(inp); inp.focus(); inp.select();
         }
-        function dgbDelItem(id) { const yr = dgbYr(); taxGoalItems[yr] = getYearGoalItems(yr).filter(x => x.id !== id); save(true); renderDashGoalBoard(true); }
-        function dgbAddItem(inp) {
+        function dgbDelItem(id, inTax) { const yr = dgbMemoYr(inTax); taxGoalItems[yr] = getYearGoalItems(yr).filter(x => x.id !== id); save(true); dgbMemoRedraw(); }
+        function dgbAddItem(inp, inTax) {
             const t = inp.value.trim(); if (!t) return;
-            getYearGoalItems(dgbYr()).push({ id: genTaxGoalItemId(), text: t, done: false });
-            save(true); renderDashGoalBoard(true);
-            const n = document.getElementById('dgb-newitem'); if (n) n.focus();
+            getYearGoalItems(dgbMemoYr(inTax)).push({ id: genTaxGoalItemId(), text: t, done: false });
+            save(true); dgbMemoRedraw();
+            const n = document.getElementById((inTax ? 'tax' : 'dgb') + '-newitem'); if (n) n.focus();
         }
         function dgbAddCard(gi) {
             const pen = dgbGroups()[gi]; if (!pen) return;
@@ -24206,6 +24191,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (bi >= 0) workIdeas.cards.splice(bi, 0, c); else workIdeas.cards.push(c);
             save(true); renderDashGoalBoard(true);
         }
+        // 목표 메모 한 장 (대시보드 · 인사이트 공용). inTax = 인사이트에 그리는 것
+        function dgbMemoHtml(yr, inTax) {
+            const t = inTax ? 'true' : 'false';
+            return `<div class="dgb-items"><div class="dgb-memotitle"><img class="dgb-pin" src="deco/free-icon-love-arrow-7721890.png" alt=""><b>목표 메모</b></div><div class="dgb-itl">
+                    ${getYearGoalItems(yr).map((it, i) => `<div class="dgb-item${it.done ? ' done' : ''}" style="--c:${DMB_COLORS[i % DMB_COLORS.length]};--rot:${[-1.2, 1, -0.6, 1.4][i % 4]}deg"><button type="button" class="dgb-chk" onclick="dgbToggleItem('${it.id}',${t})" title="${it.done ? '완료 취소' : '완료'}">${it.done ? '✓' : ''}</button><span class="dgb-itx" onclick="dgbEditItem('${it.id}',this,${t})" title="클릭해서 수정" style="cursor:text">${escapeHtml(it.text)}</span><button type="button" class="dgb-x" onclick="dgbDelItem('${it.id}',${t})" title="지우기">✕</button></div>`).join('')}
+                    </div><input id="${inTax ? 'tax' : 'dgb'}-newitem" class="dgb-add" placeholder="적고 Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();dgbAddItem(this,${t})}">
+                </div>`;
+        }
         function renderDashGoalBoard(force) {
             const box = document.getElementById('dash-goal-board'); if (!box) return;
             const ae = document.activeElement;
@@ -24236,10 +24229,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const goalHtml = `<div class="dgb-goals">
                 ${goalRow('inc', '수익 목표', pct(net, goal), `순수익 <b>₩ ${taxFmt(net)}</b> / 목표 ₩ ${taxFmt(goal)} <em>${goal > 0 ? '(' + pct(net, goal) + '%)' : ''}</em>`, goal, DGB_ART.coin, pct(net, goal))}
                 ${goalRow('chr', '글자수 목표', pct(chars, cg), `누적 <b>${chars.toLocaleString()}자</b> / 목표 ${cg.toLocaleString()}자 <em>${cg > 0 ? '(' + pct(chars, cg) + '%)' : ''}</em>`, cg, DGB_ART.pencil, pct(chars, cg))}
-                <div class="dgb-items"><div class="dgb-memotitle"><img class="dgb-pin" src="deco/free-icon-love-arrow-7721890.png" alt=""><b>목표 메모</b></div><div class="dgb-itl">
-                    ${items.map((it, i) => `<div class="dgb-item${it.done ? ' done' : ''}" style="--c:${DMB_COLORS[i % DMB_COLORS.length]};--rot:${[-1.2, 1, -0.6, 1.4][i % 4]}deg"><button type="button" class="dgb-chk" onclick="dgbToggleItem('${it.id}')" title="${it.done ? '완료 취소' : '완료'}">${it.done ? '✓' : ''}</button><span class="dgb-itx" onclick="dgbEditItem('${it.id}',this)" title="클릭해서 수정" style="cursor:text">${escapeHtml(it.text)}</span><button type="button" class="dgb-x" onclick="dgbDelItem('${it.id}')" title="지우기">✕</button></div>`).join('')}
-                    </div><input id="dgb-newitem" class="dgb-add" placeholder="적고 Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();dgbAddItem(this)}">
-                </div></div>`;
+                ${dgbMemoHtml(yr, false)}</div>`;
             const groups = dgbGroups();
             const _hid = workIdeas.hidden || [];
             const cols = groups.map((g, gi) => {
@@ -24282,11 +24272,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             Object.entries(monthlyData).forEach(([mKey, data]) => { const parts = mKey.split('-'); if (parts.length !== 2) return; const y = parseInt(parts[0]), m = parseInt(parts[1]); Object.entries(data).forEach(([wId, val]) => { const w = masterWorks.find(x => x.id === wId); if (w) { const sales = calculateGrossSales(val, w.rate, w); totalProfit += val; totalSales += sales; genreStats[w.genre] = (genreStats[w.genre] || 0) + val; workStats[wId] = (workStats[wId] || 0) + (Number(val)||0); if (!workStatsByYear[y]) workStatsByYear[y] = {}; workStatsByYear[y][wId] = (workStatsByYear[y][wId] || 0) + (Number(val)||0); if (yearTotals[y]) yearTotals[y][w.genre] = (yearTotals[y][w.genre] || 0) + val; if (y === targetDashYear) { monthlyStats[m-1][w.genre] = (monthlyStats[m-1][w.genre] || 0) + val; yearProfit += val; yearSales += sales; } if (y === prevDashYear) { prevYearProfit += val; } if (mKey === targetDashMonthKey) { thisMonthProfit += val; thisMonthSales += sales; } if (mKey === prevMonthKey) { prevMonthProfit += val; } if (mKey === prevMonth2Key) { prevMonth2Profit += val; } } }); });
             document.getElementById('stat-total').innerText = `₩ ${formatCurrency(totalProfit)}`; const _sts=document.getElementById('stat-total-sales'); if(_sts) _sts.innerText = `₩ ${formatCurrency(totalSales)}`; document.getElementById('stat-year-profit').innerText = `₩ ${formatCurrency(yearProfit)}`; const _sys=document.getElementById('stat-year-sales'); if(_sys) _sys.innerText = `₩ ${formatCurrency(yearSales)}`; document.getElementById('dashboard-year-label').innerText = targetDashYear; document.getElementById('dashboard-month-label').innerText = dashMonthOffset === 0 ? "이번 달" : `${targetMonthDate.getFullYear()}년 ${targetMonthDate.getMonth() + 1}월`; document.getElementById('stat-month-profit').innerText = `₩ ${formatCurrency(thisMonthProfit)}`; const _sms=document.getElementById('stat-month-sales'); if(_sms) _sms.innerText = `₩ ${formatCurrency(thisMonthSales)}`; const _liveWorks = masterWorks.filter(w => !w.contractBroken); /* 계약 파기 작품은 작품 수에서 뺀다 */ document.getElementById('stat-works-count').innerText = _liveWorks.length; const _nonWt=_liveWorks.filter(w=>!(w.genre&&w.genre.includes('웹툰')));
             const _totalVols=_nonWt.reduce((s,w)=>s+(parseInt(w.volumes)||1)+(w.extras||[]).length,0);
-            const _pubNonWt=_nonWt.filter(w=>isWebtoonPublished(w));
-            const _pubVols=_pubNonWt.reduce((s,w)=>s+(parseInt(w.volumes)||1)+(w.extras||[]).length,0);
-            const _pubAll=_liveWorks.filter(w=>isWebtoonPublished(w)).length; /* all-pubdate: 모든 장르 */ /* wt-pubdate: 웹툰은 출간일이 오늘 이전일 때만 출간(웹툰 관리 탭과 같은 기준) */
+            const _pubVols=_nonWt.reduce((s,w)=>s+releasedVolumes(w),0);
+            const _pubAll=_liveWorks.filter(w=>isCountedReleased(w)).length; /* 모든 장르: 출간일이 지났거나 완결 체크 */
             const _volEl=document.getElementById('stat-works-volumes');
-            const _unpubAll=_liveWorks.length-_pubAll; const _unpubVols=_totalVols-_pubVols; const _pendingPart=_unpubAll>0?` / 출간 예정 ${_unpubAll}종 ${_unpubVols}권`:''; const _subText=`(출간 ${_pubAll}종 ${_pubVols}권${_pendingPart})`; if(_volEl) _volEl.innerHTML=`${_totalVols}권<span style="display:block;color:#94a3b8;font-weight:500;font-size:11px;text-align:right;margin-top:1px;white-space:normal;line-height:1.3">${_subText}</span>`;
+            const _unpubAll=_liveWorks.length-_pubAll; const _unpubVols=_totalVols-_pubVols; const _pendingPart=(_unpubAll>0||_unpubVols>0)?` / 출간 예정 ${_unpubAll>0?_unpubAll+'종 ':''}${_unpubVols}권`:''; const _subText=`(출간 ${_pubAll}종 ${_pubVols}권${_pendingPart})`; if(_volEl) _volEl.innerHTML=`${_totalVols}권<span style="display:block;color:#94a3b8;font-weight:500;font-size:11px;text-align:right;margin-top:1px;white-space:normal;line-height:1.3">${_subText}</span>`;
             // prev year/month + 연 평균
             const _pyl = document.getElementById('stat-prev-year-label'); if (_pyl) _pyl.innerText = prevDashYear;
             const _pyp = document.getElementById('stat-prev-year-profit'); if (_pyp) _pyp.innerText = `₩ ${formatCurrency(prevYearProfit)}`;
@@ -24311,17 +24300,16 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const count = genreCounts[g.name] || 0; if (count === 0) return '';
                 const isWebtoon = g.name.includes('웹툰');
                 const works = _liveWorks.filter(w => w.genre === g.name);
-                const publishedWorks = works.filter(w => isWebtoonPublished(w));
-                const pubCount = publishedWorks.length;
-                const _thisYrWorks = publishedWorks.filter(w => String(w.publishDate || '').startsWith(String(new Date().getFullYear()))); const _thisYrPub = _thisYrWorks.length; const _thisYrVols = _thisYrWorks.reduce((s, w) => s + (parseInt(w.volumes)||1) + (w.extras||[]).length, 0); const _yrLine = `<span class="shrink-0 whitespace-nowrap" style="font-size:10.5px;font-weight:700;color:#8a6508;background:#FFEFA8;padding:1px 7px;border-radius:99px" title="올해 출간한 작품">올해 ${_thisYrPub}종${isWebtoon ? '' : ' ' + _thisYrVols + '권'}</span>`;
+                const pubCount = works.filter(w => isCountedReleased(w)).length;
+                const _thisYrPub = works.filter(w => isCountedThisYear(w)).length; const _thisYrVols = works.reduce((s, w) => s + releasedVolumes(w, isCountedThisYear), 0);const _yrLine = `<span class="shrink-0 whitespace-nowrap" style="font-size:10.5px;font-weight:700;color:#8a6508;background:#FFEFA8;padding:1px 7px;border-radius:99px" title="올해 출간한 작품">올해 ${_thisYrPub}종${isWebtoon ? '' : ' ' + _thisYrVols + '권'}</span>`;
 
                 if (!isWebtoon) {
                     const totalVols = works.reduce((s, w) => s + (parseInt(w.volumes)||1) + (w.extras||[]).length, 0);
-                    const pubVols = publishedWorks.reduce((s, w) => s + (parseInt(w.volumes)||1) + (w.extras||[]).length, 0);
+                    const pubVols = works.reduce((s, w) => s + releasedVolumes(w), 0);
                     const pendingCount = count - pubCount;
                     const pendingVols = totalVols - pubVols;
                     const mainText = `${count}종 ${totalVols}권`;
-                    const pendingPart = pendingCount > 0 ? ` / 출간 예정 ${pendingCount}종 ${pendingVols}권` : '';
+                    const pendingPart = (pendingCount > 0 || pendingVols > 0) ? ` / 출간 예정 ${pendingCount > 0 ? pendingCount + '종 ' : ''}${pendingVols}권` : '';
                     const subText = `(출간 ${pubCount}종 ${pubVols}권${pendingPart})`;
                     return `<div class="py-1">
                         <div class="flex justify-between items-center gap-2">
@@ -31458,6 +31446,35 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
         function hideWriterDayTip() { const tip = document.getElementById('pay-tooltip'); if(tip) tip.classList.add('hidden'); }
         // 인사이트 탭 "집필 활동" 월별 막대그래프 툴팁 (네이티브 title 속성은 모바일 터치에서 안 떠서 커스텀으로)
+        // 인사이트 '신작 의존도' 막대에 마우스를 올리면 그 해의 항목별 금액
+        function showNewOldTip(e, year, fresh, old, adv, unknown) {
+            const tip = document.getElementById('pay-tooltip'); const content = document.getElementById('pay-tooltip-content'); if (!tip || !content) return;
+            const total = fresh + old + adv + unknown;
+            const line = (k, v) => v ? `<div class="flex justify-between gap-3 text-xs text-slate-600"><span>${k}</span><span class="font-bold whitespace-nowrap">₩ ${taxFmt(v)} (${Math.round(v / total * 100)}%)</span></div>` : '';
+            content.innerHTML = `<div class="text-xs font-bold text-slate-700 mb-1">${year}년 · 합계 ₩ ${taxFmt(total)}</div>${line('신작', fresh)}${line('구작', old)}${line('선인세', adv)}${line('출간일 없음', unknown)}`;
+            tip.classList.remove('hidden');
+            const tw = tip.offsetWidth || 224, th = tip.offsetHeight || 80;
+            let left = e.clientX + 14, top = e.clientY + 14;
+            if (left + tw > window.innerWidth - 8) left = e.clientX - tw - 14;
+            if (top + th > window.innerHeight - 8) top = e.clientY - th - 14;
+            tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px';
+        }
+        const newOldOpen = new Set();   // 펼쳐 둔 연도 (다시 그려도 유지)
+        const newOldTab = {};   // 연도별로 보고 있던 탭
+        function setNewOldTab(year, k) {
+            newOldTab[year] = k;
+            document.querySelectorAll(`.no-detail[data-y="${year}"]`).forEach(d => {
+                d.querySelectorAll('.no-pane').forEach(p => p.classList.toggle('hidden', p.dataset.k !== k));
+                d.querySelectorAll('.no-tab').forEach(b => { const on = b.dataset.k === k; ['bg-white', 'shadow-sm', 'text-slate-700'].forEach(c => b.classList.toggle(c, on)); ['text-slate-400', 'hover:text-slate-600'].forEach(c => b.classList.toggle(c, !on)); });
+            });
+            try { hxScan(); } catch (e) {}   // 눌린 탭 표시(테마 CSS)를 다시 맞춤
+        }
+        function toggleNewOldYear(year) {
+            const open = !newOldOpen.has(year); open ? newOldOpen.add(year) : newOldOpen.delete(year);
+            document.querySelectorAll(`.no-detail[data-y="${year}"]`).forEach(d => d.classList.toggle('hidden', !open));
+            document.querySelectorAll(`.no-chev[data-y="${year}"]`).forEach(i => { i.classList.toggle('fa-chevron-down', open); i.classList.toggle('fa-chevron-right', !open); });
+            hideWriterDayTip();
+        }
         function showInsightMonthTip(e, i, v) {
             const tip = document.getElementById('pay-tooltip'); const content = document.getElementById('pay-tooltip-content'); if (!tip || !content) return;
             content.innerHTML = `<div class="text-xs font-bold text-slate-700">${MONTH_NAMES_KO[i]} · ${Number(v).toLocaleString()}자</div>`;

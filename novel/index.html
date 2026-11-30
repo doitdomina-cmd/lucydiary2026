@@ -4846,6 +4846,7 @@ $('#editor-grid').addEventListener('click', async e => {
     }
     if (a === 'copy') { openCopy(p.active); return; }
     if (a === 'history') { openHistory(p.active); return; }
+    if (a === 'ol-full') { olFullEdit(get(p.active)); return; }
     if (a === 'outline') { setWL(W => { W.hideOutline = !W.hideOutline; }); renderEditors(); return; }
     if (a === 'phrases') { setWL(W => { W.hidePh = !W.hidePh; }); renderEditors(); return; }
     if (a === 'spell') { openSpellPanel(p.active); return; }
@@ -5595,6 +5596,24 @@ function wbFullEdit(n) {
     const vv = window.visualViewport, fit = () => { if (vv) { el.style.height = vv.height + 'px'; el.style.top = vv.offsetTop + 'px'; } };
     const close = () => { vv && vv.removeEventListener('resize', fit); vv && vv.removeEventListener('scroll', fit); el.remove(); wbHistSave(); try { renderNotes(); } catch (_) {} };
     if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); } // 키보드가 올라와도 아래 버튼이 가려지지 않게
+    el.addEventListener('click', e => {
+        if (e.target.closest('[data-fe="close"]')) close();
+        if (e.target.closest('[data-fe="copy"]')) { const t = ta.value; (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast('복사했어요.'), () => { ta.select(); try { document.execCommand('copy'); toast('복사했어요.'); } catch (_) {} }); }
+    });
+    ta.focus({ preventScroll: true }); const L = ta.value.length; try { ta.setSelectionRange(L, L); } catch (_) {}
+}
+// 회차 트릿을 화면 가득 열어서 보기·쓰기 (메모 전체 화면과 같은 창. 뒤로 가기·✕로 닫음)
+function olFullEdit(it) {
+    if (!it || $('.wb-fe')) return;
+    const el = document.createElement('div'); el.className = 'wb-fe';
+    el.innerHTML = `<div class="wfe-head"><i class="ic ic-notebook-text"></i> <b>${esc(it.title || '이 회차')}</b> 트릿</div>
+        <textarea class="wfe-ta" data-id="${it.id}" data-field="summary" placeholder="이 회차에서 쓸 내용을 적어 두세요.">${esc(it.summary || '')}</textarea>
+        <div class="wfe-dock"><button class="wfe-b" data-fe="copy" title="트릿 복사"><i class="ic ic-copy"></i></button><button class="wfe-b wfe-close" data-fe="close" title="닫기"><i class="ic ic-x"></i></button></div>`;
+    document.body.appendChild(el);
+    const ta = $('.wfe-ta', el);
+    const vv = window.visualViewport, fit = () => { if (vv) { el.style.height = vv.height + 'px'; el.style.top = vv.offsetTop + 'px'; } };
+    const close = () => { vv && vv.removeEventListener('resize', fit); vv && vv.removeEventListener('scroll', fit); el.remove(); $$(`.outline textarea[data-id="${it.id}"][data-field="summary"]`).forEach(t => { t.value = it.summary || ''; }); };
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
     el.addEventListener('click', e => {
         if (e.target.closest('[data-fe="close"]')) close();
         if (e.target.closest('[data-fe="copy"]')) { const t = ta.value; (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast('복사했어요.'), () => { ta.select(); try { document.execCommand('copy'); toast('복사했어요.'); } catch (_) {} }); }
@@ -9674,7 +9693,7 @@ function planMd(pl) {
 function outlineHtml(it, showOl = true, showPh = true) {
     return `<aside class="outline${showOl ? '' : ' ph-only'}"${pref.olW ? ` style="width:${pref.olW}px"` : ''}><div class="ol-grip" title="끌어서 칸 너비 조절 (두 번 누르면 원래대로)"></div>
         ${showPh ? `<div class="ph-box">${phInner()}</div>` : ''}
-        ${showOl ? `<div class="ol-head"><i class="ic ic-notebook-text"></i> <b>${esc(it.title || '이 회차')}</b> 트릿<span style="flex:1"></span><button class="mini" data-a="outline" title="트릿 칸 닫기">✕</button></div>
+        ${showOl ? `<div class="ol-head"><i class="ic ic-notebook-text"></i> <b>${esc(it.title || '이 회차')}</b> 트릿<span style="flex:1"></span><button class="mini" data-a="ol-full" title="트릿을 전체 화면으로 보기" aria-label="전체 화면"><i class="ic ic-maximize-2"></i></button><button class="mini" data-a="outline" title="트릿 칸 닫기">✕</button></div>
         <textarea data-id="${it.id}" data-field="summary" placeholder="이 회차에서 쓸 내용을 적어 두세요.">${esc(it.summary || '')}</textarea>
         <div class="ol-note">본문에는 안 들어가요 · 타임라인 카드와 같은 내용</div>` : ''}</aside>`;
 }

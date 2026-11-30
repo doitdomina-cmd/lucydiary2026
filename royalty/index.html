@@ -5045,6 +5045,8 @@ html body.theme-gaming #dash-goal-board .dgb-addc:hover { background: #FFF1BF; }
             flex-shrink: 0; box-sizing: border-box;
             margin: auto 0;
         }
+        /* 스케줄 세부 일정 창: 작품 선택의 장르 버튼이 스크롤 없이 한 줄에 들어가게 넓게 */
+        #task-schedule-modal .modal-content { max-width: 720px; }
         .modal-content.modal-lg {
             max-width: 1100px;
             height: calc(100vh - 48px);
@@ -13228,8 +13230,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             <div class="space-y-4">
                 <div>
                     <div class="flex justify-between items-center mb-1">
-                        <label class="text-sm font-bold text-slate-600">작품 선택</label>
-                        <div id="task-modal-genre-tabs" class="flex gap-1 overflow-x-auto custom-scrollbar pb-1"></div>
+                        <label class="text-sm font-bold text-slate-600 whitespace-nowrap shrink-0 mr-3">작품 선택</label>
+                        <div id="task-modal-genre-tabs" class="flex flex-wrap justify-end gap-1 min-w-0 pb-1"></div>
                     </div>
                     <select id="task-work-select" class="w-full p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:border-indigo-400 transition-all"></select>
                 </div>
@@ -17914,7 +17916,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             // oldDate에 자동 등록된 태스크가 있으면 제거
             if (oldDate && taskSchedules[oldDate]) {
                 taskSchedules[oldDate] = taskSchedules[oldDate].filter(t => 
-                    !(t.workId === work.id && t.isAutoManuscript)
+                    !(t.workId === work.id && t.isAutoManuscript && !t.extraId)
                 );
                 if (taskSchedules[oldDate].length === 0) delete taskSchedules[oldDate];
             }
@@ -17922,7 +17924,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (newDate) {
                 if (!taskSchedules[newDate]) taskSchedules[newDate] = [];
                 // 이미 같은 작품의 자동 태스크가 있으면 추가 안 함
-                const exists = taskSchedules[newDate].some(t => t.workId === work.id && t.isAutoManuscript);
+                const exists = taskSchedules[newDate].some(t => t.workId === work.id && t.isAutoManuscript && !t.extraId);
                 if (!exists) {
                     taskSchedules[newDate].push({
                         id: 'ts_auto_' + work.id,
@@ -31548,31 +31550,35 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     const old = taskSchedules[dateStr][idx];
                     taskSchedules[dateStr][idx] = { ...old, id: currentEditTaskId, date: dateStr, workId, category, memo, isCompleted };
                     if (old.workId !== workId) { delete taskSchedules[dateStr][idx].isAutoManuscript; delete taskSchedules[dateStr][idx].extraId; }
+                    linkManuscriptTask(taskSchedules[dateStr][idx]);
                 }
             } else {
                 // 같은 작품의 '완고 입고'가 이미 다른 날에 있으면: 그걸 이 날로 옮길지 묻는다 (작품 정보의 완고 입고일도 같이 바뀜)
-                const olds = category === '완고 입고' && workId ? Object.entries(taskSchedules).flatMap(([d, list]) => d === dateStr ? [] : (list || []).filter(t => t.workId === workId && t.category === '완고 입고').map(t => ({ d, t }))) : [];
+                const olds = category === '완고 입고' && workId ? Object.entries(taskSchedules).flatMap(([d, list]) => d === dateStr ? [] : (list || []).filter(t => taskTargetKey(t.workId, t.extraId) === taskTargetKey(workId) && t.category === '완고 입고').map(t => ({ d, t }))) : [];
                 if (olds.length) {
                     if (!taskSchedules[dateStr].length) delete taskSchedules[dateStr];
                     askManuscriptMoveChoice(workId, olds, dateStr).then(ch => {
                         if (ch == null) return;   // 취소: 창은 그대로
                         if (!taskSchedules[dateStr]) taskSchedules[dateStr] = [];
-                        if (ch === 'both') taskSchedules[dateStr].push({ id: 'ts_' + Date.now() + Math.floor(Math.random()*1000), date: dateStr, workId, category, memo, isCompleted });
+                        if (ch === 'both') {
+                            const added = { id: 'ts_' + Date.now() + Math.floor(Math.random()*1000), date: dateStr, workId, category, memo, isCompleted };
+                            taskSchedules[dateStr].push(added); linkManuscriptTask(added);
+                        }
                         else {
                             const o = olds[ch]; const list = taskSchedules[o.d] || [];
                             const i = list.indexOf(o.t); if (i > -1) list.splice(i, 1);
                             if (!list.length) delete taskSchedules[o.d];
                             o.t.date = dateStr; if (memo.trim()) o.t.memo = memo; o.t.isCompleted = isCompleted;
                             taskSchedules[dateStr].push(o.t);
-                            syncManuscriptDateFromTask(o.t);
+                            linkManuscriptTask(o.t);
                         }
                         save(); closeTaskModal(); renderTaskCalendar();
                     });
                     return;
                 }
-                taskSchedules[dateStr].push({
-                    id: 'ts_' + Date.now() + Math.floor(Math.random()*1000), date: dateStr, workId, category, memo, isCompleted
-                });
+                const added = { id: 'ts_' + Date.now() + Math.floor(Math.random()*1000), date: dateStr, workId, category, memo, isCompleted };
+                taskSchedules[dateStr].push(added);
+                linkManuscriptTask(added);
             }
 
             save(); closeTaskModal(); renderTaskCalendar();
@@ -31580,7 +31586,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         // 완고 입고가 이미 있을 때 선택창: 옮길 카드의 번호(olds 안 순서) / 'both'(둘 다 두기) / null(취소)
         function askManuscriptMoveChoice(workId, olds, newDate) {
             return new Promise(resolve => {
-                const w = masterWorks.find(x => x.id === workId) || {};
+                const w = masterWorks.find(x => x.id === String(workId).split('::')[0]) || {};
                 const md = d => { const [, m, dd] = String(d).split('-'); return `${Number(m)}월 ${Number(dd)}일`; };
                 const esc = t => String(t ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
                 const exName = t => { if (!t.extraId) return ''; const ex = (w.extras || []).find(e => e.id === t.extraId); return ex ? ` (${esc(ex.title || '외전')})` : ' (외전)'; };
@@ -31780,17 +31786,26 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             } catch(err) {}
         }
 
-        // 스케줄 관리에서 자동 등록된 '완고 입고' 카드를 옮기면 작품(외전) 정보의 완고 입고일도 같이 바꾼다
-        function syncManuscriptDateFromTask(item) {
-            if (!item || !item.isAutoManuscript || !item.workId || !item.date) return;
-            const w = masterWorks.find(x => x.id === item.workId);
-            if (!w) return;
-            if (item.extraId) {
-                const ex = (w.extras || []).find(e => e.id === item.extraId);
-                if (ex) ex.manuscriptDate = item.date;
-            } else {
-                w.manuscriptDate = item.date;
-            }
+        // 작품 선택값('작품id' 또는 '작품id::외전id')과 자동 카드(workId + extraId)를 같은 모양으로 비교
+        function taskTargetKey(workId, extraId) {
+            const [wid, exid] = String(workId || '').split('::');
+            return wid + '::' + (exid || extraId || '');
+        }
+        // 직접 만든 '완고 입고' 카드: 그 작품(외전)에 연결된 카드가 아직 없으면 이 카드를 연결하고 작품 정보의 완고 입고일을 이 날로 바꾼다
+        function linkManuscriptTask(item) {
+            if (!item || item.category !== '완고 입고' || !item.workId || !item.date) return;
+            const [wid, exid] = taskTargetKey(item.workId, item.extraId).split('::');
+            const w = masterWorks.find(x => x.id === wid);
+            if (!w || String(w.genre || '').includes('웹툰')) return;
+            const ex = exid ? (w.extras || []).find(e => e.id === exid) : null;
+            if (exid && !ex) return;
+            const autoId = ex ? 'ts_auto_extra_' + ex.id : 'ts_auto_' + w.id;
+            const others = Object.values(taskSchedules).flatMap(list => list || []).filter(t => t !== item && t.id === autoId);
+            if (others.some(t => t.isAutoManuscript)) return;
+            others.forEach((t, i) => { t.id = 'ts_' + Date.now() + '_' + i; });
+            item.id = autoId; item.isAutoManuscript = true; item.workId = w.id;
+            if (ex) { item.extraId = ex.id; if (!String(item.memo || '').trim()) item.memo = `[${ex.name}]`; ex.manuscriptDate = item.date; }
+            else { delete item.extraId; w.manuscriptDate = item.date; }
         }
         function handleTaskDrop(e, cell) {
             e.preventDefault(); cell.classList.remove('cal-drag-over');
@@ -31807,7 +31822,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     
                     if(!taskSchedules[targetDate]) taskSchedules[targetDate] = [];
                     taskSchedules[targetDate].push(item);
-                    syncManuscriptDateFromTask(item);
+                    linkManuscriptTask(item);
                     save(); renderTaskCalendar();
                 }
             } catch(err) {}
@@ -31869,7 +31884,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const data = JSON.parse(e.dataTransfer.getData('text/plain'));
                 if (data.type !== 'task') return;
                 if (moveScheduleItem(taskSchedules, data, targetDate, targetId, insertAfter)) {
-                    syncManuscriptDateFromTask((taskSchedules[targetDate] || []).find(x => x.id === data.id));
+                    if (data.originDate !== targetDate) linkManuscriptTask((taskSchedules[targetDate] || []).find(x => x.id === data.id));
                     save(); renderTaskCalendar();
                 }
             } catch(err) {}

@@ -33633,25 +33633,55 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }, 60000);
         if (ipcRenderer) setTimeout(() => novelAutoSync(0), 8000);   // PC: 켜지고 조금 뒤 (데이터 파일은 이미 읽음)
 
-        // PC 미니창의 '작업실에서 가져오기': 그 날 하루를 기억해 둔 연결(없으면 같은 제목)로 바로 가져온다 (창의 기본값처럼 이미 적힌 칸도 바꿈)
-        async function novelImportDay(ds) {
-            const res = await novelFetchSessions(novelShiftDay(ds, -1), novelShiftDay(ds, 1));
-            if (!res || !res.ok) return { ok: false, error: (res && res.error) || '' };
-            const all = novelSessionsToSlots(res.days || [], res.docTitles), slots = all[ds] ? { [ds]: all[ds] } : {};
-            const items = novelTargetItems(), map = {}, missing = [];
-            Object.entries(slots[ds] || {}).forEach(([wid, hours]) => {
-                map[wid] = novelResolveKey(wid, res.works, items);
-                if (!map[wid] && novelSavedKey(wid, items) !== '' && Object.values(hours).some(n => n > 0)) missing.push(novelKeyTitle(wid, res.works) || '이름 없는 작품');
+        // PC 미니창의 '작업실에서 가져오기' 확인창: 불러오기(preview) → 연결 확인 → 가져오기(apply). 위 창과 같은 규칙
+        let _miniNovelState = null;
+        async function novelMiniRequest(req) {
+            if (req.action === 'apply') {
+                const st = _miniNovelState; if (!st) return { ok: false, error: '다시 불러와 주세요' };
+                const map = {};
+                (req.rows || []).forEach(({ wid, val, auto }) => {
+                    map[wid] = val;
+                    if (val || auto || Object.prototype.hasOwnProperty.call(novelWorkMap, wid)) novelWorkMap[wid] = val;
+                });
+                const { filled, skipped, report } = novelApplySlots(st, map, !!req.overwrite);
+                save(); novelRedrawWriter();
+                const items = novelTargetItems(), multiDay = st.from !== st.to;
+                const cellTxt = ([d, h, n]) => `${multiDay ? d.slice(5).replace('-', '/') + ' ' : ''}${h}시 +${Number(n).toLocaleString()}`;
+                const lines = Object.entries(report).map(([k, r]) => ({
+                    key: k, name: (items.find(it => it.id === k) || {}).displayTitle || k,
+                    filled: r.fill.reduce((a, x) => a + x[2], 0), fill: r.fill.map(cellTxt).join(' · '), skip: r.skip.map(cellTxt).join(' · ')
+                }));
+                return { ok: true, filled, skipped, lines };
+            }
+            _miniNovelState = null;
+            const base = new Date(req.ds + 'T00:00:00');
+            let from = req.ds, to = req.ds, label = writerGetKoreanDate(base);
+            if (req.range === 'month') { from = novelDayKey(new Date(base.getFullYear(), base.getMonth(), 1)); to = novelDayKey(new Date(base.getFullYear(), base.getMonth() + 1, 0)); label = `${base.getFullYear()}년 ${base.getMonth() + 1}월`; }
+            else if (req.range === 'range') {
+                from = req.from; to = req.to;
+                if (!from || !to) return { ok: false, error: '시작 날짜와 끝 날짜를 모두 골라 주세요.' };
+                if (from > to) [from, to] = [to, from];
+                if ((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5 > 366) return { ok: false, error: '기간은 1년까지만 고를 수 있어요.' };
+                const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+                label = from === to ? md(from) : `${md(from)} ~ ${md(to)}`;
+            }
+            const res = await novelFetchSessions(novelShiftDay(from, -1), novelShiftDay(to, 1));
+            if (!res || !res.ok) return { ok: false, error: '작업실 기록을 못 불러왔어요. ' + ((res && res.error) || '') };
+            const all = novelSessionsToSlots(res.days || [], res.docTitles), slots = {};
+            Object.keys(all).forEach(d => { if (d >= from && d <= to) slots[d] = all[d]; });
+            const totals = {};
+            Object.values(slots).forEach(byW => Object.entries(byW).forEach(([wid, hours]) => { totals[wid] = (totals[wid] || 0) + Object.values(hours).reduce((a, b) => a + b, 0); }));
+            _miniNovelState = { from, to, slots };
+            const items = novelTargetItems();
+            const rows = Object.keys(totals).filter(w => totals[w] > 0).sort((a, b) => totals[b] - totals[a]).map(wid => {
+                const auto = novelAutoFor(wid, res.works, items), saved = novelSavedKey(wid, items);
+                return { wid, title: novelKeyTitle(wid, res.works) || '(이름 없는 작품)', total: totals[wid], auto, cur: saved !== null ? saved : auto };
             });
-            const snap = () => JSON.stringify(writerDailyData[ds] || null), before = snap();
-            const r = novelApplySlots({ from: ds, to: ds, slots }, map, true);
-            if (snap() !== before) { save(); novelRedrawWriter(); }
-            const found = Object.values(slots[ds] || {}).some(h => Object.values(h).some(n => n > 0));
-            return { ok: true, found, filled: r.filled, missing };
+            return { ok: true, label, nDays: Object.keys(slots).length, sum: rows.reduce((a, r) => a + r.total, 0), rows, items: items.map(it => ({ id: it.id, label: `[${it.genre}] ${it.displayTitle}` })) };
         }
-        if (ipcRenderer) ipcRenderer.on('mini-novel-import', async (e, { id, date }) => {
+        if (ipcRenderer) ipcRenderer.on('mini-novel-import', async (e, { id, req }) => {
             let data;
-            try { data = await novelImportDay(date); } catch (err) { data = { ok: false, error: err.message || String(err) }; }
+            try { data = await novelMiniRequest(req); } catch (err) { data = { ok: false, error: err.message || String(err) }; }
             ipcRenderer.send('mini-novel-import-response', { id, data });
         });
 

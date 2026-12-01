@@ -2655,7 +2655,7 @@ body.theme-cozy .wsub-left .wsub-tab-item[style*="background"] > button:nth-chil
         #settle-cozy-hero .row { flex-wrap: wrap; column-gap: 16px; }
         #settle-main-card.settle-works #settle-head-right#settle-head-right > button { display: none !important; }
         #settle-main-card.settle-works #settle-works-total { display: inline; }
-        /* 작품별 수익 작품 한 칸: 상자 없이 번호 + 제목 밑 형광펜. 형광펜 색은 테마마다 */
+        /* 작품별 수익 작품 한 칸: 상자 없이 번호 + 제목 밑 형광펜. 형광펜 색은 장르마다(카드의 --sw-hl, GENRE_PICK) */
         #settle-main-card.settle-works .sw-cell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 6px; align-content: start; align-items: baseline; padding: 5px 2px; }
         /* 칸이 좁으면 제목이 한 글자씩 꺾이지 않게 금액을 제목 아랫줄로 */
         #settle-main-card.settle-works .sw-cell { container-type: inline-size; }
@@ -2666,12 +2666,6 @@ body.theme-cozy .wsub-left .wsub-tab-item[style*="background"] > button:nth-chil
         #settle-main-card.settle-works .sw-amt { font-size: 12.5px; font-weight: 800; white-space: nowrap; }
         #settle-main-card.settle-works .sw-sub { grid-column: 2 / -1; line-height: 1.3; margin-top: 2px; padding-left: 2px; word-break: keep-all; overflow-wrap: anywhere; }
         html body #settle-main-card.settle-works #settlement-schedule-list :is(.sw-title, .sw-no) { color: #3A3038 !important; -webkit-text-fill-color: #3A3038 !important; text-shadow: none !important; }
-        body.theme-label #settle-main-card { --sw-hl: #BFE6D3; }
-        body.theme-spiral #settle-main-card { --sw-hl: #FFE58A; }
-        body.theme-retro #settle-main-card { --sw-hl: #F8D68E; }
-        body.theme-gaming #settle-main-card { --sw-hl: #FFE27A; }
-        body.theme-galaxy #settle-main-card { --sw-hl: #F4C6D0; }
-        body.theme-candy #settle-main-card { --sw-hl: #FFD3E6; }
         /* 작품별 수익: 금액은 짙은 파랑, 출판사·출간일은 잘 보이는 진한 회색 (모든 테마) */
         html body #settle-main-card.settle-works #settlement-schedule-list :is(.sw-amt.sw-amt, .settle-month-card > div:first-child > span:last-child) { color: #1B2559 !important; -webkit-text-fill-color: #1B2559 !important; text-shadow: none !important; }
         html body #settle-main-card.settle-works #settlement-schedule-list .sw-sub.sw-sub { color: #5E5663 !important; -webkit-text-fill-color: #5E5663 !important; font-size: 11px !important; font-weight: 500; text-shadow: none !important; }
@@ -18798,6 +18792,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const el = document.getElementById('work-total-' + w.id); if (el) el.innerText = `₩ ${formatCurrency(wSum)}`;
             });
         }
+        // 사용자가 정한 장르 색: 현로 분홍 · BL 파랑 · 현로 초단 노랑 · BL 초단 민트 · 로판 초단 살구 · 웹툰 보라 (인사이트 장르 카드, 작품별 수익 형광펜)
+        const GENRE_PICK = { 'BL 장편': '#9CC7EC', '현로 장편': '#F2A9B8', '웹툰': '#B9A3E3', '현로 초단': '#F5D45E', 'BL 초단': '#8FD9C0', '로판 초단': '#FFBD99' };
         // 장르 색(흐린 색이어도)을 카드용 파스텔 3단계로: 바탕 / 중간(테이프·띠) / 진한 글자색
         function wkGenreTone(hex) {
             const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '';
@@ -23018,8 +23014,9 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const inner = w > 1 ? `repeat(auto-fill,minmax(max(min(135px,100%),calc((100% - ${(w - 1) * 8}px) / ${w})),1fr))` : 'minmax(0,1fr)';
                 const list = groups[g].sort((a, b) => (countedDate(a) || '9999').localeCompare(countedDate(b) || '9999')), sum = list.reduce((n, w) => n + sums[w.id], 0);
                 year += sum; count += list.length;
+                const hl = `color-mix(in srgb, ${GENRE_PICK[g] || ddayRawGenre(g, getGenreColor(g))} 62%, transparent)`;   // 형광펜 = 지정 장르 색, 그 밖의 장르는 설정 색
                 const rows = list.map((x, i) => `<div class="sw-cell cursor-default min-w-0" onmousemove="showSheetWorkTip(event,'${x.id}')" onmouseleave="hideSheetWorkTip()"><span class="sw-no">${i + 1}.</span><span class="sw-title min-w-0"><span class="sw-hl">${escapeHtml(x.title)}</span></span><span class="sw-amt">₩ ${formatCurrency(sums[x.id])}</span><span class="sw-sub">${settleWorkSub(x)}</span></div>`).join('');
-                return `<div class="bg-white border border-slate-200 rounded-2xl p-4 hover:shadow-xl transition-all duration-300 flex flex-col relative settle-month-card" style="width:calc((100% - ${(row.length - 1) * 16 + 1}px) * ${share})"><div class="flex justify-between items-center flex-wrap gap-x-2 gap-y-1 border-b border-slate-50 pb-3 shrink-0"><span class="text-sm font-black text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg select-none whitespace-nowrap">${escapeHtml(g)}</span><span class="text-sm font-bold whitespace-nowrap text-emerald-600">₩ ${formatCurrency(sum)}</span></div><div class="grid gap-2 mt-3" style="grid-template-columns:${inner}">${rows}</div></div>`;
+                return `<div class="bg-white border border-slate-200 rounded-2xl p-4 hover:shadow-xl transition-all duration-300 flex flex-col relative settle-month-card" style="width:calc((100% - ${(row.length - 1) * 16 + 1}px) * ${share});--sw-hl:${hl}"><div class="flex justify-between items-center flex-wrap gap-x-2 gap-y-1 border-b border-slate-50 pb-3 shrink-0"><span class="text-sm font-black text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg select-none whitespace-nowrap">${escapeHtml(g)}</span><span class="text-sm font-bold whitespace-nowrap text-emerald-600">₩ ${formatCurrency(sum)}</span></div><div class="grid gap-2 mt-3" style="grid-template-columns:${inner}">${rows}</div></div>`;
             }).join('') || `<div class="text-center py-20 text-slate-400" style="width:100%">정산 내역이 없습니다.</div>`;
             document.getElementById('settlement-year-display').innerText = settlementViewYear;
             document.getElementById('yearly-total-display').innerText = `₩ ${formatCurrency(year)}`;
@@ -25237,7 +25234,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const _gsOrder = ['BL 장편', '현로 장편', '웹툰', '현로 초단', 'BL 초단', '로판 초단'];
             const _gsRank = n => { const i = _gsOrder.indexOf(n); return i < 0 ? 99 : i; };
             // 이 카드의 장르 색(사용자 지정): 현로 초단 노랑 · BL 초단 민트 · 로판 초단 살구 · 웹툰 보라. 그 밖의 장르는 설정 색
-            const _gsColor = { 'BL 장편': '#9CC7EC', '현로 장편': '#F2A9B8', '웹툰': '#B9A3E3', '현로 초단': '#F5D45E', 'BL 초단': '#8FD9C0', '로판 초단': '#FFBD99' };
+            const _gsColor = GENRE_PICK;
             const _gsTile = g => {
                 const count = genreCounts[g.name] || 0; if (count === 0) return '';
                 const isWebtoon = g.name.includes('웹툰');

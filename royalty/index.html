@@ -1724,6 +1724,9 @@ html body #master-works-by-genre-container[data-card="galaxy"][data-card] > div.
 /* 순서대로 색이 돌던 장식도 장르 색으로: 캔디 젤리 테두리, 게이밍·스프링노트 그림자, 레트로 차양 줄무늬 */
 html body #master-works-by-genre-container[data-card="candy"][data-card] > div.bg-white.bg-white[data-gi] { border-color: var(--wg-deep) !important; box-shadow: inset 0 3px 2px rgba(255,255,255,.85), inset 0 -8px 8px var(--wg-mid), 0 4px 0 var(--wg-deep), 0 9px 12px rgba(150,90,150,.2) !important; }
 html body #master-works-by-genre-container:is([data-card="gaming"], [data-card="spiral"])[data-card] > div.bg-white.bg-white[data-gi] { box-shadow: 4px 5px 0 var(--wg-deep) !important; }
+        /* 웹툰 관리 카드 색 = 원작 장르 색 (순서대로 색이 돌지 않게, 2026-12-01). 캔디·게이밍은 원래 장르를 따름 */
+html body:is(.theme-label, .theme-retro):not(.theme-candy):not(.theme-gaming) #webtoon-manage-list#webtoon-manage-list [onclick^="openWebtoonManageModal"][style*="--wg-bg"] { background: var(--wg-bg) !important; background-image: none !important; }
+html body.theme-spiral:not(.theme-candy):not(.theme-gaming) #webtoon-manage-list#webtoon-manage-list [onclick^="openWebtoonManageModal"][style*="--wg-bg"] { --hdr: var(--wg-bg) !important; }
 /* 레트로: 차양 대신 출간 D-day 카드처럼 크림 판 + 장르 색 물방울 테두리 + 갈색 윤곽선 (2026-11-22 사용자 요청) */
 html body #master-works-by-genre-container[data-card="retro"][data-card] > div.bg-white.bg-white[data-gi] { background: linear-gradient(#FFF6E2, #FFF6E2) padding-box, radial-gradient(rgba(255,255,255,.95) 2.2px, transparent 2.7px) 1px 1px / 10px 10px border-box, color-mix(in srgb, var(--wg-mid) 55%, var(--wg-deep)) border-box !important; border: 9px solid transparent !important; border-radius: 18px !important; outline: none !important; box-shadow: 0 0 0 1.8px #6B4434, inset 0 0 0 1.2px rgba(107,68,52,.35), 2px 4px 0 rgba(107,68,52,.25) !important; padding-top: 12px !important; }
 html body #master-works-by-genre-container[data-card="retro"][data-card] > div.bg-white.bg-white[data-gi]::before { display: none !important; }
@@ -19190,6 +19193,11 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const orig = key ? masterWorks.find(x => x.id !== w.id && x.genre && !x.genre.includes('웹툰') && norm(x.title) === key) : null;
             return getGenreColor(orig ? orig.genre : w.genre);
         }
+        // 원작(같은 제목의 소설) 장르의 색 → 카드 색 변수(--wg-*). 원작이 없으면 웹툰 장르 색
+        function webtoonOriginGenreTone(w) {
+            const name = (genreList[webtoonOriginGenreIndex(w)] || {}).name;
+            return wkGenreTone(ddayRawGenre(name, webtoonOriginGenreColor(w) || '#E3D5B5'));
+        }
         function webtoonOriginGenreIndex(w) {
             const norm = t => String(t || '').replace(CONTRACT_BROKEN_SUFFIX, '').trim().toLowerCase();
             const key = norm(w.title);
@@ -19298,7 +19306,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 ? (pubName ? `${studioName} (${pubName})` : studioName)
                 : (pubName ? `(${pubName})` : '');
 
-            return `<div onclick="openWebtoonManageModal('${w.id}')" data-gi="${webtoonOriginGenreIndex(w)}" data-gv="${gvKeyIdx(webtoonOriginGenreIndex(w))}" style="background-color:#ffffff; --pen:${penColor || '#E3D5B5'}; --gc:${webtoonOriginGenreColor(w) || '#E3D5B5'}${gvCardVars((genreList[webtoonOriginGenreIndex(w)] || {}).name)}" class="rounded-xl border border-slate-200 p-4 cursor-pointer hover:shadow-md hover:border-emerald-300 transition-all relative group overflow-hidden">
+            return `<div onclick="openWebtoonManageModal('${w.id}')" data-gi="${webtoonOriginGenreIndex(w)}" data-gv="${gvKeyIdx(webtoonOriginGenreIndex(w))}" style="background-color:#ffffff; --pen:${penColor || '#E3D5B5'}; --gc:${webtoonOriginGenreColor(w) || '#E3D5B5'}${gvCardVars((genreList[webtoonOriginGenreIndex(w)] || {}).name)};${webtoonOriginGenreTone(w)}" class="rounded-xl border border-slate-200 p-4 cursor-pointer hover:shadow-md hover:border-emerald-300 transition-all relative group overflow-hidden">
                     ${headerBlock}
                     <div style="background-color:${bodyBg}" class="-mx-4 -mb-4 px-4 pb-4 pt-2.5 mt-1.5 rounded-b-xl">
                     <div class="space-y-1.5 text-[13px]">
@@ -33143,10 +33151,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         function writerMiniUpdateStats() {
             const ds = writerGetYYYYMMDD(writerViewDate);
             const dayTotal = writerGetDayTotal(ds);
-            // 그날 집필관리에 잡아둔 실제 목표를 쓴다 (없는 날만 기본 목표로 대체)
+            // 그날 집필관리에 잡아둔 실제 목표를 쓴다 (없는 날은 쓴 글자수만)
             const dayGoal = writerGetDayGoal(ds);
-            const goal = dayGoal > 0 ? dayGoal : writerGlobalDailyGoal;
-            document.getElementById('writer-mini-total').textContent = `${dayTotal.toLocaleString()} / ${goal.toLocaleString()}자`;
+            const goal = dayGoal;
+            document.getElementById('writer-mini-total').textContent = goal > 0 ? `${dayTotal.toLocaleString()} / ${goal.toLocaleString()}자` : `${dayTotal.toLocaleString()}자`;
             const pct = goal > 0 ? Math.min((dayTotal / goal) * 100, 100) : 0;
             document.getElementById('writer-mini-progress').style.width = pct + '%';
         }

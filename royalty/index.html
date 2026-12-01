@@ -33633,6 +33633,28 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }, 60000);
         if (ipcRenderer) setTimeout(() => novelAutoSync(0), 8000);   // PC: 켜지고 조금 뒤 (데이터 파일은 이미 읽음)
 
+        // PC 미니창의 '작업실에서 가져오기': 그 날 하루를 기억해 둔 연결(없으면 같은 제목)로 바로 가져온다 (창의 기본값처럼 이미 적힌 칸도 바꿈)
+        async function novelImportDay(ds) {
+            const res = await novelFetchSessions(novelShiftDay(ds, -1), novelShiftDay(ds, 1));
+            if (!res || !res.ok) return { ok: false, error: (res && res.error) || '' };
+            const all = novelSessionsToSlots(res.days || [], res.docTitles), slots = all[ds] ? { [ds]: all[ds] } : {};
+            const items = novelTargetItems(), map = {}, missing = [];
+            Object.entries(slots[ds] || {}).forEach(([wid, hours]) => {
+                map[wid] = novelResolveKey(wid, res.works, items);
+                if (!map[wid] && novelSavedKey(wid, items) !== '' && Object.values(hours).some(n => n > 0)) missing.push(novelKeyTitle(wid, res.works) || '이름 없는 작품');
+            });
+            const snap = () => JSON.stringify(writerDailyData[ds] || null), before = snap();
+            const r = novelApplySlots({ from: ds, to: ds, slots }, map, true);
+            if (snap() !== before) { save(); novelRedrawWriter(); }
+            const found = Object.values(slots[ds] || {}).some(h => Object.values(h).some(n => n > 0));
+            return { ok: true, found, filled: r.filled, missing };
+        }
+        if (ipcRenderer) ipcRenderer.on('mini-novel-import', async (e, { id, date }) => {
+            let data;
+            try { data = await novelImportDay(date); } catch (err) { data = { ok: false, error: err.message || String(err) }; }
+            ipcRenderer.send('mini-novel-import-response', { id, data });
+        });
+
         function novelImportApply() {
             const st = novelImportState; if (!st) return;
             if (st.done) { closeNovelImportModal(); return; }   // 결과를 본 뒤 '닫기'

@@ -2655,6 +2655,14 @@ body.theme-cozy .wsub-left .wsub-tab-item[style*="background"] > button:nth-chil
         #settle-cozy-hero .row { flex-wrap: wrap; column-gap: 16px; }
         #settle-main-card.settle-works #settle-head-right#settle-head-right > button { display: none !important; }
         #settle-main-card.settle-works #settle-works-total { display: inline; }
+        /* 작품별 수익: 금액은 짙은 파랑, 출판사·출간일은 잘 보이는 진한 회색 (모든 테마) */
+        html body #settle-main-card.settle-works #settlement-schedule-list :is(.sw-amt.sw-amt, .settle-month-card > div:first-child > span:last-child) { color: #1B2559 !important; -webkit-text-fill-color: #1B2559 !important; text-shadow: none !important; }
+        html body #settle-main-card.settle-works #settlement-schedule-list .sw-sub.sw-sub { color: #5E5663 !important; -webkit-text-fill-color: #5E5663 !important; font-size: 11px !important; font-weight: 500; }
+        @media (min-width: 768px) { body.theme-candy #settle-main-card.settle-works #settle-cozy-hero > .left { max-width: calc(100% - 270px); } }
+        /* 연도 옆 '전체': 작품별 수익에서만 보이고, 켜지면 테마 대표색 */
+        #settle-head-right #settle-all-btn#settle-all-btn { display: none !important; }
+        #settle-main-card.settle-works #settle-head-right#settle-head-right > #settle-all-btn#settle-all-btn { display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; min-width: 52px; white-space: nowrap; }
+        html body #settle-main-card.settle-works #settle-head-right#settle-head-right > #settle-all-btn#settle-all-btn.on { background: var(--primary) !important; color: #fff !important; text-shadow: none !important; }
         #settle-cozy-hero .chip.settle-alltime { align-self: center; white-space: nowrap; }
         @media (max-width: 1023px) { #settle-main-card.settle-works #settlement-schedule-list > div { width: 100% !important; } }
         @media (max-width: 767px) { #settle-main-card.settle-works .settle-month-card > div:last-child { grid-template-columns: minmax(0, 1fr) !important; } }
@@ -10286,6 +10294,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                                     <span class="text-xs text-slate-400 font-bold uppercase block">Total Annual Settlement</span>
                                     <span id="yearly-total-display" class="text-2xl font-bold text-emerald-600">₩ 0</span>
                                 </div>
+                                <button type="button" id="settle-all-btn" onclick="toggleSettleAll()" class="h-9 px-3.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-500 shrink-0 transition-all">전체</button>
                                 <div id="settlement-year-nav" class="flex items-center bg-slate-100 rounded-lg p-1">
                                     <button onclick="changeSettlementYear(-1)" class="w-8 h-8 flex items-center justify-center text-slate-500 hover:bg-white rounded-md transition-all"><i class="fa-solid fa-chevron-left"></i></button>
                                     <span id="settlement-year-display" class="px-4 font-bold text-slate-700">2026</span>
@@ -22951,17 +22960,18 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 <div class="chips"><span class="chip">♥ 올해 총 정산 <b style="margin-left:2px">₩ ${formatCurrency(yearlyTotal)}</b></span><span class="chip">입금이 있는 달 ${monthsWithAmount}개 · 입금 ${entryCount}건</span></div>`;
         }
         // 정산 입금일 ↔ 작품별 수익 (제목 옆 글자를 눌러 바꾼다)
-        let settleView = 'sched';
+        let settleView = 'sched', settleAll = false;   // settleAll = 작품별 수익에서 모든 연도 합쳐 보기
+        function toggleSettleAll() { settleAll = !settleAll; renderSettlementSchedule(); }
         function settleHeroTabs() {
             return [['sched', '정산 입금일'], ['works', '작품별 수익']].map(([v, t]) => `<button type="button" class="yr settle-vtab${settleView === v ? ' on' : ''}" onclick="setSettleView('${v}')">${t}</button>`).join('');
         }
         function setSettleView(v) { if (v === settleView) return; settleView = v; renderSettlementSchedule(); }
         // 장르마다 카드 하나, 그 안에서 출간일이 빠른 작품부터 (출간일 없는 작품은 맨 뒤). 금액은 월별 정산에 적은 값의 합 (선인세 포함)
-        // 제목 옆 = 전체 기간 총 수익, 카드·오른쪽 = 오른쪽 연도 버튼으로 고른 해의 수익
+        // 제목 옆 = 전체 기간 총 수익, 카드·오른쪽 = 오른쪽 연도 버튼으로 고른 해의 수익 ('전체'를 켜면 모든 해 합계)
         // 제목 밑 작은 글씨: (출판사, 출간일). 웹툰은 제작사, 월만 정한 작품은 연.월까지
         function settleWorkSub(w) {
             const pub = (String(w.genre || '').includes('웹툰') ? (w.studio || w.publisher) : w.publisher) || '';
-            const d = /^\d{4}-\d{2}-\d{2}$/.test(w.publishDate || '') ? w.publishDate.slice(2, w.isPending ? 7 : 10).replace(/-/g, '.') : '출간일 미정';
+            const raw = countedDate(w), d = /^\d{4}-\d{2}/.test(raw) ? raw.slice(2, w.isPending ? 7 : 10).replace(/-/g, '.') : '출간일 미정';
             return `(${[pub, d].filter(Boolean).map(escapeHtml).join(', ')})`;
         }
         function renderSettleWorks() {
@@ -22972,7 +22982,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 Object.entries(d || {}).forEach(([id, v]) => {
                     if (!ids.has(id)) return;
                     allTime += Number(v) || 0;
-                    if (key.startsWith(prefix)) sums[id] = (sums[id] || 0) + (Number(v) || 0);
+                    if (settleAll || key.startsWith(prefix)) sums[id] = (sums[id] || 0) + (Number(v) || 0);
                 });
             });
             const groups = {};
@@ -22989,18 +22999,19 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             box.innerHTML = top.concat(bottom).map(g => {
                 const w = weight(g), row = g.includes('초단') ? bottom : top, share = wide(g) / (row === bottom ? nb : nt);
                 const inner = w > 1 ? `repeat(auto-fill,minmax(max(min(135px,100%),calc((100% - ${(w - 1) * 8}px) / ${w})),1fr))` : 'minmax(0,1fr)';
-                const list = groups[g].sort((a, b) => (a.publishDate || '9999').localeCompare(b.publishDate || '9999')), sum = list.reduce((n, w) => n + sums[w.id], 0);
+                const list = groups[g].sort((a, b) => (countedDate(a) || '9999').localeCompare(countedDate(b) || '9999')), sum = list.reduce((n, w) => n + sums[w.id], 0);
                 year += sum; count += list.length;
-                const rows = list.map(x => `<div class="sw-cell px-2 py-2 bg-slate-50/80 rounded-xl border border-slate-100 hover:bg-white hover:border-emerald-200 hover:shadow-sm transition-all cursor-default min-w-0" style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;align-items:center;align-content:center" onmousemove="showSheetWorkTip(event,'${x.id}')" onmouseleave="hideSheetWorkTip()"><span class="sm-pubs text-[12px] text-slate-600 font-semibold min-w-0" style="word-break:keep-all;overflow-wrap:anywhere">${escapeHtml(x.title)}</span><span class="font-bold text-slate-700 text-[12px] whitespace-nowrap shrink-0">₩ ${formatCurrency(sums[x.id])}</span><span class="sw-sub text-[10px] leading-tight text-slate-400 mt-0.5 min-w-0" style="grid-column:1/-1;word-break:keep-all;overflow-wrap:anywhere">${settleWorkSub(x)}</span></div>`).join('');
+                const rows = list.map(x => `<div class="sw-cell px-2 py-2 bg-slate-50/80 rounded-xl border border-slate-100 hover:bg-white hover:border-emerald-200 hover:shadow-sm transition-all cursor-default min-w-0" style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;align-items:center;align-content:center" onmousemove="showSheetWorkTip(event,'${x.id}')" onmouseleave="hideSheetWorkTip()"><span class="sm-pubs text-[12px] text-slate-600 font-semibold min-w-0" style="word-break:keep-all;overflow-wrap:anywhere">${escapeHtml(x.title)}</span><span class="sw-amt font-bold text-slate-700 text-[12px] whitespace-nowrap shrink-0">₩ ${formatCurrency(sums[x.id])}</span><span class="sw-sub text-[10px] leading-tight text-slate-400 mt-0.5 min-w-0" style="grid-column:1/-1;word-break:keep-all;overflow-wrap:anywhere">${settleWorkSub(x)}</span></div>`).join('');
                 return `<div class="bg-white border border-slate-200 rounded-2xl p-4 hover:shadow-xl transition-all duration-300 flex flex-col relative settle-month-card" style="width:calc((100% - ${(row.length - 1) * 16 + 1}px) * ${share})"><div class="flex justify-between items-center flex-wrap gap-x-2 gap-y-1 border-b border-slate-50 pb-3 shrink-0"><span class="text-sm font-black text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg select-none whitespace-nowrap">${escapeHtml(g)}</span><span class="text-sm font-bold whitespace-nowrap text-emerald-600">₩ ${formatCurrency(sum)}</span></div><div class="grid gap-2 mt-3" style="grid-template-columns:${inner}">${rows}</div></div>`;
             }).join('') || `<div class="text-center py-20 text-slate-400" style="width:100%">정산 내역이 없습니다.</div>`;
             document.getElementById('settlement-year-display').innerText = settlementViewYear;
             document.getElementById('yearly-total-display').innerText = `₩ ${formatCurrency(year)}`;
+            const allBtn = document.getElementById('settle-all-btn'); allBtn.classList.toggle('on', settleAll); allBtn.setAttribute('aria-pressed', settleAll);
             document.getElementById('settle-works-total').innerText = `총 수익 ₩ ${formatCurrency(allTime)}`;
             const hero = document.getElementById('settle-cozy-hero');
             if (hero) hero.innerHTML = !document.body.classList.contains('theme-cozy') ? '' : `<div class="left"><div class="eyebrow">revenue by work</div>
-                <div class="row"><span class="mname">${settlementViewYear}</span>${settleHeroTabs()}<span class="chip settle-alltime">♥ 총 수익 <b style="margin-left:2px">₩ ${formatCurrency(allTime)}</b></span></div></div>
-                <div class="chips"><span class="chip">${settlementViewYear}년 수익 <b style="margin-left:2px">₩ ${formatCurrency(year)}</b></span><span class="chip">작품 ${count}개</span></div>`;
+                <div class="row"><span class="mname">${settleAll ? '전체' : settlementViewYear}</span>${settleHeroTabs()}<span class="chip settle-alltime">♥ 총 수익 <b style="margin-left:2px">₩ ${formatCurrency(allTime)}</b></span></div></div>
+                <div class="chips">${settleAll ? '' : `<span class="chip">${settlementViewYear}년 수익 <b style="margin-left:2px">₩ ${formatCurrency(year)}</b></span>`}<span class="chip">작품 ${count}개</span></div>`;
         }
         function renderSettlementSchedule() {
             const works = settleView === 'works';
@@ -23020,7 +23031,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 renderSettleCozyHero(yearlyTotal, mCount, eCount);
             } catch (e) { console.error(e); }
         }
-        function changeSettlementYear(d) { settlementViewYear += d; renderSettlementSchedule(); }
+        function changeSettlementYear(d) { settleAll = false; settlementViewYear += d; renderSettlementSchedule(); }
 
         // ════════════ 세무 · 목표 ════════════
         let taxEstSaveTimer = null;
@@ -32474,8 +32485,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const w = masterWorks.find(x => x.id === id); if (!w) return;
             let tip = document.getElementById('sheet-work-tip');
             if (!tip) { tip = document.createElement('div'); tip.id = 'sheet-work-tip'; document.body.appendChild(tip); }
-            const t = new Date(), p = (!w.isPending && /^\d{4}-\d{2}-\d{2}$/.test(w.publishDate || '')) ? w.publishDate.split('-').map(Number) : null;
-            const months = p ? (t.getFullYear() - p[0]) * 12 + (t.getMonth() + 1 - p[1]) - (t.getDate() < p[2] ? 1 : 0) : -1;
+            const t = new Date(), m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(countedDate(w));   // 일 없이 달만 있으면 그 달 1일로 센다
+            const months = m ? (t.getFullYear() - m[1]) * 12 + (t.getMonth() + 1 - m[2]) - (t.getDate() < (m[3] || 1) ? 1 : 0) : -1;
             tip.innerHTML = `<div class="swt-title">${escapeHtml(w.title)}</div><div class="swt-body"><span class="swt-months">${months >= 0 ? `출간 ${months}개월` : '출간 전'}</span><span class="swt-total">총 수익 <b>₩ ${formatCurrency(getWorkSettleRecord(id).total)}</b></span></div>`;
             tip.classList.add('on');
             const tw = tip.offsetWidth || 220, th = tip.offsetHeight || 90;

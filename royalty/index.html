@@ -13240,21 +13240,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 </div>
 
                 <div id="span-rest-section">
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label class="text-sm font-bold text-slate-600">쉬는 날</label>
-                        <div class="flex items-center bg-slate-100 rounded-lg p-0.5">
-                            <button type="button" id="span-rest-mode-count" onclick="setSpanRestMode('count')" class="px-3 py-1 text-xs font-bold rounded-md transition-all">주 N회</button>
-                            <button type="button" id="span-rest-mode-days" onclick="setSpanRestMode('days')" class="px-3 py-1 text-xs font-bold rounded-md transition-all">요일 지정</button>
-                        </div>
-                    </div>
+                    <label class="text-sm font-bold text-slate-600 block mb-1.5">쉬는 날</label>
+                    <input type="hidden" id="span-rest-input" value="0">
 
-                    <div id="span-rest-count-box" class="flex items-center gap-2">
-                        <span class="text-sm text-slate-500 shrink-0">일주일에</span>
-                        <input type="number" id="span-rest-input" value="1" min="0" max="7" oninput="updateSpanPreview()" class="w-24 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:border-amber-400">
-                        <span class="text-sm text-slate-500 shrink-0">번 쉬기</span>
-                    </div>
-
-                    <div id="span-rest-days-box" class="hidden">
+                    <div id="span-rest-days-box">
                         <div id="span-weekday-group" class="grid grid-cols-7 gap-1.5"></div>
                     </div>
                 </div>
@@ -28668,10 +28657,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         // 그 해 집필량 전부: 확정 카드(초단 포함) + 아직 카드로 안 만든 집필 기간 일정(작품 연결 여부 상관없이) + 패시브. 위 요약 3줄과 합친 표가 같이 쓴다
         // 날짜 수는 겹쳐도 하루 (여러 일정이 같은 날이면 한 번만 센다)
         const tlDayCount = items => new Set(items.flatMap(it => it.dates)).size;
-        // 기간 일정에서 실제로 일하는 날짜들. '주 N회 쉬기'는 요일이 안 정해져 있어서 계산된 일수만큼 기간에 고르게 나눠 잡는다
+        // 기간 일정에서 실제로 일하는 날짜들. 예전 '주 N회 쉬기' 일정은 요일이 없어서: 주 2회면 월·금 휴식으로 보고, 그 밖에는 계산된 일수만큼 기간에 고르게 나눠 잡는다
         function tlSpanDates(sp) {
             const st = calcSpanStats(sp), out = [];
-            const set = sp.restMode === 'days' && Array.isArray(sp.restWeekdays) ? sp.restWeekdays : null;
+            const set = sp.restMode === 'days' && Array.isArray(sp.restWeekdays) ? sp.restWeekdays : (sp.restMode !== 'days' && Number(sp.restPerWeek) === 2 ? SPAN_DEFAULT_RESTDAYS : null);
             for (let i = 0; i < st.totalDays; i++) {
                 const d = spanDateAdd(sp.startDate, i);
                 if ((sp.midBreaks || []).some(b => b && b.start && b.end && d >= b.start && d <= b.end)) continue;
@@ -30273,7 +30262,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             renderSpanDailyPresets();
             updateSpanPreview();
         }
-        let currentSpanRestMode = 'count';
+        let currentSpanRestMode = 'days';
         let currentSpanRestWeekdays = [];
         let currentSpanMidBreaks = [];   // 기간 중간에 통째로 쉬는 구간들 [{start,end}, ...]
         let currentSpanDailyRanges = []; // 구간별 하루 글자수 [{start,end,chars}, ...]
@@ -30351,13 +30340,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
 
         function setSpanRestMode(mode) {
             currentSpanRestMode = mode;
-            const cBtn = document.getElementById('span-rest-mode-count');
-            const dBtn = document.getElementById('span-rest-mode-days');
-            const on = 'bg-white text-amber-600 shadow-sm', off = 'text-slate-500';
-            cBtn.className = `px-3 py-1 text-xs font-bold rounded-md transition-all ${mode==='count'?on:off}`;
-            dBtn.className = `px-3 py-1 text-xs font-bold rounded-md transition-all ${mode==='days'?on:off}`;
-            document.getElementById('span-rest-count-box').classList.toggle('hidden', mode !== 'count');
-            document.getElementById('span-rest-days-box').classList.toggle('hidden', mode !== 'days');
             renderSpanWeekdayGroup();
             renderSpanDailyPresets();   // 글자수 값은 건드리지 않고 강조 표시만 갱신
             updateSpanPreview();
@@ -30442,11 +30424,12 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 { const ti = document.getElementById('span-passive-total-input'); if (ti) ti.value = span.passiveTotal > 0 ? span.passiveTotal : ''; spanPassiveNsLabel(); }
                 { const pp = document.getElementById('span-passive-part-input'); if (pp) pp.value = span.passivePart > 0 ? span.passivePart : ''; }
                 if (span.passiveDaily > 0) { document.getElementById('span-passive-daily-input').value = span.passiveDaily; spanPassiveAuto = true; }
-                currentSpanRestWeekdays = Array.isArray(span.restWeekdays) ? [...span.restWeekdays] : [];
+                // 예전 '주 N회 쉬기'로 저장한 일정은 열면 요일 지정(쉬는 날이 있었으면 월·금)으로 바꿔 보여 준다. 저장해야 바뀐다
+                currentSpanRestWeekdays = span.restMode === 'days' ? [...(span.restWeekdays || [])] : (Number(span.restPerWeek) > 0 ? [...SPAN_DEFAULT_RESTDAYS] : []);
                 currentSpanMidBreaks = Array.isArray(span.midBreaks) ? span.midBreaks.map(b => ({ ...b })) : [];
                 currentSpanDailyRanges = spanDailyRanges(span).map(r => ({ ...r }));
                 selectSpanColor(span.color || '#E2D1A0');
-                setSpanRestMode(span.restMode === 'days' ? 'days' : 'count');
+                setSpanRestMode('days');
                 setSpanType(span.type || 'write');
                 document.getElementById('span-delete-btn').classList.remove('hidden');
             } else {
@@ -30456,7 +30439,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 sel.value = '';
                 document.getElementById('span-start-input').value = start;
                 document.getElementById('span-end-input').value = spanDateAdd(start, 6); // 기본 일주일
-                document.getElementById('span-rest-input').value = 1;
                 document.getElementById('span-daily-input').value = SPAN_DEFAULT_DAILY;
                 document.getElementById('span-split-input').value = 1;
                 document.getElementById('span-memo-input').value = '';

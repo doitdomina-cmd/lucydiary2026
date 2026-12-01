@@ -28300,20 +28300,19 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const avail = Math.max(600, (body.clientWidth || 1400) - TL_PAD * 2);
 
             // 확정(실제 카드가 있는 작품) / 계약작(제목이 작품과 연결된 기간 일정) / 자유작(작품 연결 없는 기간 일정)으로 나눠서 보여준다.
-            // 총 휴식일 = 진짜 빈 날(1일짜리도 전부) + 집필·교정 기간 일정에 넣어둔 쉬는 요일(화·금 등) + 휴식/여행/시놉기획 종류 기간 일정
-            const confirmedWorkIds = new Set(works.map(w => w.workId));
-            const internalRestDays = items.filter(it => it.kind === 'span' && (it.group === 'spanWrite' || it.group === 'edit')).reduce((n, it) => n + (Number(it.restDays) || 0), 0);
-            const dedicatedRestDays = items.filter(it => it.group === 'spanRest').reduce((n, it) => n + (Number(it.days) || 0), 0);
-            const totalRestDays = (daysInYear - busyDays) + internalRestDays + dedicatedRestDays;
-
             // 위쪽 요약 3줄: ① 확정 카드 ② + 집필 기간 일정(제목 연동 여부 상관없이 전부) ③ + 패시브·초단. 초단편은 패시브와 함께 ③ 에서만 더한다 (아래 합친 표와 같은 자료)
             const all = tlAllWriteItems(y);
             const sumRows = [['확정 카드', ['card']], ['+ 기간 집필', ['card', 'span']], ['+ 패시브·초단', null]].map(([name, types]) => {
                 const list = types ? all.filter(it => !it.short && types.includes(it.type)) : all;
                 const ids = new Set(list.filter(it => it.workId).map(it => it.workId));
                 return [name, ids.size + list.filter(it => !it.workId).length,   // 작품 연결이 없는 일정은 하나당 1작품
-                    list.reduce((n, it) => n + it.days, 0), list.reduce((n, it) => n + it.chars, 0)];
+                    tlDayCount(list), list.reduce((n, it) => n + it.chars, 0)];
             });
+            // 총 휴식일 = 그 해에 아무것도 쓰지 않고(확정·기간·패시브·초단) 교정도 하지 않는 날
+            const workedDates = new Set(all.flatMap(it => it.dates));
+            Object.entries(tlSched()).forEach(([d, list]) => { if (d.startsWith(`${y}-`) && (list || []).some(s => String(s.category || '').includes('교정') && isScheduleWorkValid(s.workId))) workedDates.add(d); });
+            spans.filter(sp => sp.span.type === 'edit').forEach(sp => tlSpanDates(sp.span).forEach(d => workedDates.add(d)));
+            const totalRestDays = daysInYear - workedDates.size;
             document.getElementById('timeline-summary').innerHTML = sumRows.map((r, i) =>
                 `<div${i ? ' class="mt-0.5"' : ''}><span class="tl-sum-name">${r[0]}</span> <b class="text-slate-700">${r[1]}작품</b> · 집필일 <b class="text-slate-700">${r[2]}일</b> · 총 <b class="text-amber-700">${totalRestDays}일</b> 휴식 · 목표 <b class="text-emerald-600">${r[3].toLocaleString()}자</b></div>`).join('');
             // ── 6) 막대가 좁으면 글씨를 막대 오른쪽 바깥에 내놓는다. 그 폭까지 감안해서 줄(lane)을 배치
@@ -28667,6 +28666,21 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
 
         // 그 해 집필량 전부: 확정 카드(초단 포함) + 아직 카드로 안 만든 집필 기간 일정(작품 연결 여부 상관없이) + 패시브. 위 요약 3줄과 합친 표가 같이 쓴다
+        // 날짜 수는 겹쳐도 하루 (여러 일정이 같은 날이면 한 번만 센다)
+        const tlDayCount = items => new Set(items.flatMap(it => it.dates)).size;
+        // 기간 일정에서 실제로 일하는 날짜들. '주 N회 쉬기'는 요일이 안 정해져 있어서 계산된 일수만큼 기간에 고르게 나눠 잡는다
+        function tlSpanDates(sp) {
+            const st = calcSpanStats(sp), out = [];
+            const set = sp.restMode === 'days' && Array.isArray(sp.restWeekdays) ? sp.restWeekdays : null;
+            for (let i = 0; i < st.totalDays; i++) {
+                const d = spanDateAdd(sp.startDate, i);
+                if ((sp.midBreaks || []).some(b => b && b.start && b.end && d >= b.start && d <= b.end)) continue;
+                if (set) { const [a, b, c] = d.split('-').map(Number); if (set.includes(new Date(a, b - 1, c).getDay())) continue; }
+                out.push(d);
+            }
+            const n = Math.min(out.length, st.workDays);
+            return n === out.length ? out : Array.from({ length: n }, (_, k) => out[Math.floor(k * out.length / n)]);
+        }
         function tlAllWriteItems(y) {
             const yS = `${y}-01-01`, yE = `${y}-12-31`;
             const cards = {}, confirmedSpanIds = new Set(), items = [];
@@ -28678,24 +28692,25 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             }));
             Object.entries(cards).forEach(([workId, c]) => {
                 const ds = Array.from(c.days).sort(), a = ds[0], z = ds[ds.length - 1];
-                items.push({ type: 'card', workId, short: tlIsExcludedWork(workId), start: a, name: resolveWorkItem(workId).displayTitle || '(삭제된 작품)', period: `${a} ~ ${z}`, days: ds.length, chars: c.chars });
+                items.push({ type: 'card', workId, short: tlIsExcludedWork(workId), start: a, name: resolveWorkItem(workId).displayTitle || '(삭제된 작품)', period: `${a} ~ ${z}`, days: ds.length, dates: ds, chars: c.chars });
             });
             tlSpans().filter(sp => sp.startDate <= yE && sp.endDate >= yS).forEach(sp => {
                 const t = sp.type || 'write';
                 const cs = sp.startDate < yS ? yS : sp.startDate, ce = sp.endDate > yE ? yE : sp.endDate;
-                let days = 0, chars = 0;
+                let days = 0, chars = 0, dates = [];
                 if (t === 'passive') {
                     const ps = passiveStats(sp);
                     if (!ps.total || !ps.workDays) return;
-                    for (let i = 0; i < ps.totalDays; i++) { const d = spanDateAdd(sp.startDate, i); if (d >= cs && d <= ce && !ps.flags[i]) days++; }
+                    for (let i = 0; i < ps.totalDays; i++) { const d = spanDateAdd(sp.startDate, i); if (d >= cs && d <= ce && !ps.flags[i]) dates.push(d); }
+                    days = dates.length;
                     chars = Math.round(ps.total * days / ps.workDays);
                 } else if (t === 'write' && !confirmedSpanIds.has(sp.id)) {   // 카드로 확정한 일정은 카드 줄에 이미 들어 있다
-                    const st = calcSpanStats((cs !== sp.startDate || ce !== sp.endDate) ? { ...sp, startDate: cs, endDate: ce } : sp);
-                    days = Number(st.workDays) || 0; chars = Number(st.totalChars) || 0;
+                    const part = (cs !== sp.startDate || ce !== sp.endDate) ? { ...sp, startDate: cs, endDate: ce } : sp, st = calcSpanStats(part);
+                    days = Number(st.workDays) || 0; chars = Number(st.totalChars) || 0; dates = tlSpanDates(part);
                 } else return;
                 const wt = sp.workId ? (resolveWorkItem(sp.workId).displayTitle || '') : '';
                 const title = (sp.title && sp.title !== '(제목 없음)') ? sp.title : '';
-                items.push({ type: t === 'passive' ? 'passive' : 'span', workId: sp.workId || '', short: tlIsExcludedWork(sp.workId), start: cs, name: title && wt ? `${title} (${wt})` : (title || wt || '(제목 없음)'), period: `${cs} ~ ${ce}`, days, chars });
+                items.push({ type: t === 'passive' ? 'passive' : 'span', workId: sp.workId || '', short: tlIsExcludedWork(sp.workId), start: cs, name: title && wt ? `${title} (${wt})` : (title || wt || '(제목 없음)'), period: `${cs} ~ ${ce}`, days, dates, chars });
             });
             return items.sort((a, b) => String(a.start).localeCompare(String(b.start)));
         }
@@ -28707,7 +28722,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const kind = it => it.type === 'passive' ? '패시브' : (it.type === 'card' ? '확정' : '기간') + (it.short ? '·초단' : '');   // 초단은 패시브와 같은 묶음 (위 요약 ③ 에서만 더한다)
             const rows = items.map(it => Object.assign([kind(it), it.name, it.period, `${it.days}일`, `${num(it.chars)}자`, it.days ? `${num(Math.round(it.chars / it.days))}자/일` : '-'], { g: it.workId ? (resolveWorkItem(it.workId).genre || '') : '' }));
             if (rows.length) {
-                const dd = items.reduce((n, it) => n + it.days, 0), cc = items.reduce((n, it) => n + it.chars, 0);
+                const dd = tlDayCount(items), cc = items.reduce((n, it) => n + it.chars, 0);
                 rows.push(['합계', `${items.length}건`, '', `${dd}일`, `${num(cc)}자`, dd ? `${num(Math.round(cc / dd))}자/일` : '-']);
             }
             return rows;

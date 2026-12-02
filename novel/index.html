@@ -7882,7 +7882,7 @@ function renderStructureTools() {
     const W = WL(), trying = W.tlOrder && Object.keys(W.tlOrder).length;
     return `${trying ? `<span class="trial-badge">순서 시험 중</span><button class="mini" data-c="reset">바인더 순서로 되돌리기</button><button class="mini" data-c="apply">이 순서로 바인더 바꾸기</button>` : (W.tlDrag ? '<span class="modal-note" style="margin:0">카드를 끌어 순서를 바꿔 봐도 원고 순서는 그대로예요</span>' : '')}
         <button class="mini${W.tlDrag ? ' on' : ''}" data-c="drag" title="켜면 카드를 끌어서 순서를 시험해 볼 수 있어요 (원고 순서는 그대로)">${W.tlDrag ? '순서 바꾸기 끄기' : '순서 바꾸기'}</button>
-        <button class="mini" data-c="mail" title="회차 흐름(화별 시놉시스·글자수)을 내 메일로 보내기"><i class="ic ic-mail"></i> 메일</button><button class="mini" data-c="zout" title="글자 작게">가－</button><button class="mini" data-c="zin" title="글자 크게">가＋</button>`;
+        <button class="mini" data-c="mail" title="회차 흐름(화별 시놉시스·글자수)을 내 메일로 보내기"><i class="ic ic-mail"></i> 메일</button><button class="mini" data-c="copy" title="회차 흐름 전체를 글자로 복사"><i class="ic ic-copy"></i></button><button class="mini" data-c="zout" title="글자 작게">가－</button><button class="mini" data-c="zin" title="글자 크게">가＋</button>`;
 }
 function renderStructure() {
     const W = WL(), size = W.tlSize || 12;
@@ -7900,10 +7900,10 @@ function renderStructure() {
     </div>`;
 }
 // 회차 흐름을 내 메일로: 부(폴더)별로 화마다 제목 · 글자수/목표 · 시놉시스 (화이트보드 메일과 같은 서버 · 로그인 · 메일 설정)
-async function structureMail(btn) {
+function structureText() {
     const groups = groupsForStructure().filter(g => g.docs.length);
-    if (!groups.length) { toast('보낼 회차가 없어요.'); return; }
-    const w = get(curWorkId()), tag = new Date().toISOString().slice(0, 10), name = w?.title || '작품';
+    if (!groups.length) return null;
+    const w = get(curWorkId()), name = w?.title || '작품';
     const n = groups.reduce((a, g) => a + g.docs.length, 0), data = [];
     const out = [`회차 흐름 · ${name}`, `내보낸 시각: ${mailStamp(Date.now())}`, `${n}편`, ''];
     groups.forEach(g => {
@@ -7916,8 +7916,23 @@ async function structureMail(btn) {
             data.push({ group: g.title, title: d.title || '', chars: cnt, goal: d.goal || 0, summary: d.summary || '' });
         });
     });
-    await sendMailVia(btn, { ask: `회차 흐름 ${n}편을 내 메일로 보낼까요?`, subject: `[회차 흐름] ${name} (${tag})`, text: out.join('\n'),
-        files: { txt: `회차흐름_${tag}.txt`, json: `회차흐름_원본_${tag}.json`, data: JSON.stringify(data, null, 2) } });
+    return { name, n, data, text: out.join('\n') };
+}
+async function structureMail(btn) {
+    const r = structureText(); if (!r) { toast('보낼 회차가 없어요.'); return; }
+    const tag = new Date().toISOString().slice(0, 10);
+    await sendMailVia(btn, { ask: `회차 흐름 ${r.n}편을 내 메일로 보낼까요?`, subject: `[회차 흐름] ${r.name} (${tag})`, text: r.text,
+        files: { txt: `회차흐름_${tag}.txt`, json: `회차흐름_원본_${tag}.json`, data: JSON.stringify(r.data, null, 2) } });
+}
+// 회차 흐름 전체를 글자로 클립보드에 복사
+async function structureCopy() {
+    const r = structureText(); if (!r) { toast('복사할 회차가 없어요.'); return; }
+    try { await navigator.clipboard.writeText(r.text); toast(`회차 흐름 ${r.n}편을 글자로 복사했어요.`); }
+    catch (e) {
+        const ta = document.createElement('textarea'); ta.value = r.text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+        let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} ta.remove();
+        toast(ok ? `회차 흐름 ${r.n}편을 글자로 복사했어요.` : '복사하지 못했어요. 브라우저 권한을 확인해 주세요.');
+    }
 }
 let cardDrag = null;
 function bindCardDrag(pl) {
@@ -8105,6 +8120,7 @@ async function plannerClick(e) {
     // 구성
     if (d.tlfold) { setWL(W => { W.tlFold = { ...(W.tlFold || {}), [d.tlfold]: !(W.tlFold || {})[d.tlfold] }; }); renderPlanner(); return; }
     if (d.c === 'drag') { setWL(W => { W.tlDrag = !W.tlDrag; }); renderPlanner(); return; }
+    if (d.c === 'copy') { structureCopy(); return; }
     if (d.c === 'mail') { structureMail(t); return; }
     if (d.c === 'reset') { setWL(W => { W.tlOrder = {}; }); renderPlanner(); toast('바인더 순서로 되돌렸어요.'); return; }
     if (d.c === 'apply') {

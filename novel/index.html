@@ -7877,7 +7877,7 @@ function groupsForStructure() {
 function renderStructureTools() {
     const W = WL(), trying = W.tlOrder && Object.keys(W.tlOrder).length;
     return `${trying ? `<span class="trial-badge">순서 시험 중</span><button class="mini" data-c="reset">바인더 순서로 되돌리기</button><button class="mini" data-c="apply">이 순서로 바인더 바꾸기</button>` : '<span class="modal-note" style="margin:0">카드를 끌어 순서를 바꿔 봐도 원고 순서는 그대로예요</span>'}
-        <button class="mini" data-c="zout" title="글자 작게">가－</button><button class="mini" data-c="zin" title="글자 크게">가＋</button>`;
+        <button class="mini" data-c="mail" title="회차 흐름(화별 시놉시스·글자수)을 내 메일로 보내기"><i class="ic ic-mail"></i> 메일</button><button class="mini" data-c="zout" title="글자 작게">가－</button><button class="mini" data-c="zin" title="글자 크게">가＋</button>`;
 }
 function renderStructure() {
     const W = WL(), size = W.tlSize || 12;
@@ -7893,6 +7893,26 @@ function renderStructure() {
             ${g.folder ? `<textarea class="tl-folder-sum" data-pid="${g.folder.id}" data-pf="summary" placeholder="이 폴더(부)의 흐름을 한 줄로" rows="1">${esc(g.folder.summary || '')}</textarea>` : ''}
             <div class="tl-cards">${g.docs.map(card).join('') || '<div class="modal-note">문서가 없어요</div>'}</div></section>`).join('')}
     </div>`;
+}
+// 회차 흐름을 내 메일로: 부(폴더)별로 화마다 제목 · 글자수/목표 · 시놉시스 (화이트보드 메일과 같은 서버 · 로그인 · 메일 설정)
+async function structureMail(btn) {
+    const groups = groupsForStructure().filter(g => g.docs.length);
+    if (!groups.length) { toast('보낼 회차가 없어요.'); return; }
+    const w = get(curWorkId()), tag = new Date().toISOString().slice(0, 10), name = w?.title || '작품';
+    const n = groups.reduce((a, g) => a + g.docs.length, 0), data = [];
+    const out = [`회차 흐름 · ${name}`, `내보낸 시각: ${mailStamp(Date.now())}`, `${n}편`, ''];
+    groups.forEach(g => {
+        out.push('='.repeat(40), `■ ${g.title} (${g.docs.length}편)`, '='.repeat(40));
+        if (g.folder && g.folder.summary) out.push(g.folder.summary);
+        out.push('');
+        g.docs.forEach(d => {
+            const cnt = isRefDoc(d) ? 0 : docCount(d).all;
+            out.push(`◆ ${d.title || '제목 없음'}${isRefDoc(d) ? ' [자료]' : `   [${fmt(cnt)}자${d.goal ? ' / 목표 ' + fmt(d.goal) + '자' : ''}]`}`, d.summary || '(시놉시스 없음)', '');
+            data.push({ group: g.title, title: d.title || '', chars: cnt, goal: d.goal || 0, summary: d.summary || '' });
+        });
+    });
+    await sendMailVia(btn, { ask: `회차 흐름 ${n}편을 내 메일로 보낼까요?`, subject: `[회차 흐름] ${name} (${tag})`, text: out.join('\n'),
+        files: { txt: `회차흐름_${tag}.txt`, json: `회차흐름_원본_${tag}.json`, data: JSON.stringify(data, null, 2) } });
 }
 let cardDrag = null;
 function bindCardDrag(pl) {
@@ -8079,6 +8099,7 @@ async function plannerClick(e) {
     if (d.jump) { const i = d.jump.indexOf('|'); jumpToText(d.jump.slice(0, i), d.jump.slice(i + 1)); return; }
     // 구성
     if (d.tlfold) { setWL(W => { W.tlFold = { ...(W.tlFold || {}), [d.tlfold]: !(W.tlFold || {})[d.tlfold] }; }); renderPlanner(); return; }
+    if (d.c === 'mail') { structureMail(t); return; }
     if (d.c === 'reset') { setWL(W => { W.tlOrder = {}; }); renderPlanner(); toast('바인더 순서로 되돌렸어요.'); return; }
     if (d.c === 'apply') {
         if (!await confirmBox('지금 보이는 카드 순서대로 바인더(원고) 순서를 바꿀까요?', '바인더 바꾸기')) return;

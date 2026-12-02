@@ -33877,6 +33877,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     if (val || auto || Object.prototype.hasOwnProperty.call(novelWorkMap, wid)) novelWorkMap[wid] = val;
                 });
                 const { filled, skipped, report } = novelApplySlots(st, map, !!req.overwrite);
+                // 미니창이 보던 작품을 안 가져왔으면 가장 많이 가져온 작품으로 바꿔 보여 준다 (파일에 남겨야 미니창이 다시 읽어도 유지)
+                const got = Object.entries(report).map(([k, r]) => [k, r.fill.reduce((a, x) => a + x[2], 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+                const pick = !got.length ? '' : got.some(x => x[0] === req.cur) ? req.cur : got[0][0];
+                if (pick && pick !== writerLastWorkKey) { writerLastWorkKey = pick; try { localStorage.setItem('writerLastWorkKey_v6', pick); } catch (e) {} }
                 save(); novelRedrawWriter();
                 const items = novelTargetItems(), multiDay = st.from !== st.to;
                 const cellTxt = ([d, h, n]) => `${multiDay ? d.slice(5).replace('-', '/') + ' ' : ''}${h}시 +${Number(n).toLocaleString()}`;
@@ -33884,7 +33888,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     key: k, name: (items.find(it => it.id === k) || {}).displayTitle || k,
                     filled: r.fill.reduce((a, x) => a + x[2], 0), fill: r.fill.map(cellTxt).join(' · '), skip: r.skip.map(cellTxt).join(' · ')
                 }));
-                return { ok: true, filled, skipped, lines };
+                return { ok: true, filled, skipped, lines, pick };
             }
             _miniNovelState = null;
             const base = new Date(req.ds + 'T00:00:00');

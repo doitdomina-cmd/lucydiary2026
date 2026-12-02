@@ -847,20 +847,28 @@ body.th-spiral .fullboard .wb-chips .chip.on[style*="--tc"] { color: #fff !impor
 .planner-body { flex: 1; overflow-y: auto; padding: 16px 16px 60px; }
 .trial-badge { font-size: 11px; color: #a86b00; background: #fff0c2; border-radius: 999px; padding: 1px 8px; }
 .empty-big { max-width: 520px; margin: 40px auto; text-align: center; color: var(--muted); line-height: 1.9; }
-.tl { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.tl { max-width: none; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .tl-group { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-.tl-group-title { font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.tl-group-title { font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 6px; cursor: pointer; user-select: none; }
+.tl-group-title .tl-fold { color: var(--muted); font-size: 11px; width: 12px; transition: transform .15s; }
+.tl-group.folded .tl-fold { transform: rotate(-90deg); }
+.tl-group.folded .tl-cards, .tl-group.folded .tl-folder-sum { display: none; }
+.tl-group.folded .tl-group-title { margin-bottom: 0; }
 .tl-group-title small { color: var(--muted); font-weight: 400; }
 .tl-folder-sum { width: 100%; border: 0; outline: none; resize: none; background: transparent; font-size: inherit; line-height: 1.6; color: var(--muted); overflow: hidden; }
-.tl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 6px; }
-.tl-card { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 2px; cursor: grab; position: relative; }
+.tl-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 6px; }
+@media (max-width: 1100px) { .tl-cards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
+.tl-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; height: 430px; background: var(--panel2); display: flex; flex-direction: column; gap: 2px; cursor: grab; position: relative; }
 .tl-card.dragging { opacity: .4; }
 .tl-card.drop-l { box-shadow: -3px 0 0 var(--accent); }
 .tl-card.drop-r { box-shadow: 3px 0 0 var(--accent); }
 .tl-card-head { display: flex; align-items: center; gap: 4px; }
 .tl-title { flex: 1; min-width: 0; text-align: left; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
 .tl-title:hover { text-decoration: underline; }
-.tl-card textarea { border: 0; outline: none; resize: none; background: transparent; font-size: inherit; line-height: 1.55; color: inherit; overflow: hidden; min-height: 2.6em; width: 100%; }
+.tl-card textarea { border: 0; outline: none; resize: none; background: transparent; font-size: inherit; line-height: 1.55; color: inherit; overflow-y: auto; flex: 1 1 auto; height: auto !important; min-height: 0; width: 100%; font-family: inherit; }
+.tl-head-n { flex: none; font-size: 11px; font-weight: 400; color: var(--muted); opacity: .75; font-variant-numeric: tabular-nums; }
+.tl-card [data-color] { color: var(--line); opacity: .55; }
+.tl-card [data-color]:hover { opacity: 1; }
 .tl-meta { font-size: 10px; opacity: .6; text-align: right; }
 .chrono { max-width: 760px; margin: 0 auto; position: relative; display: flex; flex-direction: column; gap: 10px; }
 .chrono::before { content: ''; position: absolute; left: 131px; top: 0; bottom: 0; width: 2px; background: var(--line); }
@@ -7874,12 +7882,13 @@ function renderStructure() {
     const W = WL(), size = W.tlSize || 12;
     const card = d => `<div class="tl-card" draggable="true" data-card="${d.id}" style="${d.cardColor ? `background:${esc(d.cardColor)};color:#2b2a26` : ''}">
         <div class="tl-card-head"><button class="tl-title" data-open="${d.id}" title="원고 열기">${d.locked ? '<i class="ic ic-lock"></i> ' : ''}${esc(d.title || '제목 없음')}</button>
+            ${isRefDoc(d) ? '' : `<span class="tl-head-n" title="${d.goal ? '실제 ' + fmt(docCount(d).all) + '자 / 목표 ' + fmt(d.goal) + '자' : '실제 ' + fmt(docCount(d).all) + '자'}">${fmt(docCount(d).all)}${d.goal ? '/' + fmt(d.goal) : '자'}</span>`}
             <button class="mini" data-color="${d.id}" title="카드 색">●</button></div>
         <textarea data-pid="${d.id}" data-pf="summary" placeholder="시놉시스를 적어 보세요" rows="2">${esc(d.summary || '')}</textarea>
-        <div class="tl-meta">${isRefDoc(d) ? '자료' : fmt(docCount(d).noSpace) + '자'}</div></div>`;
+        ${isRefDoc(d) ? '<div class="tl-meta">자료</div>' : ''}</div>`;
     return `<div class="tl" style="font-size:${size}px">
-        ${groupsForStructure().map(g => `<section class="tl-group" data-group="${g.id}">
-            <div class="tl-group-title">${g.folder ? (g.folder.ref ? '<i class="ic ic-library"></i> ' : '<i class="ic ic-folder"></i> ') : ''}${esc(g.title)} <small>${g.docs.length}편</small>${g.trial ? ' <span class="trial-badge">시험 순서</span>' : ''}</div>
+        ${groupsForStructure().map(g => `<section class="tl-group${(W.tlFold || {})[g.id] ? ' folded' : ''}" data-group="${g.id}">
+            <div class="tl-group-title" data-tlfold="${g.id}" title="누르면 접고 펼쳐요"><i class="tl-fold">▼</i> ${g.folder ? (g.folder.ref ? '<i class="ic ic-library"></i> ' : '<i class="ic ic-folder"></i> ') : ''}${esc(g.title)} <small>${g.docs.length}편</small>${g.trial ? ' <span class="trial-badge">시험 순서</span>' : ''}</div>
             ${g.folder ? `<textarea class="tl-folder-sum" data-pid="${g.folder.id}" data-pf="summary" placeholder="이 폴더(부)의 흐름을 한 줄로" rows="1">${esc(g.folder.summary || '')}</textarea>` : ''}
             <div class="tl-cards">${g.docs.map(card).join('') || '<div class="modal-note">문서가 없어요</div>'}</div></section>`).join('')}
     </div>`;
@@ -8061,13 +8070,14 @@ function jumpToText(docId, text) {
 
 async function plannerClick(e) {
     const pl = e.target.closest('.planner') || $('.planner');
-    const t = e.target.closest('button, [data-tab]'); if (!t) return;
+    const t = e.target.closest('button, [data-tab], [data-tlfold]'); if (!t) return;
     const d = t.dataset;
     if (d.x === 'close') { closePlanner(); return; }
     if (d.tab) { plannerTab = d.tab; renderPlanner(); return; }
     if (d.open) { if (e.target.closest('.planner-pane')) openDoc(d.open); else { closePlanner(); openDoc(d.open); } return; }
     if (d.jump) { const i = d.jump.indexOf('|'); jumpToText(d.jump.slice(0, i), d.jump.slice(i + 1)); return; }
     // 구성
+    if (d.tlfold) { setWL(W => { W.tlFold = { ...(W.tlFold || {}), [d.tlfold]: !(W.tlFold || {})[d.tlfold] }; }); renderPlanner(); return; }
     if (d.c === 'reset') { setWL(W => { W.tlOrder = {}; }); renderPlanner(); toast('바인더 순서로 되돌렸어요.'); return; }
     if (d.c === 'apply') {
         if (!await confirmBox('지금 보이는 카드 순서대로 바인더(원고) 순서를 바꿀까요?', '바인더 바꾸기')) return;

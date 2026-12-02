@@ -7903,7 +7903,8 @@ function renderStructure() {
 }
 // 회차 흐름을 내 메일로: 부(폴더)별로 화마다 제목 · 글자수/목표 · 시놉시스 (화이트보드 메일과 같은 서버 · 로그인 · 메일 설정)
 function structureText() {
-    const groups = groupsForStructure().filter(g => g.docs.length);
+    // 시놉시스(내용)가 빈 회차는 제목도 빼고, 남는 회차가 없는 부도 뺌
+    const groups = groupsForStructure().map(g => ({ ...g, docs: g.docs.filter(d => (d.summary || '').trim()) })).filter(g => g.docs.length);
     if (!groups.length) return null;
     const w = get(curWorkId()), name = w?.title || '작품';
     const n = groups.reduce((a, g) => a + g.docs.length, 0), data = [];
@@ -7914,21 +7915,21 @@ function structureText() {
         out.push('');
         g.docs.forEach(d => {
             const cnt = isRefDoc(d) ? 0 : docCount(d).all;
-            out.push(`◆ ${d.title || '제목 없음'}${isRefDoc(d) ? ' [자료]' : `   [${fmt(cnt)}자${d.goal ? ' / 목표 ' + fmt(d.goal) + '자' : ''}]`}`, d.summary || '(시놉시스 없음)', '');
+            out.push(`◆ ${d.title || '제목 없음'}${isRefDoc(d) ? ' [자료]' : `   [${fmt(cnt)}자${d.goal ? ' / 목표 ' + fmt(d.goal) + '자' : ''}]`}`, d.summary.trim(), '');
             data.push({ group: g.title, title: d.title || '', chars: cnt, goal: d.goal || 0, summary: d.summary || '' });
         });
     });
     return { name, n, data, text: out.join('\n') };
 }
 async function structureMail(btn) {
-    const r = structureText(); if (!r) { toast('보낼 회차가 없어요.'); return; }
+    const r = structureText(); if (!r) { toast('보낼 내용이 없어요. 시놉시스를 적은 회차가 없어요.'); return; }
     const tag = new Date().toISOString().slice(0, 10);
     await sendMailVia(btn, { ask: `회차 흐름 ${r.n}편을 내 메일로 보낼까요?`, subject: `[회차 흐름] ${r.name} (${tag})`, text: r.text,
         files: { txt: `회차흐름_${tag}.txt`, json: `회차흐름_원본_${tag}.json`, data: JSON.stringify(r.data, null, 2) } });
 }
 // 회차 흐름 전체를 글자로 클립보드에 복사
 async function structureCopy() {
-    const r = structureText(); if (!r) { toast('복사할 회차가 없어요.'); return; }
+    const r = structureText(); if (!r) { toast('복사할 내용이 없어요. 시놉시스를 적은 회차가 없어요.'); return; }
     try { await navigator.clipboard.writeText(r.text); toast(`회차 흐름 ${r.n}편을 글자로 복사했어요.`); }
     catch (e) {
         const ta = document.createElement('textarea'); ta.value = r.text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();

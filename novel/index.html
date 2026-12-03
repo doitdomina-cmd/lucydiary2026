@@ -979,6 +979,8 @@ kbd { font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); border:
 ::highlight(pv-link) { background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pv-text { user-select: text; }
 .pv-page { background: #fffefa; color: #222; box-shadow: 0 2px 10px rgba(0,0,0,.15); position: relative; flex: none; text-align: justify; line-break: strict; overflow-wrap: anywhere; overflow: hidden; }
+.page-view.ridi-full .pv-stack { padding: 0; gap: 0; }
+.page-view.ridi-full .pv-page { box-shadow: none; border-bottom: 1px solid #ececec; }
 .pv-page { content-visibility: auto; contain-intrinsic-size: auto 500px; }
 .pv-ep { pointer-events: none; position: absolute; top: 3px; left: 0; right: 0; text-align: center; font: 600 9px 'Pretendard', 'Noto Sans KR', sans-serif; color: #b5a9a0; letter-spacing: .04em; }
 .pv-no { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font: 10px 'Pretendard', 'Noto Sans KR', sans-serif; color: #aaa; }
@@ -7725,6 +7727,8 @@ function toggleRevise() {
         const add = p => { if (p.single) p.tabs = [id]; else if (!p.tabs.includes(id)) p.tabs.push(id); p.active = id; };
         add(W.panes[0]); add(W.panes[1]);
         W.panes[0].pageView = false; W.panes[1].pageView = true;
+        // 폰에서는 리디 뷰어처럼 (고른 판형이 없거나 예전 기본 판형이면 리디 뷰어 판형으로)
+        if (isPhone()) { if (!W.pageLayout || W.pageLayout === 'phone') W.pageLayout = 'ridi'; W.activeEditor = 1; }
     });
     renderAll(); renderHeader();
 }
@@ -8972,6 +8976,7 @@ function openMobilePreview(docId) {
 // 기본 판형은 읽는 기기 크기로만 (연재처 앱마다 다르니 필요하면 '내 판형 만들기'로)
 const PAGE_PRESETS = [
     { id: 'phone', name: '폰 (보통 화면)', w: 66, h: 128, font: '바탕', pt: 10, lh: 1.6 },
+    { id: 'ridi', name: '리디 뷰어 (폰)', w: 66, h: 140, font: '리디바탕', pt: 13, lh: 1.7, margin: 5, bg: '#fff', fg: '#111', ridi: true },
     { id: 'phone-l', name: '폰 (큰 화면)', w: 72, h: 150, font: '바탕', pt: 10, lh: 1.6 },
     { id: 'tablet', name: '태블릿', w: 120, h: 165, font: '바탕', pt: 11, lh: 1.7 },
     { id: 'a6', name: '문고본 (A6)', w: 105, h: 148, font: '바탕', pt: 10, lh: 1.65 }
@@ -8986,7 +8991,7 @@ const pageLs = L => (L.ls || 0) + 'em';
 // 줄바꿈: 기본은 책처럼 글자 단위로 꽉 채움, 켜면 낱말 단위
 const pageWb = L => L.wordWrap ? 'keep-all' : 'normal';
 function paginate(doc, L) {
-    const pw = Math.round(L.w * MM), ph = Math.round(L.h * MM), m = Math.round(PAGE_MARGIN * MM);
+    const pw = Math.round(L.w * MM), ph = Math.round(L.h * MM), m = Math.round((L.margin ?? PAGE_MARGIN) * MM);
     const fpx = L.pt * 4 / 3, iw = pw - 2 * m, ih = ph - 2 * m - Math.round(fpx * 1.6);
     const S = settings();
     const box = document.createElement('div');
@@ -9059,9 +9064,21 @@ function pvRangeDocs(doc, range) {
 }
 // 회차마다 쪽 나누기 결과를 기억 (원고가 바뀐 회차만 다시 계산)
 const pvCache = new Map();
+// 리디바탕 웹 글꼴이 아직 안 받아졌으면 받은 뒤에 쪽을 다시 나눔 (글꼴이 바뀌면 줄바꿈 위치가 달라지므로)
+let pvFontState = 0; // 0 아직 · 1 받는 중 · 2 시도 끝 (받지 못해도 한 번만 시도해서 계속 다시 그리지 않음)
+function pvFontOk(L) {
+    if (L.font !== '리디바탕') return 1;
+    let ok = false; try { ok = document.fonts.check("16px 'RIDIBatang'"); } catch (_) {}
+    if (ok || pvFontState === 2) return 1;
+    if (pvFontState === 0) {
+        pvFontState = 1;
+        Promise.resolve().then(() => document.fonts.load("16px 'RIDIBatang'", '가나다')).catch(() => {}).finally(() => { pvFontState = 2; try { renderEditors(); } catch (_) {} });
+    }
+    return 0;
+}
 function paginateCached(doc, L) {
     const P = para();
-    const key = [doc.rev, (doc.body || '').length, L.id, L.w, L.h, L.font, L.pt, L.lh, L.ls, L.pgap, L.indent, L.wordWrap, P.indentPt, JSON.stringify(lineRules()), smartOn()].join('|');
+    const key = [pvFontOk(L), doc.rev, (doc.body || '').length, L.id, L.w, L.h, L.margin, L.font, L.pt, L.lh, L.ls, L.pgap, L.indent, L.wordWrap, P.indentPt, JSON.stringify(lineRules()), smartOn()].join('|');
     const c = pvCache.get(doc.id);
     if (c && c.key === key) return c.r;
     const r = paginate(doc, L); pvCache.set(doc.id, { key, r });
@@ -9069,20 +9086,24 @@ function paginateCached(doc, L) {
 }
 function renderPageView(paneEl, doc) {
     const W = WL();
-    const L = pageLayouts().find(l => l.id === W.pageLayout) || PAGE_PRESETS[0];
+    let L = pageLayouts().find(l => l.id === W.pageLayout) || PAGE_PRESETS[0];
     const host = $('.page-view', paneEl); if (!host) return;
+    // 리디 뷰어 판형 + 폰: 쪽이 화면 폭·높이를 꽉 채우게 (진짜 뷰어처럼 한 화면이 한 쪽)
+    const ridiFull = !!L.ridi && isPhone() && host.clientWidth > 0;
+    host.classList.toggle('ridi-full', ridiFull);
+    if (ridiFull) L = { ...L, w: Math.floor(host.clientWidth / MM * 100) / 100, h: Math.max(80, Math.floor(host.clientHeight / MM * 100) / 100) };
     const pane = W.panes[+paneEl.dataset.pane] || {}, range = pane.pvRange || '1';
     // 판형이 창보다 넓으면 창 너비에 맞춰 줄이고, 그 위에 사용자가 고른 배율을 곱함
     // 확대해도 쪽이 창 너비를 넘지 않게 (창 밖으로 삐져나가지 않게)
     const maxZ = (host.clientWidth - 28) / (L.w * MM), fit = Math.min(1, maxZ);
-    const zoom = Math.max(0.2, Math.min(maxZ, fit * (W.pageZoom || 1)));
+    const zoom = ridiFull ? 1 : Math.max(0.2, Math.min(maxZ, fit * (W.pageZoom || 1)));
     host.dataset.w = host.clientWidth; pvResizeObs.observe(host);
     const keep = $('.pv-pages', host)?.scrollTop ?? pvKeep[+paneEl.dataset.pane] ?? 0;
     const docs = pvRangeDocs(doc, range);
     const parts = docs.map(d => ({ d, r: paginateCached(d, L) }));
     const r0 = parts[0].r, total = parts.reduce((n, x) => n + x.r.pages.length, 0);
     let no = 0;
-    const pagesHtml = parts.map(({ d, r }) => r.pages.map((p, i) => { no++; return `<div class="pv-page" data-doc="${d.id}" style="width:${r.pw}px;height:${r.ph}px;padding:${r.m}px;font-family:${pageFont(L.font)};font-size:${r.fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)}">
+    const pagesHtml = parts.map(({ d, r }) => r.pages.map((p, i) => { no++; return `<div class="pv-page" data-doc="${d.id}" style="width:${r.pw}px;height:${r.ph}px;padding:${r.m}px;${L.bg ? `background:${L.bg};` : ''}${L.fg ? `color:${L.fg};` : ''}font-family:${pageFont(L.font)};font-size:${r.fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)}">
             ${docs.length > 1 && i === 0 ? `<div class="pv-ep">${esc(d.title || '제목 없음')}</div>` : ''}<div class="pv-text">${p.join('')}</div><div class="pv-no">${docs.length > 1 ? `${esc(d.title || '')} · ` : ''}${no} / ${total}</div></div>`; }).join('')).join('');
     host.dataset.doc = doc.id;
     const cnt = docs.reduce((a, d) => { const c = docCount(d); return [a[0] + c.noSpace, a[1] + c.all]; }, [0, 0]);

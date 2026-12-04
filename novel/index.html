@@ -967,6 +967,8 @@ kbd { font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); border:
 .pv-pop button:hover { background: var(--panel2); }
 .pv-pop button.on { color: var(--accent); font-weight: 700; background: var(--accent-soft); }
 .pv-pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.revise-gear { display: none; }
+body.revise-full .revise-gear { display: flex; position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; z-index: 61; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 999px; background: rgba(255,255,255,.85); border: 1px solid #e4e4e4; color: #999; opacity: .55; }
 .pv-selbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 4px; padding: 5px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.14); }
 .pv-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
 .pv-dot:hover { transform: scale(1.12); }
@@ -2085,8 +2087,11 @@ nav.mtabs { display: none; }
 
     /* 집필모드(폰): 흰 원고 화면 + 맨 위 회차 이름 + 글자 수만 */
     /* 퇴고 전체 화면 (폰): 위·아래 바 없이 쪽 보기만 · 뒤로 가기로 빠져나옴 */
-    body.revise-full header, body.revise-full .toolbar, body.revise-full nav.mtabs, body.revise-full .reveal-zone, body.revise-full .fstrip, body.revise-full .epane .pane-head, body.revise-full .pv-no, body.revise-full .pv-ep { display: none !important; }
+    body.revise-full header, body.revise-full .toolbar, body.revise-full nav.mtabs, body.revise-full .reveal-zone, body.revise-full .fstrip, body.revise-full .epane .pane-head, body.revise-full .crumb, body.revise-full .epane-foot, body.revise-full .outline, body.revise-full .pv-no, body.revise-full .pv-ep { display: none !important; }
     body.revise-full main { height: 100%; }
+    body.revise-full .epane, body.revise-full .ed-wrap { background: #fff; }
+    body.revise-full .manuscript { --ed-font: 'RIDIBatang', 'Nanum Myeongjo', serif; --ed-size: 18px; --ed-zoom: 1; --ed-lh: 1.8; --ed-indent: 13.5pt; --ed-before: 0pt; --ed-after: 14.5pt; --ed-left: 0pt; --ed-right: 0pt; --ed-align: justify;
+        max-width: none; padding: 53px 19px 90px; color: #111; background: #fff; }
     .pv-selbar { flex-wrap: wrap; max-width: calc(100vw - 16px); }
     body.focus-mode header, body.focus-mode .toolbar, body.focus-mode nav.mtabs, body.focus-mode .reveal-zone,
     body.focus-mode .fstrip, body.focus-mode .crumb, body.focus-mode .outline { display: none !important; }
@@ -2280,6 +2285,7 @@ nav.mtabs { display: none; }
     <button id="mtab-focus" class="mt-focus" title="집필모드 (원고만 보기)"><i class="ic ic-maximize-2"></i>집필</button>
 </nav>
 
+<button class="revise-gear" id="revise-gear" title="퇴고 설정 (새로 적는 글자색)"><i class="ic ic-settings"></i></button>
 <div class="focus-undo" id="focus-undo"><button data-cmd="undo" title="되돌리기"><i class="ic ic-undo-2"></i></button><button data-cmd="redo" title="다시 실행"><i class="ic ic-redo-2"></i></button></div>
 <div class="reveal-zone" id="reveal-zone"></div>
 <div class="focus-dock"><button data-fv="top" title="원고 위에 참고 메모판 (세로로 긴 화면에 좋아요)">⬒ 위 메모판</button><button data-fv="bottom" title="원고 아래에 노트">⬓ 아래 노트</button><button class="focus-copy" id="focus-copy" title="이 화 전체 복사"><i class="ic ic-copy"></i><span class="fc-t"> 복사</span></button><button class="focus-exit" id="focus-exit"><span class="fx-long">원고만 보기 끝내기 (Esc)</span><span class="fx-short"><i class="ic ic-x"></i></span></button></div>
@@ -2900,7 +2906,6 @@ function editorHtml(it, cls = '') {
     return `<div class="manuscript ${cls}" data-id="${it.id}" data-field="body" contenteditable="${it.locked ? 'false' : 'true'}" lang="ko" spellcheck="${settings().nativeSpell === true}">${sanitizeHtml(it.body) || '<p><br></p>'}</div>`;
 }
 function renderEditors() {
-    document.body.classList.toggle('revise-full', isPhone() && reviseMode() && WL().activeEditor === 1);
     rememberScroll();
     const W = WL();
     const grid = $('#editor-grid');
@@ -4967,10 +4972,50 @@ function toggleFocus(on) {
 $('#btn-focus').addEventListener('click', () => toggleFocus());
 $('#btn-focus-ph').addEventListener('click', () => toggleFocus());
 $('#mtab-focus').addEventListener('click', () => toggleFocus(true));
+// 폰 퇴고: 원고 편집기를 리디 뷰어 모양(리디바탕·흰 배경·넓은 여백)으로 전체 화면. 글쓰기·커서·형광펜·되돌리기는 원고와 같음
+const REVISE_COLORS = [['#3e63dd', '파랑'], ['#e5484d', '빨강'], ['#8e4ec6', '보라'], ['#23261f', '검정']];
+function toggleReviseM() {
+    if (document.body.classList.contains('revise-full')) { exitReviseM(); return; }
+    const W = WL(), id = W.panes[W.activeEditor]?.active;
+    if (!id || get(id)?.kind !== 'episode') { toast('퇴고할 회차를 먼저 열어 주세요.'); return; }
+    if (W.editorN !== 1 || W.panes.some(p => p.pageView)) setWL(W => { W.editorN = 1; W.activeEditor = 0; W.panes.forEach(p => { p.pageView = false; }); }); // 예전 쪽 보기식 퇴고 상태 정리
+    if (pref.mtab !== 'editor') { pref.mtab = 'editor'; savePref(); renderHeader(); }
+    document.body.classList.add('revise-full');
+    renderAll();
+    toast('퇴고 · 뒤로 가기로 나가요 · 오른쪽 위 톱니로 새 글자색');
+}
+function exitReviseM() {
+    document.body.classList.remove('revise-full'); closePop();
+    try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch (_) {}
+    renderAll();
+}
+// 퇴고 중 새로 적는 글은 미리 고른 색으로 (고른 적이 없으면 건드리지 않음). 한글 조합 중에는 건드리지 않음
+let reviseComposing = false, reviseRcT = null, reviseRcKey = '';
+function applyReviseColor(force) {
+    if (!document.body.classList.contains('revise-full') || reviseComposing || !pref.reviseColor) return;
+    const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
+    const n = sel.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
+    if (!el || !el.closest || !el.closest('.manuscript[contenteditable="true"]')) return;
+    const key = pref.reviseColor + '|' + (n.nodeType === 3 ? n.data.length : 0) + '|' + sel.anchorOffset;
+    if (!force && key === reviseRcKey) return;
+    reviseRcKey = key;
+    try { document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, pref.reviseColor); } catch (_) {}
+}
+document.addEventListener('compositionstart', () => { reviseComposing = true; }, true);
+document.addEventListener('compositionend', () => { reviseComposing = false; reviseRcKey = ''; }, true);
+document.addEventListener('selectionchange', () => { clearTimeout(reviseRcT); reviseRcT = setTimeout(() => applyReviseColor(false), 40); });
+$('#revise-gear').addEventListener('click', e => {
+    const cur = pref.reviseColor || '';
+    const pop = showPop(e.currentTarget, `<div class="pv-pop"><div class="grp">퇴고 중 새로 적는 글자색</div>${REVISE_COLORS.map(([c, n]) => `<button data-rc="${c}" class="${cur === c ? 'on' : ''}"><span class="pv-dot" style="--c:${c};display:inline-block"></span> ${n}</button>`).join('')}${cur ? '<hr><button data-rc="">고른 색 없음 (보통 글자)</button>' : ''}</div>`);
+    pop.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-rc]'); if (!b) return;
+        pref.reviseColor = b.dataset.rc; savePref(); closePop(); reviseRcKey = ''; applyReviseColor(true);
+        toast(pref.reviseColor ? `새로 적는 글자는 ${REVISE_COLORS.find(x => x[0] === pref.reviseColor)[1]}색으로 나와요.` : '새로 적는 글자는 보통 색으로 나와요.');
+    });
+});
 // 폰 아래 줄 '퇴고': 원고 칸으로 가서 바로 퇴고 보기 (열린 회차가 없으면 안내)
 $('#mtab-revise').addEventListener('click', () => {
-    if (pref.mtab !== 'editor') { pref.mtab = 'editor'; savePref(); renderHeader(); }
-    if (!reviseMode()) toggleRevise();
+    toggleReviseM();
 });
 /* ---------- 세로 배치: 원고만 보기에서 위에는 시놉시스, 아래에는 노트 (세로로 긴 모니터용) ----------
    위 칸: 칸마다 '작품 소개 / 이 부(폴더) 흐름 / 이 회차 트릿 / 앞 회차 트릿' 중 고르기 · 아래 칸: 프리 노트 + 이 회차 트릿 */
@@ -7728,6 +7773,7 @@ function reviseMode() {
     return W.editorN === 2 && !!W.panes[0].active && !W.panes[0].pageView && !!W.panes[1].pageView;
 }
 function toggleRevise() {
+    if (isPhone()) { toggleReviseM(); return; }
     const W = WL();
     if (reviseMode()) { // 끌 때 오른쪽 쪽 보기도 끄고, 퇴고 때문에 닫았던 바인더·시놉·노트·캐릭터 칸을 원래대로 되돌림
         setWL(W => { W.editorN = 1; W.activeEditor = 0; W.panes[1].pageView = false; if (W.reviseSaved) { const { hideOutline, ...sh } = W.reviseSaved; W.show = { ...W.show, ...sh }; W.hideOutline = hideOutline; delete W.reviseSaved; } });
@@ -7743,7 +7789,6 @@ function toggleRevise() {
         add(W.panes[0]); add(W.panes[1]);
         W.panes[0].pageView = false; W.panes[1].pageView = true;
         // 폰에서는 리디 뷰어처럼 (고른 판형이 없거나 예전 기본 판형이면 리디 뷰어 판형으로)
-        if (isPhone()) { if (!W.pageLayout || W.pageLayout === 'phone') W.pageLayout = 'ridi'; W.activeEditor = 1; }
     });
     renderAll(); renderHeader();
 }
@@ -11930,7 +11975,7 @@ function closeTopOverlay() {
     }
     if ($('.fullboard')) { closeFullBoard(); return true; } // 화이트보드 넓게 보기: 뒤로 가기 = 화이트보드만 닫기
     if (typeof spellPanel !== 'undefined' && spellPanel) { closeSpellPanel(); return true; }
-    if (document.body.classList.contains('revise-full')) { closePvBar(); if (reviseMode()) toggleRevise(); else document.body.classList.remove('revise-full'); return true; } // 폰 퇴고 전체 화면: 뒤로 가기 = 퇴고 끝내기
+    if (document.body.classList.contains('revise-full')) { closePvBar(); exitReviseM(); return true; } // 폰 퇴고 전체 화면: 뒤로 가기 = 퇴고 끝내기
     if (document.body.classList.contains('focus-mode')) { toggleFocus(false); return true; }
     return false;
 }

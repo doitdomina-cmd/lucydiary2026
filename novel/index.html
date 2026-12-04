@@ -4682,13 +4682,14 @@ async function renumberFrom(it) {
     renderAll(); toast(`${todo.length}개 문서 이름을 바꿨어요.`);
 }
 // 목표 글자 수: 자주 쓰는 값을 눌러서 고르거나, 직접 입력 (공백 포함 = 공포 기준)
-function pickGoal(anchor, it, at) {
+function pickGoal(anchor, it, at, many) {
+    if (many) it = { goal: many.every(d => d.goal === many[0].goal) ? many[0].goal : 0, many };
     const presets = [4000, 5000, 15000, 20000], lab = v => v >= 10000 ? fmtMan(v) : fmt(v);
-    const pop = showPop(anchor, `<div class="goal-pick"><div class="gp-h"><i class="ic ic-target"></i> 목표 글자 수 <small>공백 포함</small></div>
+    const pop = showPop(anchor, `<div class="goal-pick"><div class="gp-h"><i class="ic ic-target"></i> 목표 글자 수 <small>${many ? `${many.length}편 모두 · ` : ''}공백 포함</small></div>
         <div class="gp-row gp-sq">${presets.map(v => `<button data-g="${v}" class="${it.goal === v ? 'on' : ''}"><b>${lab(v)}</b></button>`).join('')}</div>
         <div class="gp-row"><input type="number" min="0" step="500" inputmode="numeric" placeholder="직접 입력" data-gi value="${presets.includes(it.goal) ? '' : (it.goal || '')}"><button data-g="custom" class="gp-ok">정하기</button></div>
         ${it.goal ? '<button data-g="0" class="gp-clear">목표 없애기</button>' : ''}</div>`, at);
-    const apply = v => { it.goal = Math.max(0, Math.round(Number(v)) || 0); touch(it); closePop(); renderAll(); };
+    const apply = v => { const g = Math.max(0, Math.round(Number(v)) || 0); if (many) { many.forEach(d => { d.goal = g; touch(d); }); toast(`${many.length}편의 목표를 ${g ? fmt(g) + '자로' : '없음으로'} 바꿨어요.`); } else { it.goal = g; touch(it); } closePop(); renderAll(); };
     const inp = $('[data-gi]', pop);
     pop.addEventListener('click', e => {
         const b = e.target.closest('[data-g]'); if (!b) return;
@@ -4700,14 +4701,18 @@ function pickGoal(anchor, it, at) {
 function rowMenu(anchor, it, at) {
     const W = WL();
     let html = '';
-    if (it.kind === 'episode') {
+    const epsIn = f => children(f.id).flatMap(c => c.kind === 'episode' ? [c] : c.kind === 'folder' ? epsIn(c) : []);
+    const multi = it.kind === 'episode' && msel.size > 1 && msel.has(it.id) ? mselDocs() : null;
+    if (multi) {
+        html = `<button data-m="goal-multi">고른 ${multi.length}편 목표 글자 수 바꾸기</button>`;
+    } else if (it.kind === 'episode') {
         html = `<button data-m="open">열기</button><button data-m="split">옆 분할에 열기</button><button data-m="ref">참고창으로 열기 (본문 아래)</button><hr>
             <button data-m="rename">이름 바꾸기</button><button data-m="icon">아이콘 달기</button><button data-m="goal">목표 글자 수</button>
             <button data-m="renum"><i class="ic ic-replace"></i> 여기부터 화수 다시 매기기</button><button data-m="history"><i class="ic ic-history"></i> 버전 기록</button><button data-m="lock">${it.locked ? '<i class="ic ic-lock-open"></i> 잠금 해제' : '<i class="ic ic-lock"></i> 잠금 (편집 막기)'}</button><button data-m="dup">복제</button><hr>
             <button data-m="trash" class="danger">휴지통으로</button>`;
     } else if (it.kind === 'folder') {
         html = `<button data-m="new-doc">이 폴더에 새 문서</button><button data-m="new-folder">이 폴더에 새 폴더</button><hr>
-            <button data-m="rename">이름 바꾸기</button><button data-m="icon">아이콘 달기</button><button data-m="ref-folder">${it.ref ? '원고 폴더로 바꾸기' : '자료 폴더로 지정 (글자 수 집계 제외)'}</button><hr>
+            <button data-m="rename">이름 바꾸기</button><button data-m="icon">아이콘 달기</button><button data-m="goal-folder">안의 모든 회차 목표 글자 수</button><button data-m="ref-folder">${it.ref ? '원고 폴더로 바꾸기' : '자료 폴더로 지정 (글자 수 집계 제외)'}</button><hr>
             <button data-m="trash" class="danger">휴지통으로</button>`;
     } else if (it.kind === 'synop') {
         html = `<button data-m="open-synop">시놉 창에 열기</button><button data-m="rename">이름 바꾸기</button><hr><button data-m="del-synop" class="danger">삭제</button>`;
@@ -4723,6 +4728,8 @@ function rowMenu(anchor, it, at) {
         if (m === 'rename') { const t = await ask('이름 바꾸기', it.title); if (t != null) { it.title = t.trim() || '제목 없음'; touch(it); renderAll(); } }
         if (m === 'renum') renumberFrom(it);
         if (m === 'goal') pickGoal(anchor, it, at);
+        if (m === 'goal-multi') pickGoal(anchor, null, at, multi);
+        if (m === 'goal-folder') { const eps = epsIn(it); if (!eps.length) toast('이 폴더에 회차가 없어요.'); else pickGoal(anchor, null, at, eps); }
         if (m === 'history') openHistory(it.id);
         if (m === 'icon') pickIcon(anchor, it, at);
         if (m === 'lock') { it.locked = !it.locked; touch(it); renderAll(); }

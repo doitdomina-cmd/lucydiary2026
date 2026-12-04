@@ -969,6 +969,10 @@ kbd { font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); border:
 .pv-pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .revise-gear { display: none; }
 body.revise-full #selbar { display: none !important; }
+.pv-selbar.pv-rev { flex-direction: column; align-items: flex-start; gap: 13px; padding: 9px 10px; }
+.pv-selbar .pv-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pv-chip { font-size: 12.5px; color: #7a2f2f; background: #fdeceb; border: 1px solid #f3cfcc; border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+.pv-dot.pv-white { background: #fff; }
 body.revise-full .revise-gear { display: flex; position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; z-index: 61; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 999px; background: rgba(255,255,255,.85); border: 1px solid #e4e4e4; color: #999; opacity: .55; }
 .pv-selbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 4px; padding: 5px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.14); }
 .pv-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
@@ -5005,8 +5009,8 @@ function applyReviseColor(force) {
 // 퇴고 중 글자를 고르면 쪽 보기와 같은 막대(글자색 · 형광펜 · @메모)를 선택 아래에 띄움
 function openReviseBar(rect, ed) {
     closePvBar();
-    pvBar = document.createElement('div'); pvBar.className = 'pv-selbar';
-    pvBar.innerHTML = pvBarHtml();
+    pvBar = document.createElement('div'); pvBar.className = 'pv-selbar pv-rev';
+    pvBar.innerHTML = reviseBarHtml();
     document.body.appendChild(pvBar);
     const saved = getSelection().getRangeAt(0).cloneRange();
     const place = () => {
@@ -5018,18 +5022,23 @@ function openReviseBar(rect, ed) {
     place();
     ['mousedown', 'pointerdown'].forEach(ev => pvBar.addEventListener(ev, e => { if (!e.target.matches('input')) e.preventDefault(); }));
     const restore = () => { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(saved); };
+    const addMemo = v => {
+        restore(); getSelection().collapseToEnd();
+        document.execCommand('insertHTML', false, `<span data-rvm style="color: ${MEMO_COLOR};">${esc('@' + v.replace(/^@/, ''))}</span>`);
+        const sp = ed.querySelector('span[data-rvm]');
+        if (sp) { sp.removeAttribute('data-rvm'); ed.dispatchEvent(new Event('input', { bubbles: true })); const r = document.createRange(); r.setStartAfter(sp); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } // 이어 쓰는 글이 빨개지지 않게 메모 밖으로
+    };
     pvBar.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.pvc != null) { runCmd('foreColor', t.dataset.pvc || '#23261f'); getSelection().collapseToEnd(); closePvBar(); return; }
         if (t.dataset.pvh != null) { runCmd('hiliteColor', t.dataset.pvh || 'transparent'); getSelection().collapseToEnd(); closePvBar(); return; }
-        if (t.dataset.pvm != null) memoInput(pvBar, '', v => {
-            restore(); getSelection().collapseToEnd();
-            document.execCommand('insertHTML', false, `<span data-rvm style="color: ${MEMO_COLOR};">${esc('@' + v.replace(/^@/, ''))}</span>`);
-            const sp = ed.querySelector('span[data-rvm]');
-            if (sp) { sp.removeAttribute('data-rvm'); ed.dispatchEvent(new Event('input', { bubbles: true })); const r = document.createRange(); r.setStartAfter(sp); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } // 이어 쓰는 글이 빨개지지 않게 메모 밖으로
-        }, place);
+        if (t.dataset.rm != null) { addMemo(t.dataset.rm); closePvBar(); return; }
+        if (t.dataset.pvm != null) { pvBar.classList.remove('pv-rev'); memoInput(pvBar, '', addMemo, place); }
     });
 }
+const reviseBarHtml = () => `<div class="pv-row"><button class="pv-chip" data-rm="묘사강화하기">@묘사강화하기</button><button class="pv-chip" data-rm="감정선강화">@감정선강화</button><button class="pv-chip" data-pvm title="메모 직접 쓰기">@</button><span class="pv-sep"></span>
+        <button class="pv-dot" data-pvc="#e5484d" title="빨강 글자" style="--c:#e5484d"></button><button class="pv-dot" data-pvc="#3e63dd" title="파랑 글자" style="--c:#3e63dd"></button><button class="pv-dot pv-white" data-pvc="" title="글자색 지우기"></button></div>
+    <div class="pv-row"><button class="pv-dot" data-pvh="#fff3a3" title="노랑 형광펜" style="--c:#fff3a3"></button><button class="pv-dot" data-pvh="#c9f0b5" title="연두 형광펜" style="--c:#c9f0b5"></button><button class="pv-dot" data-pvh="#ffc9c9" title="분홍 형광펜" style="--c:#ffc9c9"></button><button class="pv-dot pv-white" data-pvh="" title="형광펜 지우기"></button></div>`;
 let reviseBarT = null;
 document.addEventListener('selectionchange', () => {
     if (!document.body.classList.contains('revise-full')) return;

@@ -968,6 +968,7 @@ kbd { font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); border:
 .pv-pop button.on { color: var(--accent); font-weight: 700; background: var(--accent-soft); }
 .pv-pop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .revise-gear { display: none; }
+body.revise-full #selbar { display: none !important; }
 body.revise-full .revise-gear { display: flex; position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; z-index: 61; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 999px; background: rgba(255,255,255,.85); border: 1px solid #e4e4e4; color: #999; opacity: .55; }
 .pv-selbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 4px; padding: 5px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.14); }
 .pv-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
@@ -4985,7 +4986,7 @@ function toggleReviseM() {
     toast('퇴고 · 뒤로 가기로 나가요 · 오른쪽 위 톱니로 새 글자색');
 }
 function exitReviseM() {
-    document.body.classList.remove('revise-full'); closePop();
+    document.body.classList.remove('revise-full'); closePop(); closePvBar();
     try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch (_) {}
     renderAll();
 }
@@ -5001,6 +5002,48 @@ function applyReviseColor(force) {
     reviseRcKey = key;
     try { document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, pref.reviseColor); } catch (_) {}
 }
+// 퇴고 중 글자를 고르면 쪽 보기와 같은 막대(글자색 · 형광펜 · @메모)를 선택 아래에 띄움
+function openReviseBar(rect, ed) {
+    closePvBar();
+    pvBar = document.createElement('div'); pvBar.className = 'pv-selbar';
+    pvBar.innerHTML = pvBarHtml();
+    document.body.appendChild(pvBar);
+    const saved = getSelection().getRangeAt(0).cloneRange();
+    const place = () => {
+        const vh = (window.visualViewport && visualViewport.height) || innerHeight, w = pvBar.offsetWidth, h = pvBar.offsetHeight;
+        pvBar.style.left = Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2)) + 'px';
+        let top = rect.bottom + 34; if (top + h > vh - 8) top = Math.max(8, rect.top - h - 60);
+        pvBar.style.top = top + 'px';
+    };
+    place();
+    ['mousedown', 'pointerdown'].forEach(ev => pvBar.addEventListener(ev, e => { if (!e.target.matches('input')) e.preventDefault(); }));
+    const restore = () => { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(saved); };
+    pvBar.addEventListener('click', e => {
+        const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.pvc != null) { runCmd('foreColor', t.dataset.pvc || '#23261f'); getSelection().collapseToEnd(); closePvBar(); return; }
+        if (t.dataset.pvh != null) { runCmd('hiliteColor', t.dataset.pvh || 'transparent'); getSelection().collapseToEnd(); closePvBar(); return; }
+        if (t.dataset.pvm != null) memoInput(pvBar, '', v => {
+            restore(); getSelection().collapseToEnd();
+            document.execCommand('insertHTML', false, `<span data-rvm style="color: ${MEMO_COLOR};">${esc('@' + v.replace(/^@/, ''))}</span>`);
+            const sp = ed.querySelector('span[data-rvm]');
+            if (sp) { sp.removeAttribute('data-rvm'); ed.dispatchEvent(new Event('input', { bubbles: true })); const r = document.createRange(); r.setStartAfter(sp); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } // 이어 쓰는 글이 빨개지지 않게 메모 밖으로
+        }, place);
+    });
+}
+let reviseBarT = null;
+document.addEventListener('selectionchange', () => {
+    if (!document.body.classList.contains('revise-full')) return;
+    clearTimeout(reviseBarT);
+    reviseBarT = setTimeout(() => {
+        if (pvBar && pvBar.contains(document.activeElement)) return; // 막대에서 메모 쓰는 중
+        const sel = getSelection();
+        if (!sel.rangeCount || sel.isCollapsed) { closePvBar(); return; }
+        const n = sel.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement), ed = el && el.closest && el.closest('.manuscript[contenteditable="true"]');
+        if (!ed) return;
+        const r = sel.getRangeAt(0).getBoundingClientRect(); if (!r.width && !r.height) return;
+        openReviseBar(r, ed);
+    }, 350);
+});
 document.addEventListener('compositionstart', () => { reviseComposing = true; }, true);
 document.addEventListener('compositionend', () => { reviseComposing = false; reviseRcKey = ''; }, true);
 document.addEventListener('selectionchange', () => { clearTimeout(reviseRcT); reviseRcT = setTimeout(() => applyReviseColor(false), 40); });
@@ -9315,15 +9358,16 @@ function pvAddMemo(doc, at, text) {
 }
 const PV_COLORS = [['#e5484d', '빨강'], ['#3e63dd', '파랑'], ['#30a46c', '초록'], ['#8e4ec6', '보라'], ['#f76b15', '주황']];
 let pvBar = null;
-function closePvBar() { pvBar?.remove(); pvBar = null; }
-function openPvBar(rect, doc, a, b) {
-    closePvBar();
-    pvBar = document.createElement('div'); pvBar.className = 'pv-selbar';
-    pvBar.innerHTML = `${PV_COLORS.map(([c, n]) => `<button class="pv-dot" data-pvc="${c}" title="${n} 글자" style="--c:${c}"></button>`).join('')}
+const pvBarHtml = () => `${PV_COLORS.map(([c, n]) => `<button class="pv-dot" data-pvc="${c}" title="${n} 글자" style="--c:${c}"></button>`).join('')}
         <button class="pv-btn" data-pvc="" title="글자색 지우기">색 지우기</button><span class="pv-sep"></span>
         ${HILITES.map(c => `<button class="pv-dot" data-pvh="${c}" title="형광펜" style="--c:${c}"></button>`).join('')}
         <button class="pv-btn" data-pvh="" title="형광펜 지우기">형광펜 ✕</button><span class="pv-sep"></span>
         <button class="pv-btn" data-pvm title="이 자리에 @메모">@ 메모</button>`;
+function closePvBar() { pvBar?.remove(); pvBar = null; }
+function openPvBar(rect, doc, a, b) {
+    closePvBar();
+    pvBar = document.createElement('div'); pvBar.className = 'pv-selbar';
+    pvBar.innerHTML = pvBarHtml();
     document.body.appendChild(pvBar);
     // 폰은 글자를 고르면 시스템 메뉴가 위에 뜨므로 막대는 선택 아래에
     const place = () => { const w = pvBar.offsetWidth, h = pvBar.offsetHeight; pvBar.style.left = Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2)) + 'px'; pvBar.style.top = isPhone() ? Math.max(8, Math.min(innerHeight - h - 8, rect.bottom + 34)) + 'px' : Math.max(8, rect.top - h - 8) + 'px'; };
@@ -9353,7 +9397,7 @@ document.addEventListener('mouseup', e => {
 // 폰: 손가락으로 글자를 고르면 mouseup이 안 오므로, 선택이 멈추면 같은 막대를 띄움
 let pvSelT = null;
 document.addEventListener('selectionchange', () => {
-    if (!isPhone()) return;
+    if (!isPhone() || document.body.classList.contains('revise-full')) return; // 퇴고(편집기)는 openReviseBar가 따로 처리
     clearTimeout(pvSelT);
     pvSelT = setTimeout(() => {
         if (pvBar && pvBar.contains(document.activeElement)) return;

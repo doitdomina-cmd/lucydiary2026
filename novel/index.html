@@ -2612,8 +2612,8 @@ function isShortWork(wid = curWorkId()) { return /초단$/.test(get('plan_' + wi
 // 장편 바인더 설정: 폴더는 자동으로 1권·2권…, 그 안의 문서는 '연재분'(N화, 기본 5천자) 또는 '챕터'(N챕터, 기본 1.5만자)
 const BIND_GOALS = { serial: [4000, 5000], chapter: [15000, 20000, 25000, 30000] };
 function binderCfg(wid = curWorkId()) {
-    const b = get(wid)?.bind || {}, mode = b.mode === 'chapter' ? 'chapter' : 'serial';
-    return { mode, serial: b.serial || 5000, chapter: b.chapter || 15000, goal: mode === 'chapter' ? (b.chapter || 15000) : (b.serial || 5000) };
+    const b = get(wid)?.bind || {}, single = !!b.single, mode = !single && b.mode === 'chapter' ? 'chapter' : 'serial'; // 단권이면 폴더가 챕터, 안은 화수
+    return { single, mode, serial: b.serial || 5000, chapter: b.chapter || 15000, goal: mode === 'chapter' ? (b.chapter || 15000) : (b.serial || 5000) };
 }
 function epUnit(wid = curWorkId()) { return isShortWork(wid) ? '권' : binderCfg(wid).mode === 'chapter' ? '챕터' : '화'; }
 // 초단 작품에 남아 있는 원고 폴더(1부 등)를 한 번만 풂: 안의 권들을 폴더가 있던 자리에 그대로 꺼내 놓고, 빈 폴더는 휴지통으로
@@ -4501,10 +4501,11 @@ async function newDoc(parentId = null, open = true) {
 }
 async function newFolder(parentId = null) {
     if (!parentId && !isShortWork()) { // 장편의 맨 위 폴더는 이름을 묻지 않고 자동으로 N권
-        let max = 0; children(null).forEach(f => { if (f.kind !== 'folder' || f.ref) return; const m = /(\d+)\s*권/.exec(f.title || ''); if (m) max = Math.max(max, +m[1]); });
+        const fu = binderCfg().single ? '챕터' : '권';
+        let max = 0; children(null).forEach(f => { if (f.kind !== 'folder' || f.ref) return; const m = new RegExp('(\\d+)\\s*' + fu).exec(f.title || ''); if (m) max = Math.max(max, +m[1]); });
         const n = max ? max + 1 : children(null).filter(f => f.kind === 'folder' && !f.ref).length + 1;
-        const f = create('folder', { workId: curWorkId(), parentId: null, title: n + '권', order: nextOrder(null) });
-        treeSel = f.id; renderTree(); toast(`${n}권 폴더를 만들었어요.`); return;
+        const f = create('folder', { workId: curWorkId(), parentId: null, title: n + fu, order: nextOrder(null) });
+        treeSel = f.id; renderTree(); toast(`${n}${fu} 폴더를 만들었어요.`); return;
     }
     const t = await ask('새 폴더 이름', ''); if (t == null) return;
     create('folder', { workId: curWorkId(), parentId, title: t.trim() || '새 폴더', order: nextOrder(parentId) });
@@ -4517,9 +4518,11 @@ function binderSettings(anchor) {
         const c = binderCfg(), w = get(curWorkId()), ch = c.mode === 'chapter', list = BIND_GOALS[c.mode], cur = ch ? c.chapter : c.serial, lab = v => v >= 10000 ? fmtMan(v) : fmt(v);
         const pop = first ? showPop(anchor, '') : curPop;
         pop.innerHTML = `<div class="goal-pick"><div class="gp-h"><i class="ic ic-settings"></i> 바인더 설정 <small>장편</small></div>
-            <div class="bs-note">폴더는 새로 만들면 자동으로 1권 · 2권 …으로 이름이 붙어요.</div>
-            <div class="gp-h" style="padding-bottom:6px">폴더 안 문서는</div>
-            <div class="seg nd-seg"><button data-bm="serial" class="${ch ? '' : 'on'}">연재분 (1화 · 2화)</button><button data-bm="chapter" class="${ch ? 'on' : ''}">챕터 (1챕터 · 2챕터)</button></div>
+            <div class="gp-h" style="padding-bottom:6px">폴더는</div>
+            <div class="seg nd-seg"><button data-bv="0" class="${c.single ? '' : 'on'}">여러 권 (1권 · 2권)</button><button data-bv="1" class="${c.single ? 'on' : ''}">단권 (1챕터 · 2챕터)</button></div>
+            <div class="bs-note">${c.single ? '단권: 폴더가 챕터가 되고, 그 안에 1화 · 2화 …가 들어가요.' : '새 폴더를 만들면 자동으로 1권 · 2권 …이 돼요.'}</div>
+            ${c.single ? '' : `<div class="gp-h" style="padding-bottom:6px">폴더 안 문서는</div>
+            <div class="seg nd-seg"><button data-bm="serial" class="${ch ? '' : 'on'}">연재분 (1화 · 2화)</button><button data-bm="chapter" class="${ch ? 'on' : ''}">챕터 (1챕터 · 2챕터)</button></div>`}
             <div class="gp-h" style="padding:12px 4px 6px">${ch ? '챕터' : '한 화'} 목표 글자 수 <small>공백 포함</small></div>
             <div class="gp-row gp-sq">${list.map(v => `<button data-bg="${v}" class="${cur === v ? 'on' : ''}"><b>${lab(v)}</b></button>`).join('')}</div>
             <div class="gp-row"><input type="number" min="0" step="500" inputmode="numeric" placeholder="직접 입력" data-bgi value="${list.includes(cur) ? '' : cur}"><button data-bg="custom" class="gp-ok">정하기</button></div>
@@ -4529,10 +4532,11 @@ function binderSettings(anchor) {
     const pop = draw(true);
     pop.addEventListener('click', e => {
         const w = get(curWorkId()); if (!w) return;
-        const bm = e.target.closest('[data-bm]'), bg = e.target.closest('[data-bg]');
+        const bm = e.target.closest('[data-bm]'), bg = e.target.closest('[data-bg]'), bv = e.target.closest('[data-bv]');
         const upd = f => { w.bind = Object.assign({ mode: 'serial', serial: 5000, chapter: 15000 }, w.bind || {}); f(w.bind); touch(w); draw(); renderTree(); };
+        if (bv) upd(b => { b.single = bv.dataset.bv === '1'; });
         if (bm) upd(b => { b.mode = bm.dataset.bm; });
-        if (bg) { const inp = $('[data-bgi]', pop); let v = bg.dataset.bg; if (v === 'custom') { if (inp.value === '') { inp.focus(); return; } v = inp.value; } upd(b => { b[b.mode] = Math.max(0, Math.round(Number(v)) || 0) || b[b.mode]; }); }
+        if (bg) { const inp = $('[data-bgi]', pop); let v = bg.dataset.bg; if (v === 'custom') { if (inp.value === '') { inp.focus(); return; } v = inp.value; } { const k = binderCfg().mode; upd(b => { b[k] = Math.max(0, Math.round(Number(v)) || 0) || b[k]; }); } }
     });
     pop.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-bgi]')) { e.preventDefault(); $('[data-bg="custom"]', pop).click(); } });
 }

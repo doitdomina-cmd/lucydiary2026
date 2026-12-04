@@ -5063,6 +5063,7 @@ html body.theme-gaming #dash-goal-board .dgb-addc:hover { background: #FFF1BF; }
            계산되게 한다 — 없으면 패널이 몇 개 보이느냐에 따라 90%의 기준이 달라져서, 작품 정보
            패널이 안 뜬 '새 카드'일 때 본문 폭이 제멋대로 좁아지는 버그가 있었다. */
         #write-schedule-modal-group { display: flex; align-items: flex-start; justify-content: center; width: 100%; margin: auto 0; }
+        #write-schedule-modal-group > #write-cardinfo-panel { order: 3; }
         :is(#write-schedule-modal,#task-wi-host) .modal-content { margin: 0; }
         /* 기간 일정 관리 모달도 양옆에 패널이 나란히 붙는데, 셋의 높이가 다 달라서
            화면 위쪽 끝(flex-start)에 붙이면 다같이 화면 위로 쏠려버린다.
@@ -5223,6 +5224,7 @@ html body.theme-gaming #dash-goal-board .dgb-addc:hover { background: #FFF1BF; }
                 max-width: 92% !important; width: 92% !important;
                 margin-right: 0 !important; margin-bottom: 4px;
             }
+            #write-cardinfo-panel { max-width: 92% !important; width: 92% !important; margin-left: 0 !important; margin-top: 4px; }
             /* 작품 정보 패널 — zoom으로 여유가 생겨서 출판사/출간예정일/완고입고일도 다시 보여준다 */
             #wwi-header { padding: 6px 10px !important; }
             #wwi-title { font-size: 0.75rem !important; }
@@ -12805,6 +12807,13 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             <div id="wwi-save-row" class="px-5 pb-5">
                 <button type="button" onclick="savePublishWorkInfo()" class="w-full py-2.5 text-white rounded-xl font-bold text-sm hover:opacity-90" style="background:var(--primary)">저장</button>
             </div>
+        </div>
+        <div id="write-cardinfo-panel" class="modal-content" style="max-width:260px; width:260px; margin-left:16px; padding:0; overflow:hidden; display:none;">
+            <div id="wci-header" class="px-5 pt-5 pb-4">
+                <p class="text-[10px] font-bold uppercase tracking-widest mb-1.5" style="color:var(--primary)"><i class="fa-solid fa-flag mr-1"></i> 이 카드까지</p>
+                <h4 id="wci-title" class="text-lg font-extrabold text-slate-800 leading-snug break-keep">-</h4>
+            </div>
+            <div class="px-5 py-4 space-y-2" id="wci-body"></div>
         </div>
         <div id="write-main-modal" class="modal-content w-full h-auto max-h-[95vh]" style="overflow-y:auto; max-width:650px;">
             <div class="flex justify-between items-center mb-6">
@@ -25889,6 +25898,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 });
                 return map;
             })();
+            writeCumGoalMap = cumulativeGoalMap;
 
             const html = generateCalendarHTML(writeCalDate, writeSchedules, (s) => {
                 const resolved = resolveWorkItem(s.workId);
@@ -26781,7 +26791,40 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
 
         // 현재 입력된 글자수에 맞춰 프리셋 버튼 하이라이트 동기화 (직접 타이핑해도 반영)
+        // 집필 목표 관리 오른쪽 창: 누른 확정 카드까지의 누적 글자수(공포·공미)와 총 목표 중 남은 글자수
+        let writeCumGoalMap = {};
+        function renderWriteCardInfo() {
+            const panel = document.getElementById('write-cardinfo-panel'); if (!panel) return;
+            const id = currentEditWriteId, item = id && (writeSchedules[currentEditWriteDate] || []).find(x => x.id === id);
+            const g = item && !item.category && writeCumGoalMap[id];
+            if (!g || document.getElementById('write-category-select').value) { panel.style.display = 'none'; return; }
+            const goalNow = Math.max(0, parseInt(document.getElementById('write-goal-input').value) || 0);
+            const cum = g.cumulative - (Number(item.goal) || 0) + goalNow;   // 글자수 칸을 바꾸면 바로 반영
+            const total = g.segGoal > 0 ? g.segGoal : (resolveWorkItem(item.workId).goalWithSpace || 0);
+            const fmt = n => Math.round(n).toLocaleString();
+            const left = document.getElementById('write-workinfo-panel');
+            const lRow = left && left.querySelector('#wwi-goal-section .space-y-2 > div');
+            const rs = lRow ? getComputedStyle(lRow) : null;
+            const rowStyle = rs ? `background:${rs.backgroundColor} ${rs.backgroundImage !== 'none' ? rs.backgroundImage : ''}; border:${rs.borderTopWidth} ${rs.borderTopStyle} ${rs.borderTopColor}; border-radius:${rs.borderTopLeftRadius}; box-shadow:${rs.boxShadow};` : 'background:#f8fafc;';
+            const row = (label, val) => `<div class="flex items-center justify-between gap-2 rounded-xl pl-3 pr-3 py-2" style="${rowStyle}"><span class="text-xs font-bold text-slate-500">${label}</span><span class="font-bold text-sm text-slate-700">${val}</span></div>`;
+            const [, mm, dd] = currentEditWriteDate.split('-');
+            document.getElementById('wci-title').textContent = `${Number(mm)}/${Number(dd)} 카드${g.segLabel ? ` · ${g.segLabel}` : ''}`;
+            const lh = document.getElementById('wwi-header');
+            if (lh) { const hs = getComputedStyle(lh), wh = document.getElementById('wci-header'); wh.style.backgroundColor = hs.backgroundColor; wh.style.backgroundImage = hs.backgroundImage; }
+            let html = row('공포', `${fmt(cum)}자`) + row('공미', `${fmt(cum * NOSPACE_TO_WITHSPACE_RATIO)}자`);
+            if (total > 0) {
+                const pct = Math.min(100, Math.round(cum / total * 100));
+                html += `<div class="rounded-xl px-3 py-2.5" style="background:var(--primary-light)">
+                    <p class="text-xs font-bold" style="color:var(--primary)">총 ${fmt(total)}자 중</p>
+                    <p class="font-extrabold text-base text-right" style="color:var(--primary)">${cum >= total ? '목표 달성' : `${fmt(total - cum)}자 남음`}</p>
+                    <div class="h-1.5 rounded-full bg-white/70 mt-1.5 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:var(--primary)"></div></div>
+                    <p class="text-[10px] text-slate-500 text-right mt-1">${pct}%</p></div>`;
+            }
+            document.getElementById('wci-body').innerHTML = html;
+            panel.style.display = '';
+        }
         function syncWriteGoalPresetHighlight() {
+            try { renderWriteCardInfo(); } catch (e) {}
             const val = parseInt(document.getElementById('write-goal-input').value) || 0;
             const presets = [4000, 5000, 6000, 8000, 10000, 12000, 15000];
             document.querySelectorAll('.write-goal-preset-btn').forEach(btn => {
@@ -26797,6 +26840,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
 
         function toggleWriteType(category) {
+            setTimeout(() => { try { renderWriteCardInfo(); } catch (e) {} });
             const goalCont = document.getElementById('write-goal-container');
             const memoCont = document.getElementById('write-memo-container');
             const memoLabel = document.getElementById('write-memo-label');
@@ -26893,7 +26937,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             document.getElementById('write-delete-bulk-btn').classList.add('hidden');
             renderWriteChecklistRows([]);
             toggleWriteType('');
-            wwiPlacePanel(false); updateWriteWorkInfoPanel();
+            wwiPlacePanel(false); updateWriteWorkInfoPanel(); renderWriteCardInfo();
 
             const wsm1 = document.getElementById('write-schedule-modal');
             wsm1.classList.add('open');
@@ -26935,7 +26979,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             // 분류 없는 '집필 목표' 카드일 때만 일괄 변경/일괄 삭제 버튼 노출 (교정/시놉시스 등은 대상 아님)
             document.getElementById('write-goal-bulk-btn').classList.toggle('hidden', !!item.category);
             document.getElementById('write-delete-bulk-btn').classList.toggle('hidden', !!item.category);
-            wwiPlacePanel(false); updateWriteWorkInfoPanel();
+            wwiPlacePanel(false); updateWriteWorkInfoPanel(); renderWriteCardInfo();
 
             const wsm2 = document.getElementById('write-schedule-modal');
             wsm2.classList.add('open');
@@ -30157,7 +30201,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             }).join('');
         }
 
-        // 종류 버튼을 눌렀을 때 (쉬는 날은 종류를 바꿔도 그대로)
+        // 종류 버튼을 눌렀을 때 (쉬는 날은 패시브로 바꾸면 없음, 집필·교정으로 바꾸면 월·금이 기본)
         function onSpanTypeClick(type) {
             // 새 패시브는 기본 '14일, 하루 1,000자'
             const fresh = type === 'passive' && !currentEditSpanId && !(parseInt(document.getElementById('span-passive-daily-input').value) > 0);
@@ -30165,7 +30209,12 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const st = document.getElementById('span-start-input').value;
                 if (st) document.getElementById('span-end-input').value = spanDateAdd(st, 13);
             }
+            const prevType = currentSpanType;
             setSpanType(type);
+            if (type !== prevType && (SPAN_TYPES[type] || {}).rest) {
+                currentSpanRestWeekdays = type === 'passive' ? [] : [...SPAN_DEFAULT_RESTDAYS];
+                renderSpanWeekdayGroup(); updateSpanPreview();
+            }
             if (fresh) setSpanPassiveDaily(1000);
         }
 
@@ -31147,6 +31196,17 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     else if (isSecondSeg && p.statsNextRow) segText = `↪ ${label}`;
                     else segText = `↪ ${sType.icon} ${p.info.typeTag ? p.info.typeTag + ((spanTitle || spanWork) ? ' · ' : '') : ''}${spanTitle || spanWork}`;
                     let fillHtml = '';
+                    // 쉬는 날(쉬는 요일·중간 휴식) 칸은 막대 위를 회색으로 덮는다
+                    if (sType.rest) {
+                        const n = segEnd - segStart + 1, set = s.restMode === 'days' ? (s.restWeekdays || []) : (Number(s.restPerWeek) === 2 ? SPAN_DEFAULT_RESTDAYS : []);
+                        const mbs = (s.midBreaks || []).filter(b => b && b.start && b.end);
+                        for (let ci = segStart; ci <= segEnd; ci++) {
+                            const d = cells[ci].dataset.date; if (d < s.startDate || d > s.endDate) continue;
+                            const [yy, mm, dd] = d.split('-').map(Number);
+                            if (!set.includes(new Date(yy, mm - 1, dd).getDay()) && !mbs.some(b => d >= b.start && d <= b.end)) continue;
+                            fillHtml += `<i class="wsp-rest" style="position:absolute; left:${((ci - segStart) / n * 100).toFixed(2)}%; top:0; bottom:0; width:${(100 / n).toFixed(2)}%; background:repeating-linear-gradient(135deg, rgba(110,110,120,.16) 0 3px, transparent 3px 7px), rgba(205,205,212,.72) !important; pointer-events:none;"></i>`;
+                        }
+                    }
                     if (sType.passive) {
                         // 칸마다 채워진 정도를 구해, 이어지는 칸은 하나의 덩어리로 합쳐 그린다
                         const n = segEnd - segStart + 1, runs = [];
@@ -31169,13 +31229,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         // 스킨이 막대 배경을 덮어써도 바탕·채움 색은 그대로 보이게 인라인으로 고정
                         bar.style.setProperty('background', pt, 'important');
                         bar.style.setProperty('background-image', 'none', 'important');
-                        // 쉬는 날 칸은 빗금으로 표시 (건너뛰고 채운다는 걸 알 수 있게)
-                        let restHtml = '';
-                        for (let ci = segStart; ci <= segEnd; ci++) {
-                            const off = spanDayDiff(s.startDate, cells[ci].dataset.date);
-                            if (off >= 0 && off < p.ps.totalDays && p.ps.flags[off]) restHtml += `<i class="wsp-rest" style="position:absolute; left:${((ci - segStart) / n * 100).toFixed(2)}%; top:0; bottom:0; width:${(100 / n).toFixed(2)}%; background:repeating-linear-gradient(135deg, rgba(0,0,0,.06) 0 2px, transparent 2px 6px) !important;"></i>`;
-                        }
-                        fillHtml = restHtml + runs.map(r => `<i class="wsp-fill" style="position:absolute; left:${(r.start / n * 100).toFixed(2)}%; top:0; bottom:0; width:${((r.end - r.start) / n * 100).toFixed(2)}%; background:${pf} !important;"></i>`).join('');
+                        fillHtml += runs.map(r => `<i class="wsp-fill" style="position:absolute; left:${(r.start / n * 100).toFixed(2)}%; top:0; bottom:0; width:${((r.end - r.start) / n * 100).toFixed(2)}%; background:${pf} !important;"></i>`).join('');
                     }
                     const segHtml = sType.iconHtml ? segText.split(sType.icon).join(sType.iconHtml) : segText;
                     bar.innerHTML = fillHtml + `<span style="position:relative; padding:0 10px 0 16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${segHtml}</span>`;

@@ -26820,6 +26820,26 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     <div class="h-1.5 rounded-full bg-white/70 mt-1.5 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:var(--primary)"></div></div>
                     <p class="text-[10px] text-slate-500 text-right mt-1">${pct}%</p></div>`;
             }
+            // 같은 작품(같은 권)의 이 카드 뒤 확정 카드들: 마지막 카드 날짜, 남은 카드 분량별 개수, 남은 작업일(카드 있는 날만)
+            const vKey = item.volumeId || '';
+            const cards = [];
+            Object.entries(writeSchedules).forEach(([d, arr]) => (arr || []).forEach(x => {
+                if (!x.category && x.workId === item.workId && (x.volumeId || '') === vKey) cards.push({ d, id: x.id, goal: x.id === id ? goalNow : (Number(x.goal) || 0) });
+            }));
+            cards.sort((a, b) => a.d !== b.d ? a.d.localeCompare(b.d) : a.id.localeCompare(b.id));
+            const rest = cards.slice(cards.findIndex(c => c.id === id) + 1);
+            const md = d => { const [y2, m2, d2] = d.split('-').map(Number); return `${m2}/${d2}(${'일월화수목금토'[new Date(y2, m2 - 1, d2).getDay()]})`; };
+            if (cards.length) {
+                const last = cards[cards.length - 1];
+                html += row('마지막 카드', rest.length ? md(last.d) : '이 카드');
+                if (rest.length) {
+                    const byGoal = {};
+                    rest.forEach(c => { byGoal[c.goal] = (byGoal[c.goal] || 0) + 1; });
+                    const lines = Object.entries(byGoal).sort((a, b) => b[0] - a[0]).map(([gv, n]) => `<div>${fmt(gv)}자 × ${n}개</div>`).join('');
+                    html += `<div class="flex items-start justify-between gap-2 rounded-xl pl-3 pr-3 py-2" style="${rowStyle}"><span class="text-xs font-bold text-slate-500 pt-0.5">남은 카드</span><span class="font-bold text-sm text-slate-700 text-right">${lines}</span></div>`;
+                    html += row('남은 작업일', `${new Set(rest.map(c => c.d)).size}일`);
+                }
+            }
             document.getElementById('wci-body').innerHTML = html;
             panel.style.display = '';
         }
@@ -31204,7 +31224,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                             const d = cells[ci].dataset.date; if (d < s.startDate || d > s.endDate) continue;
                             const [yy, mm, dd] = d.split('-').map(Number);
                             if (!set.includes(new Date(yy, mm - 1, dd).getDay()) && !mbs.some(b => d >= b.start && d <= b.end)) continue;
-                            fillHtml += `<i class="wsp-rest" style="position:absolute; left:${((ci - segStart) / n * 100).toFixed(2)}%; top:0; bottom:0; width:${(100 / n).toFixed(2)}%; background:repeating-linear-gradient(135deg, rgba(110,110,120,.16) 0 3px, transparent 3px 7px), rgba(205,205,212,.72) !important; pointer-events:none;"></i>`;
+                            fillHtml += `<i class="wsp-rest" style="position:absolute; left:${((ci - segStart) / n * 100).toFixed(2)}%; top:0; bottom:0; width:${(100 / n).toFixed(2)}%; background:${sType.passive ? 'repeating-linear-gradient(135deg, rgba(110,110,120,.07) 0 3px, transparent 3px 7px), rgba(205,205,212,.30)' : 'repeating-linear-gradient(135deg, rgba(110,110,120,.10) 0 3px, transparent 3px 7px), rgba(214,214,220,.58)'} !important; pointer-events:none;"></i>`;
                         }
                     }
                     if (sType.passive) {

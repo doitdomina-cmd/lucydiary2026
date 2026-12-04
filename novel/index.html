@@ -8981,7 +8981,7 @@ function openMobilePreview(docId) {
 // 기본 판형은 읽는 기기 크기로만 (연재처 앱마다 다르니 필요하면 '내 판형 만들기'로)
 const PAGE_PRESETS = [
     { id: 'phone', name: '폰 (보통 화면)', w: 66, h: 128, font: '바탕', pt: 10, lh: 1.6 },
-    { id: 'ridi', name: '리디 뷰어 (폰)', w: 66, h: 140, font: '리디바탕', pt: 13, lh: 1.7, margin: 5, bg: '#fff', fg: '#111', ridi: true },
+    { id: 'ridi', name: '리디 뷰어 (폰)', w: 66, h: 140, font: '리디바탕', pt: 13, lh: 1.7, margin: 5, marginY: 14, bg: '#fff', fg: '#111', ridi: true },
     { id: 'phone-l', name: '폰 (큰 화면)', w: 72, h: 150, font: '바탕', pt: 10, lh: 1.6 },
     { id: 'tablet', name: '태블릿', w: 120, h: 165, font: '바탕', pt: 11, lh: 1.7 },
     { id: 'a6', name: '문고본 (A6)', w: 105, h: 148, font: '바탕', pt: 10, lh: 1.65 }
@@ -8997,7 +8997,7 @@ const pageLs = L => (L.ls || 0) + 'em';
 const pageWb = L => L.wordWrap ? 'keep-all' : 'normal';
 function paginate(doc, L) {
     const pw = Math.round(L.w * MM), ph = Math.round(L.h * MM), m = Math.round((L.margin ?? PAGE_MARGIN) * MM);
-    const fpx = L.pt * 4 / 3, iw = pw - 2 * m, ih = ph - 2 * m - Math.round(fpx * 1.6);
+    const fpx = L.pt * 4 / 3, iw = pw - 2 * m, my = Math.round((L.marginY ?? L.margin ?? PAGE_MARGIN) * MM), ih = ph - 2 * my - Math.round(fpx * 1.6);
     const S = settings();
     const box = document.createElement('div');
     box.style.cssText = `position:absolute;left:-9999px;top:0;visibility:hidden;width:${iw}px;font-family:${pageFont(L.font)};font-size:${fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)};line-break:strict;overflow-wrap:anywhere`;
@@ -9047,7 +9047,7 @@ function paginate(doc, L) {
     }
     if (cur.length || !pages.length) pages.push(cur);
     box.remove();
-    return { pages, pw, ph, m, fpx, lines: Math.floor(ih / (fpx * L.lh)) };
+    return { pages, pw, ph, m, my, fpx, lines: Math.floor(ih / (fpx * L.lh)) };
 }
 var pvKeep = {};
 // 창 너비가 바뀌면(분할 끌기 등) 쪽 보기를 다시 맞춤
@@ -9083,7 +9083,7 @@ function pvFontOk(L) {
 }
 function paginateCached(doc, L) {
     const P = para();
-    const key = [pvFontOk(L), doc.rev, (doc.body || '').length, L.id, L.w, L.h, L.margin, L.font, L.pt, L.lh, L.ls, L.pgap, L.indent, L.wordWrap, P.indentPt, JSON.stringify(lineRules()), smartOn()].join('|');
+    const key = [pvFontOk(L), doc.rev, (doc.body || '').length, L.id, L.w, L.h, L.margin, L.marginY, L.font, L.pt, L.lh, L.ls, L.pgap, L.indent, L.wordWrap, P.indentPt, JSON.stringify(lineRules()), smartOn()].join('|');
     const c = pvCache.get(doc.id);
     if (c && c.key === key) return c.r;
     const r = paginate(doc, L); pvCache.set(doc.id, { key, r });
@@ -9108,7 +9108,7 @@ function renderPageView(paneEl, doc) {
     const parts = docs.map(d => ({ d, r: paginateCached(d, L) }));
     const r0 = parts[0].r, total = parts.reduce((n, x) => n + x.r.pages.length, 0);
     let no = 0;
-    const pagesHtml = parts.map(({ d, r }) => r.pages.map((p, i) => { no++; return `<div class="pv-page" data-doc="${d.id}" style="width:${r.pw}px;height:${r.ph}px;padding:${r.m}px;${L.bg ? `background:${L.bg};` : ''}${L.fg ? `color:${L.fg};` : ''}font-family:${pageFont(L.font)};font-size:${r.fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)}">
+    const pagesHtml = parts.map(({ d, r }) => r.pages.map((p, i) => { no++; return `<div class="pv-page" data-doc="${d.id}" style="width:${r.pw}px;height:${r.ph}px;padding:${r.my}px ${r.m}px;${L.bg ? `background:${L.bg};` : ''}${L.fg ? `color:${L.fg};` : ''}font-family:${pageFont(L.font)};font-size:${r.fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)}">
             ${docs.length > 1 && i === 0 ? `<div class="pv-ep">${esc(d.title || '제목 없음')}</div>` : ''}<div class="pv-text">${p.join('')}</div><div class="pv-no">${docs.length > 1 ? `${esc(d.title || '')} · ` : ''}${no} / ${total}</div></div>`; }).join('')).join('');
     host.dataset.doc = doc.id;
     const cnt = docs.reduce((a, d) => { const c = docCount(d); return [a[0] + c.noSpace, a[1] + c.all]; }, [0, 0]);

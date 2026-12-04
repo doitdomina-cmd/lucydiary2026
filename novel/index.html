@@ -980,7 +980,8 @@ kbd { font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); border:
 .pv-text { user-select: text; }
 .pv-page { background: #fffefa; color: #222; box-shadow: 0 2px 10px rgba(0,0,0,.15); position: relative; flex: none; text-align: justify; line-break: strict; overflow-wrap: anywhere; overflow: hidden; }
 .page-view.ridi-full .pv-stack { padding: 0; gap: 0; }
-.page-view.ridi-full .pv-page { box-shadow: none; border-bottom: 1px solid #ececec; }
+.page-view.ridi-full .pv-page { box-shadow: none; content-visibility: visible; overflow: visible; }
+.page-view.ridi-full .pv-text { min-height: 0; }
 .pv-page { content-visibility: auto; contain-intrinsic-size: auto 500px; }
 .pv-ep { pointer-events: none; position: absolute; top: 3px; left: 0; right: 0; text-align: center; font: 600 9px 'Pretendard', 'Noto Sans KR', sans-serif; color: #b5a9a0; letter-spacing: .04em; }
 .pv-no { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font: 10px 'Pretendard', 'Noto Sans KR', sans-serif; color: #aaa; }
@@ -9108,13 +9109,18 @@ function renderPageView(paneEl, doc) {
     const parts = docs.map(d => ({ d, r: paginateCached(d, L) }));
     const r0 = parts[0].r, total = parts.reduce((n, x) => n + x.r.pages.length, 0);
     let no = 0;
-    const pagesHtml = parts.map(({ d, r }) => r.pages.map((p, i) => { no++; return `<div class="pv-page" data-doc="${d.id}" style="width:${r.pw}px;height:${r.ph}px;padding:${r.my}px ${r.m}px;${L.bg ? `background:${L.bg};` : ''}${L.fg ? `color:${L.fg};` : ''}font-family:${pageFont(L.font)};font-size:${r.fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)}">
+    const pagesHtml = parts.map(({ d, r }) => r.pages.map((p, i) => { no++; return `<div class="pv-page" data-doc="${d.id}" style="width:${r.pw}px;${ridiFull ? `height:auto;padding:${i === 0 ? r.my : 0}px ${r.m}px ${i === r.pages.length - 1 ? r.my : 0}px` : `height:${r.ph}px;padding:${r.my}px ${r.m}px`};${L.bg ? `background:${L.bg};` : ''}${L.fg ? `color:${L.fg};` : ''}font-family:${pageFont(L.font)};font-size:${r.fpx}px;line-height:${L.lh};letter-spacing:${pageLs(L)};word-break:${pageWb(L)}">
             ${docs.length > 1 && i === 0 ? `<div class="pv-ep">${esc(d.title || '제목 없음')}</div>` : ''}<div class="pv-text">${p.join('')}</div><div class="pv-no">${docs.length > 1 ? `${esc(d.title || '')} · ` : ''}${no} / ${total}</div></div>`; }).join('')).join('');
     host.dataset.doc = doc.id;
     const cnt = docs.reduce((a, d) => { const c = docCount(d); return [a[0] + c.noSpace, a[1] + c.all]; }, [0, 0]);
     const info = $('[data-pv-info]', paneEl);
     if (info) { info.textContent = `${docs.length > 1 ? `${docs[0].title || ''} ~ ${docs[docs.length - 1].title || ''} · ` : `${doc.title || ''} · `}${fmt(total)}쪽 · ${fmt(cnt[1])}자 (공미 ${fmt(cnt[0])}자)`; info.title = `${esc(L.name)} · 한 쪽 ${r0.lines}줄 · 공백 제외 ${fmt(cnt[0])}자 · 공백 포함 ${fmt(cnt[1])}자`; }
     host.innerHTML = `<div class="pv-pages"><div class="pv-stack" style="zoom:${zoom}">${pagesHtml}</div></div>`;
+    // 리디 전체 화면: 쪽 경계 없이 이어 읽기 — 쪽 끝에서 문단이 이어지면 그 사이 간격을 없애고, 끊긴 줄도 양끝 맞춤
+    if (ridiFull) $$('.pv-page', host).forEach((pg, k, all) => {
+        const nx = all[k + 1], ps = $$('.pv-text > p', pg), last = ps[ps.length - 1], first = nx && $('.pv-text > p', nx);
+        if (last && first && nx.dataset.doc === pg.dataset.doc && first.style.textIndent && parseFloat(first.style.textIndent) === 0) { last.style.marginBottom = '0'; last.style.textAlignLast = 'justify'; }
+    });
     $('.pv-pages', host).scrollTop = keep;
 }
 // 쪽 보기 설정 아이콘: 볼 범위 · 판형 · 조판 설정 · 쪽 보기 끄기

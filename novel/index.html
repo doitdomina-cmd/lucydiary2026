@@ -2653,6 +2653,8 @@ function WL(workId = curWorkId()) {
     return w;
 }
 function setWL(fn) { fn(WL()); touch(layout()); }
+// 자주 쓰는 표현 칸: 직접 켜거나 끈 적이 없으면 폰에서는 숨김, 컴퓨터에서는 보임
+const phHidden = W => W.hidePh ?? isPhone();
 
 // 문단 모양 기본값: 한글(HWP) '문단 모양'에서 쓰는 값과 같게 (양쪽 정렬 · 들여쓰기 10pt · 줄 간격 180% · 문단 위아래 10pt)
 const HWP_PARA = { align: 'justify', indentPt: 10, lhPct: 180, beforePt: 10, afterPt: 10, leftPt: 0, rightPt: 0 };
@@ -2916,7 +2918,7 @@ function renderEditors() {
                 <button class="mini" data-pv-menu title="쪽 보기 설정 (범위·판형·조판)"><i class="ic ic-settings"></i></button>
                 ${W.editorN > 1 ? '<button class="mini" data-a="close-pane" title="이 분할 창 닫기">✕</button>' : ''}` : `${head}
                 <button class="mini ${p.single ? 'on' : ''}" data-a="single" title="${p.single ? '탭 모드로 전환' : '한 회차만 보기로 전환'}">${p.single ? '<i class="ic ic-square"></i>' : '<i class="ic ic-layers"></i>'}</button>
-                ${it && it.kind === 'episode' ? `<button class="mini ${W.hidePh ? '' : 'on'}" data-a="phrases" title="자주 쓰는 표현 칸 보이기/숨기기"><i class="ic ic-type"></i></button>` : ''}
+                ${it && it.kind === 'episode' ? `<button class="mini ${phHidden(W) ? '' : 'on'}" data-a="phrases" title="자주 쓰는 표현 칸 보이기/숨기기"><i class="ic ic-type"></i></button>` : ''}
                 ${it && it.kind === 'episode' ? `<button class="mini ${W.hideOutline ? '' : 'on'}" data-a="outline" title="회차 트릿 칸 보이기/숨기기"><i class="ic ic-notebook-text"></i></button>` : ''}
                 ${it && it.kind === 'episode' ? `<button class="mini" data-a="history" title="버전 기록"><i class="ic ic-history"></i></button>` : ''}
                 ${it && it.kind === 'episode' ? `<button class="mini ${it.locked ? 'on' : ''}" data-a="lock" title="${it.locked ? '잠금 해제' : '잠금 (편집 막기)'}">${it.locked ? '<i class="ic ic-lock"></i>' : '<i class="ic ic-lock-open"></i>'}</button>` : ''}
@@ -2932,7 +2934,7 @@ function renderEditors() {
                 ${p.pageView ? '<div class="page-view"></div>' : `<div class="ed-wrap" data-scroll="${it.id}">${editorHtml(it)}</div>`}
                 ${ref ? `<div class="ref-box"><div class="ref-head"><i class="ic ic-paperclip"></i> 참고창 <b>${esc(ref.title)}</b><button class="mini" data-a="ref-swap" title="참고창과 본문 바꾸기"><i class="ic ic-arrow-up-down"></i></button><button class="mini" data-a="close-ref" title="참고창 닫기">✕</button></div>
                     <div class="ed-wrap">${editorHtml(ref, 'ref')}</div></div>` : ''}
-                </div>${(W.hideOutline && W.hidePh) || p.pageView ? '' : outlineHtml(it, !W.hideOutline, !W.hidePh)}</div>
+                </div>${(W.hideOutline && phHidden(W)) || p.pageView ? '' : outlineHtml(it, !W.hideOutline, !phHidden(W))}</div>
                 ${p.pageView ? '' : `<div class="epane-foot" data-foot="${it.id}"></div>`}` : ''}
             ${!it ? 
 '<div class="pane-empty">바인더에서 문서를 눌러 열어 주세요<br>(⋯ 메뉴 → 옆 분할에 열기 / 참고창으로 열기)</div>' : ''}
@@ -4873,7 +4875,7 @@ $('#editor-grid').addEventListener('click', async e => {
     if (a === 'history') { openHistory(p.active); return; }
     if (a === 'ol-full') { olFullEdit(get(p.active)); return; }
     if (a === 'outline') { setWL(W => { W.hideOutline = !W.hideOutline; }); renderEditors(); return; }
-    if (a === 'phrases') { setWL(W => { W.hidePh = !W.hidePh; }); renderEditors(); return; }
+    if (a === 'phrases') { setWL(W => { W.hidePh = !phHidden(W); }); renderEditors(); return; }
     if (a === 'spell') { openSpellPanel(p.active); return; }
     if (a === 'mobile') { openMobilePreview(p.active); return; }
     if (a === 'pages') { setWL(W => { W.panes[i].pageView = !W.panes[i].pageView; }); renderAll(); return; }

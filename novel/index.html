@@ -2082,6 +2082,10 @@ nav.mtabs { display: none; }
     .ed-wrap { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
 
     /* 집필모드(폰): 흰 원고 화면 + 맨 위 회차 이름 + 글자 수만 */
+    /* 퇴고 전체 화면 (폰): 위·아래 바 없이 쪽 보기만 · 뒤로 가기로 빠져나옴 */
+    body.revise-full header, body.revise-full .toolbar, body.revise-full nav.mtabs, body.revise-full .reveal-zone, body.revise-full .fstrip, body.revise-full .epane .pane-head, body.revise-full .pv-no, body.revise-full .pv-ep { display: none !important; }
+    body.revise-full main { height: 100%; }
+    .pv-selbar { flex-wrap: wrap; max-width: calc(100vw - 16px); }
     body.focus-mode header, body.focus-mode .toolbar, body.focus-mode nav.mtabs, body.focus-mode .reveal-zone,
     body.focus-mode .fstrip, body.focus-mode .crumb, body.focus-mode .outline { display: none !important; }
     body.focus-mode main { height: 100%; }
@@ -2891,6 +2895,7 @@ function editorHtml(it, cls = '') {
     return `<div class="manuscript ${cls}" data-id="${it.id}" data-field="body" contenteditable="${it.locked ? 'false' : 'true'}" lang="ko" spellcheck="${settings().nativeSpell === true}">${sanitizeHtml(it.body) || '<p><br></p>'}</div>`;
 }
 function renderEditors() {
+    document.body.classList.toggle('revise-full', isPhone() && reviseMode() && WL().activeEditor === 1);
     rememberScroll();
     const W = WL();
     const grid = $('#editor-grid');
@@ -9223,13 +9228,15 @@ function commitBody(doc, t) {
     doc.body = t.innerHTML; touch(doc);
     renderEditors();
 }
-function pvColor(doc, a, b, color) {
+function pvColor(doc, a, b, color, prop = 'color') { // prop: 'color'(글자색) · 'backgroundColor'(형광펜)
     if (doc.locked) { toast('잠긴 문서예요. 먼저 잠금을 풀어 주세요.'); return; }
+    const clear = n => { for (let el = n.parentElement; el && !/^(P|DIV)$/.test(el.tagName); el = el.parentElement) if (el.style && el.style[prop]) el.style[prop] = ''; };
     const t = editBodyRange(doc, a, b, (n, s0, e0) => {
-        if (!color) { for (let el = n.parentElement; el && !/^(P|DIV)$/.test(el.tagName); el = el.parentElement) if (el.style && el.style.color) el.style.color = ''; return; }
+        if (!color) { clear(n); return; }
+        if (prop === 'backgroundColor') clear(n); // 형광펜은 겹치지 않게 먼저 지우고 칠함
         const mid = s0 > 0 ? n.splitText(s0) : n;
         if (e0 - s0 < mid.data.length) mid.splitText(e0 - s0);
-        const sp = mid.ownerDocument.createElement('span'); sp.style.color = color;
+        const sp = mid.ownerDocument.createElement('span'); sp.style[prop] = color;
         mid.replaceWith(sp); sp.append(mid);
     });
     commitBody(doc, t);
@@ -9254,14 +9261,18 @@ function openPvBar(rect, doc, a, b) {
     pvBar = document.createElement('div'); pvBar.className = 'pv-selbar';
     pvBar.innerHTML = `${PV_COLORS.map(([c, n]) => `<button class="pv-dot" data-pvc="${c}" title="${n} 글자" style="--c:${c}"></button>`).join('')}
         <button class="pv-btn" data-pvc="" title="글자색 지우기">색 지우기</button><span class="pv-sep"></span>
+        ${HILITES.map(c => `<button class="pv-dot" data-pvh="${c}" title="형광펜" style="--c:${c}"></button>`).join('')}
+        <button class="pv-btn" data-pvh="" title="형광펜 지우기">형광펜 ✕</button><span class="pv-sep"></span>
         <button class="pv-btn" data-pvm title="이 자리에 @메모">@ 메모</button>`;
     document.body.appendChild(pvBar);
-    const place = () => { const w = pvBar.offsetWidth; pvBar.style.left = Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2)) + 'px'; pvBar.style.top = Math.max(8, rect.top - pvBar.offsetHeight - 8) + 'px'; };
+    // 폰은 글자를 고르면 시스템 메뉴가 위에 뜨므로 막대는 선택 아래에
+    const place = () => { const w = pvBar.offsetWidth, h = pvBar.offsetHeight; pvBar.style.left = Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2)) + 'px'; pvBar.style.top = isPhone() ? Math.max(8, Math.min(innerHeight - h - 8, rect.bottom + 34)) + 'px' : Math.max(8, rect.top - h - 8) + 'px'; };
     place();
     pvBar.addEventListener('mousedown', e => { if (!e.target.matches('input')) e.preventDefault(); });
     pvBar.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.pvc != null) { pvColor(doc, a, b, t.dataset.pvc); getSelection().removeAllRanges(); closePvBar(); return; }
+        if (t.dataset.pvh != null) { pvColor(doc, a, b, t.dataset.pvh, 'backgroundColor'); getSelection().removeAllRanges(); closePvBar(); return; }
         if (t.dataset.pvm != null) memoInput(pvBar, '', v => { pvAddMemo(doc, b, v); getSelection().removeAllRanges(); }, place);
     });
 }
@@ -9277,7 +9288,21 @@ function memoInput(bar, val, onOk, place, onDel) {
 }
 document.addEventListener('mouseup', e => {
     if (pvBar && pvBar.contains(e.target)) return;
-    const pages = e.target.closest && e.target.closest('.pv-pages');
+    pvSelCheck(e.target.closest && e.target.closest('.pv-pages'));
+});
+// 폰: 손가락으로 글자를 고르면 mouseup이 안 오므로, 선택이 멈추면 같은 막대를 띄움
+let pvSelT = null;
+document.addEventListener('selectionchange', () => {
+    if (!isPhone()) return;
+    clearTimeout(pvSelT);
+    pvSelT = setTimeout(() => {
+        if (pvBar && pvBar.contains(document.activeElement)) return;
+        const sel = getSelection(), n = sel.rangeCount && sel.getRangeAt(0).commonAncestorContainer;
+        const el = n && (n.nodeType === 1 ? n : n.parentElement);
+        pvSelCheck(el && el.closest ? el.closest('.pv-pages') : null);
+    }, 400);
+});
+function pvSelCheck(pages) {
     setTimeout(() => {
         const sel = getSelection();
         if (!pages || !sel.rangeCount || sel.isCollapsed) { if (!(pvBar && pvBar.contains(document.activeElement))) closePvBar(); return; }
@@ -9288,7 +9313,7 @@ document.addEventListener('mouseup', e => {
         if (a == null || b == null || b <= a) { closePvBar(); return; }
         openPvBar(r.getBoundingClientRect(), doc, a, b);
     }, 0);
-});
+}
 // base가 있으면 그 판형 수치를 고침 (기본 판형은 고친 값으로 '내 판형'을 새로 만듦)
 function newPageLayout(base) {
     const mine = base && (settings().pageLayouts || []).some(l => l.id === base.id);
@@ -11890,6 +11915,7 @@ function closeTopOverlay() {
     }
     if ($('.fullboard')) { closeFullBoard(); return true; } // 화이트보드 넓게 보기: 뒤로 가기 = 화이트보드만 닫기
     if (typeof spellPanel !== 'undefined' && spellPanel) { closeSpellPanel(); return true; }
+    if (document.body.classList.contains('revise-full')) { closePvBar(); if (reviseMode()) toggleRevise(); else document.body.classList.remove('revise-full'); return true; } // 폰 퇴고 전체 화면: 뒤로 가기 = 퇴고 끝내기
     if (document.body.classList.contains('focus-mode')) { toggleFocus(false); return true; }
     return false;
 }

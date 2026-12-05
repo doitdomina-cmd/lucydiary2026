@@ -25873,7 +25873,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     const lastIdByVol = {};   // 권(또는 무권)마다 날짜상 마지막 카드 — 현재 글자수를 여기에 보여준다
                     const cardItems = items.filter(it => !it.passive);
                     items.forEach(item => {
-                        if (item.passive) { volSums[''] = (volSums[''] || 0) + item.goal; rawSum += item.goal; return; }
+                        if (item.passive) { map[item.id] = { passive: true, rawStart: rawSum }; volSums[''] = (volSums[''] || 0) + item.goal; rawSum += item.goal; return; }   // 패시브도 앞 카드 누적 위치를 남겨, 카드 분량을 넘겨 쓴 글자가 패시브를 채우게
                         lastIdByVol[item.volumeId || ''] = item.id;
                         const vKey = item.volumeId || '';
                         if (volSums[vKey] === undefined) volSums[vKey] = 0;
@@ -31098,7 +31098,9 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     // 패시브: 제목 옆에 (쓴 글자수/총 글자수), 막대는 그 비율만큼 시작일부터 채운다
                     const ps = passiveStats(s);
                     let written = 0;
-                    try { written = s.workId ? writerGetWorkWrittenSince(s.workId, s.startDate) : 0; } catch (e) {}
+                    // 앞 확정 카드 분량을 넘겨 쓴 글자수가 패시브 몫 (카드 게이지와 같은 기준 — 시작일 전에 미리 쓴 것도 채운다)
+                    const pg = s.workId && writeCumGoalMap[s.id];
+                    try { written = !s.workId ? 0 : (pg && pg.passive) ? Math.max(0, writerGetWorkTotal(s.workId) - pg.rawStart) : writerGetWorkWrittenSince(s.workId, s.startDate); } catch (e) {}
                     if (s.workId) written = Math.min(written, ps.total);   // 그 뒤에 쓴 것은 확정 카드 몫
                     p.ps = ps; p.written = written;
                     p.info.statText = ps.total ? `${written.toLocaleString()}/${ps.total.toLocaleString()}자 · 하루 ${Math.ceil(ps.daily).toLocaleString()}자` : `${written.toLocaleString()}자`;   // 기간을 늘이고 줄이면 하루 분량이 바로 바뀌어 보이게

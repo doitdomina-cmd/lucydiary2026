@@ -7829,7 +7829,15 @@ function wbRemoteGuard(r) {
     if (r.kind === 'wbhist') { wbHistLoad(); return; }
     if (r.kind === 'note' || r.kind === 'wbframe') wbHist.stale = true; // 곧 따라오는 기록을 받아 다시 읽음
 }
-function receiveItem(r) { const ok = receiveItemRaw(r); if (ok) wbRemoteGuard(r); return ok; }
+function receiveItem(r) {
+    const ok = receiveItemRaw(r);
+    if (ok) {
+        wbRemoteGuard(r);
+        // 다른 기기에서 받은 글은 '내가 쓴 글'이 아님: 글자 수 기준을 받은 글로 맞춰, 다음에 칠 때 통째로 쓴 글자로 잡히지 않게
+        if (r.kind === 'episode' && items[r.id]) { lastCount.delete(r.id); lastCountA.delete(r.id); try { docCount(items[r.id]); } catch (_) {} }
+    }
+    return ok;
+}
 function receiveItemRaw(r) {
     normalize(r);
     const local = items[r.id];

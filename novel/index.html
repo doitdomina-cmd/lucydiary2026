@@ -42,6 +42,8 @@ select { background: var(--panel); border: 1px solid var(--line); border-radius:
 header { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header .brand { font-weight: 700; font-size: 14px; color: var(--accent); white-space: nowrap; height: 28px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; }
 header .brand:hover { background: var(--accent-soft); }
+header .brand .br-ph { display: none; }
+@media (max-width: 760px) { header .brand .br-ph { display: inline-block; } }
 /* 위쪽 줄 칸들은 높이를 28px로 맞춤 */
 header .work-select { font-weight: 700; max-width: 220px; height: 28px; padding: 0 8px; font-size: 13px; border-radius: 8px; }
 header .spacer { flex: 1; }
@@ -2056,6 +2058,8 @@ nav.mtabs { display: none; }
 @media (max-width: 760px) {
     header { gap: 4px; padding: 0 6px; }
     header .brand, .hide-phone { display: none !important; }
+    header .brand { display: inline-flex !important; min-width: 30px; justify-content: center; padding: 0 5px !important; } /* 폰: 홈 아이콘만 */
+    header .brand .br-t, header .brand .br-pc { display: none; } header .brand .br-ph { width: 19px; height: 19px; }
     header { overflow: hidden; }
     header .work-select { max-width: 130px; min-width: 64px; flex: 0 1 auto; }
     header > * { flex-shrink: 0; } header .work-select { flex-shrink: 1; }
@@ -2187,7 +2191,7 @@ nav.mtabs { display: none; }
 </svg>
 
 <header>
-    <button class="brand" id="btn-home" title="작품 목록 (메인 화면)"><i class="ic ic-feather"></i> 루시의 작업실</button>
+    <button class="brand" id="btn-home" title="작품 목록 (메인 화면)" aria-label="홈 (작품 목록)"><i class="ic ic-feather br-pc"></i><i class="ic ic-house br-ph"></i><span class="br-t"> 루시의 작업실</span></button>
     <select class="work-select" id="work-select" title="작품 선택"></select>
     <span class="today-chip" id="today-chip" title="오늘 늘어난 원고 글자 수 (공포 = 공백 포함) · 이 작품 = 지금 연 작품이 오늘 늘어난 글자 · 눌러서 집필 기록 보기" style="cursor:pointer">오늘 전체 <b>0</b><span class="tc-ja">자</span></span>
     <span class="cur-chip hidden" id="cur-chip" title="지금 쓰는 회차의 글자 수 (공포 = 공백 포함, 공미 = 공백 제외)"></span>
@@ -5078,18 +5082,18 @@ function openReviseBar(rect, ed) {
     place();
     ['mousedown', 'pointerdown'].forEach(ev => pvBar.addEventListener(ev, e => { if (!e.target.matches('input')) e.preventDefault(); }));
     const restore = () => { ed.focus(); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(saved); };
-    const addMemo = v => {
+    const addMemo = (v, inside) => {
         restore(); getSelection().collapseToStart(); // 고른 글자 맨 앞에 메모
         document.execCommand('insertHTML', false, `<span data-rvm style="color: ${pref.reviseColor || MEMO_COLOR};">${esc('@' + v.replace(/^@/, ''))}</span>`);
         const sp = ed.querySelector('span[data-rvm]');
-        if (sp) { sp.removeAttribute('data-rvm'); sp.style.removeProperty('-webkit-text-stroke'); ed.dispatchEvent(new Event('input', { bubbles: true })); const r = document.createRange(); r.setStartAfter(sp); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } // 이어 쓰는 글이 빨개지지 않게 메모 밖으로
+        if (sp) { sp.removeAttribute('data-rvm'); sp.style.removeProperty('-webkit-text-stroke'); ed.dispatchEvent(new Event('input', { bubbles: true })); const r = document.createRange(); if (inside && sp.firstChild) r.setStart(sp.firstChild, sp.firstChild.length); else r.setStartAfter(sp); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } // 이어 쓰는 글이 빨개지지 않게 메모 밖으로
     };
     pvBar.addEventListener('click', e => {
         const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.pvc != null) { runCmd('foreColor', t.dataset.pvc || '#23261f'); getSelection().collapseToEnd(); closePvBar(); return; }
         if (t.dataset.pvh != null) { runCmd('hiliteColor', t.dataset.pvh || 'transparent'); getSelection().collapseToEnd(); closePvBar(); return; }
         if (t.dataset.rm != null) { addMemo(t.dataset.rm); closePvBar(); return; }
-        if (t.dataset.pvm != null) { pvBar.classList.remove('pv-rev'); memoInput(pvBar, '', addMemo, place); }
+        if (t.dataset.pvm != null) { addMemo('', true); closePvBar(); } // '@'만 바로 넣고, 이어서 쓰면 같은 색 메모가 됨
     });
 }
 const reviseBarHtml = () => `<div class="pv-row"><button class="pv-chip" data-rm="묘사강화하기">@묘사강화하기</button><button class="pv-chip" data-rm="감정선강화">@감정선강화</button><button class="pv-chip" data-pvm title="메모 직접 쓰기">@</button><span class="pv-sep"></span>
@@ -12040,6 +12044,7 @@ function navState() {
 }
 const sameNav = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 var navOverHome = false; // 기록 맨 위가 '메인 위에 쌓은 작품 칸'인지
+var navArmExtra = 0;     // 작품 칸 위에 '첫 터치 때 얹은 칸'이 더 있는지 (있으면 메인으로 갈 때 그만큼 더 뒤로)
 function navSync() {
     if (!navReady || navApplying) return;
     const st = navState();
@@ -12048,12 +12053,12 @@ function navSync() {
     try {
         if (st.home) {
             // 작품 → 메인: 새 칸을 쌓지 않고 한 칸 뒤로 (작품 칸을 지우고 메인 칸으로 돌아감)
-            if (navOverHome) { navOverHome = false; navApplying = true; history.back(); setTimeout(() => { navApplying = false; curNav = navState(); }, 150); }
+            if (navOverHome) { const back = 1 + navArmExtra; navArmExtra = 0; navOverHome = false; navApplying = true; history.go(-back); setTimeout(() => { navApplying = false; curNav = navState(); }, 150); }
             else history.replaceState({ nav: st }, '');
         } else if (was && !was.home) {
             // 작품 안 이동(회차·탭·다른 작품)은 칸을 쌓지 않음 → 뒤로가기는 항상 메인
             history.replaceState({ nav: st }, '');
-        } else { history.pushState({ nav: st }, ''); navOverHome = true; }
+        } else { history.pushState({ nav: st }, ''); navOverHome = true; navArmExtra = 0; }
     } catch (e) {}
 }
 function navStart() {
@@ -12069,7 +12074,7 @@ function navStart() {
 let navArmed = false;
 function navArm() {
     if (navArmed || !navReady) return; navArmed = true;
-    try { history.pushState({ nav: curNav, armed: true }, ''); } catch (e) {}
+    try { history.pushState({ nav: curNav, armed: true }, ''); if (navOverHome && curNav && !curNav.home) navArmExtra = 1; } catch (e) {}
 }
 ['pointerdown', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, navArm, { capture: true, passive: true }));
 function closeTopOverlay() {

@@ -4553,6 +4553,25 @@ async function newSynop(open) {
     if (open) openSynop(it.id); else renderTree();
     return it;
 }
+// 고른 회차를 하나로 합침: 맨 앞 회차 끝에 나머지 내용을 차례로 이어 붙이고, 나머지 회차는 휴지통으로 (복원 가능)
+async function mergeDocs(docs) {
+    docs = (docs || []).filter(d => d.kind === 'episode' && !isRefDoc(d));
+    if (docs.length < 2) { toast('합칠 회차를 두 개 이상 골라 주세요.'); return; }
+    const lockd = docs.filter(d => d.locked);
+    if (lockd.length) { toast(`잠긴 회차(${lockd.map(d => d.title).join(', ')})가 있어서 합칠 수 없어요. 먼저 잠금을 풀어 주세요.`); return; }
+    const first = docs[0], rest = docs.slice(1);
+    if (!await confirmBox(`'${first.title}' 끝에 ${rest.map(d => `'${d.title}'`).join(', ')} 내용을 이어 붙일까요?\n${rest.length > 1 ? '나머지 회차는' : `'${rest[0].title}'은`} 휴지통으로 가요. (되돌릴 수 있어요)`, '합치기')) return;
+    maybeSnapshot(first, first.body); // 합치기 전 모습을 버전 기록에 남김
+    first.body = (first.body || '') + rest.map(d => d.body || '').join('');
+    const sums = [first.summary, ...rest.map(d => d.summary)].filter(x => x && String(x).trim());
+    if (sums.length > 1) first.summary = sums.join('\n\n');
+    touch(first);
+    rest.forEach(d => { d.trashed = true; d.trashedAt = Date.now(); touch(d); lastCount.delete(d.id); lastCountA.delete(d.id); });
+    const c = docCount(first); lastCount.set(first.id, c.noSpace); lastCountA.set(first.id, c.all); // 합친 글자는 '오늘 쓴 글자'로 세지 않음
+    msel.clear(); treeSel = first.id;
+    renderAll(); openDoc(first.id);
+    toast(`${docs.length}편을 '${first.title}'으로 합쳤어요.`);
+}
 function trashItem(it) {
     if (it.locked) { toast('잠긴 문서는 휴지통으로 보낼 수 없어요. 먼저 잠금을 풀어 주세요.'); return; }
     it.trashed = true; it.trashedAt = Date.now(); touch(it);
@@ -4759,7 +4778,7 @@ function rowMenu(anchor, it, at) {
     const epsIn = f => children(f.id).flatMap(c => c.kind === 'episode' ? [c] : c.kind === 'folder' ? epsIn(c) : []);
     const multi = it.kind === 'episode' && msel.size > 1 && msel.has(it.id) ? mselDocs() : null;
     if (it.kind === 'episode') {
-        html = (multi ? `<button data-m="goal-multi"><i class="ic ic-target"></i> 고른 ${multi.length}편 목표 글자 수 바꾸기</button><hr>` : '') + `<button data-m="open">열기</button><button data-m="split">옆 분할에 열기</button><button data-m="ref">참고창으로 열기 (본문 아래)</button><hr>
+        html = (multi ? `<button data-m="merge-multi"><i class="ic ic-layout-list"></i> 고른 ${multi.length}편 합치기 (앞 회차 끝에 이어 붙임)</button><button data-m="goal-multi"><i class="ic ic-target"></i> 고른 ${multi.length}편 목표 글자 수 바꾸기</button><hr>` : '') + `<button data-m="open">열기</button><button data-m="split">옆 분할에 열기</button><button data-m="ref">참고창으로 열기 (본문 아래)</button><hr>
             <button data-m="rename">이름 바꾸기</button><button data-m="icon">아이콘 달기</button><button data-m="goal">목표 글자 수</button>
             <button data-m="renum"><i class="ic ic-replace"></i> 여기부터 화수 다시 매기기</button><button data-m="history"><i class="ic ic-history"></i> 버전 기록</button><button data-m="lock">${it.locked ? '<i class="ic ic-lock-open"></i> 잠금 해제' : '<i class="ic ic-lock"></i> 잠금 (편집 막기)'}</button><button data-m="dup">복제</button><hr>
             <button data-m="trash" class="danger">${multi ? `휴지통으로 (고른 ${multi.length}편 모두)` : '휴지통으로'}</button>`;
@@ -4782,6 +4801,7 @@ function rowMenu(anchor, it, at) {
         if (m === 'renum') renumberFrom(it);
         if (m === 'goal') pickGoal(anchor, it, at);
         if (m === 'goal-multi') pickGoal(anchor, null, at, multi);
+        if (m === 'merge-multi') mergeDocs(multi);
         if (m === 'goal-folder') { const eps = epsIn(it); if (!eps.length) toast('이 폴더에 회차가 없어요.'); else pickGoal(anchor, null, at, eps); }
         if (m === 'history') openHistory(it.id);
         if (m === 'icon') pickIcon(anchor, it, at);

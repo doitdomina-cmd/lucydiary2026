@@ -30839,7 +30839,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             updateSpanPreview();
         }
         // 기간 일정 창 오른쪽: 이 막대의 글자수, 지금까지 쓴 글자, 남은 글자 (달력 막대와 같은 계산)
-        function renderSpanProgress(total, workId, start, isPassive) {
+        function renderSpanProgress(total, workId, start, isPassive, spanObj) {
             const box = document.getElementById('span-progress-box'), body = document.getElementById('span-progress-body');
             if (!box || !body) return;
             if (!(total > 0)) { box.classList.add('hidden'); return; }
@@ -30857,6 +30857,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 + row('쓴 글자', workId ? `${fmt(written)}자` : '<span class="text-slate-400 font-medium text-xs">작품을 연결하면 보여요</span>')
                 + row('남은 글자', left <= 0 ? '다 썼어요' : `${fmt(left)}자`, true)
                 + (workId ? `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:var(--primary)"></div></div><p class="text-[10px] text-slate-500 text-right">${pct}%</p>` : '');
+            // 남은 일수(오늘부터 종료일까지, 쉬는 날·중간 휴식 뺀 날)와 하루에 써야 할 글자수
+            if (spanObj && spanObj.startDate && spanObj.endDate && left > 0) {
+                const today = getYYYYMMDD(new Date());
+                const from = spanObj.startDate > today ? spanObj.startDate : today;
+                const days = spanObj.endDate < from ? 0 : spanWorkDaysInRange(spanObj, from, spanObj.endDate);
+                body.innerHTML += row('남은 일수', days ? `${days}일` : '<span class="text-rose-500">기간이 끝났어요</span>')
+                    + (days ? row('하루에', `${fmt(Math.ceil(left / days))}자씩`, true) : '');
+            }
             box.classList.remove('hidden');
         }
         function updateSpanPreview() {
@@ -30904,14 +30912,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                                 ? '<span class="text-rose-500 font-bold">확정 카드가 목표를 다 채워서 남은 분량이 없어요.</span> 패시브로 쓸 분량을 직접 적어주세요.'
                                 : '<span class="text-rose-500 font-bold">연결한 작품에 목표 글자수가 없어요.</span> 작품 정보에서 목표 글자수를 먼저 넣어주세요.'));
                 }
-                renderSpanProgress(ps.total, wsel, start, true);
+                renderSpanProgress(ps.total, wsel, start, true, { startDate: start, endDate: end, restMode: currentSpanRestMode, restWeekdays: currentSpanRestWeekdays, restPerWeek: document.getElementById('span-rest-input').value, midBreaks: currentSpanMidBreaks });
                 el.innerHTML = `${t.iconHtml || t.icon} <b class="text-slate-700">${t.label}</b> 막대
                     &nbsp;·&nbsp; 기간 <b class="text-slate-700">${ps.totalDays}일</b>
                     &nbsp;·&nbsp; 쉬는 날 <b class="text-slate-700">${ps.restDays}일</b>
                     &nbsp;·&nbsp; 집필 <b class="text-slate-700">${ps.workDays}일</b>`;
                 return;
             }
-            renderSpanProgress(st.noChars ? 0 : st.totalChars, document.getElementById('span-work-select').value, start, false);
+            renderSpanProgress(st.noChars ? 0 : st.totalChars, document.getElementById('span-work-select').value, start, false, { startDate: start, endDate: end, restMode: currentSpanRestMode, restWeekdays: currentSpanRestWeekdays, restPerWeek: document.getElementById('span-rest-input').value, midBreaks: currentSpanMidBreaks });
             // 교정: 쉬는 날은 계산하되 글자수는 표시하지 않는다
             if (st.noChars && t.rest) {
                 el.innerHTML = `${t.icon} <b class="text-slate-700">${t.label}</b> 일정

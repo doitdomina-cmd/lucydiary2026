@@ -13355,6 +13355,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             <div class="px-5 py-4">
                 <div id="span-midbreak-list" class="space-y-1.5"></div>
                 <button type="button" onclick="addSpanMidBreakRow()" class="mt-2 w-full py-2 text-xs font-bold text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors">+ 휴식 기간 추가</button>
+                <div id="span-progress-box" class="hidden mt-4 pt-4 space-y-2" style="border-top:1.5px dashed rgba(74,64,54,.25);">
+                    <p class="text-sm font-bold text-slate-600"><i class="fa-solid fa-pen-nib mr-1" style="color:var(--primary)"></i> 이 막대</p>
+                    <div id="span-progress-body" class="space-y-2"></div>
+                </div>
             </div>
         </div>
       </div>
@@ -30834,6 +30838,27 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             }
             updateSpanPreview();
         }
+        // 기간 일정 창 오른쪽: 이 막대의 글자수, 지금까지 쓴 글자, 남은 글자 (달력 막대와 같은 계산)
+        function renderSpanProgress(total, workId, start, isPassive) {
+            const box = document.getElementById('span-progress-box'), body = document.getElementById('span-progress-body');
+            if (!box || !body) return;
+            if (!(total > 0)) { box.classList.add('hidden'); return; }
+            let written = 0;
+            if (workId) {
+                try {
+                    const pg = isPassive && currentEditSpanId && writeCumGoalMap[currentEditSpanId];
+                    written = (pg && pg.passive) ? Math.max(0, writerGetWorkTotal(workId) - pg.rawStart) : writerGetWorkWrittenSince(workId, start);
+                } catch (e) { written = 0; }
+            }
+            written = Math.min(Math.max(0, Math.round(written)), total);
+            const left = total - written, pct = Math.round(written / total * 100), fmt = n => Math.round(n).toLocaleString();
+            const row = (label, val, strong) => `<div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 bg-slate-50"><span class="text-xs font-bold text-slate-500">${label}</span><span class="font-bold text-sm ${strong ? '' : 'text-slate-700'}" ${strong ? 'style="color:var(--primary)"' : ''}>${val}</span></div>`;
+            body.innerHTML = row('막대 글자수', `${fmt(total)}자`)
+                + row('쓴 글자', workId ? `${fmt(written)}자` : '<span class="text-slate-400 font-medium text-xs">작품을 연결하면 보여요</span>')
+                + row('남은 글자', left <= 0 ? '다 썼어요' : `${fmt(left)}자`, true)
+                + (workId ? `<div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:var(--primary)"></div></div><p class="text-[10px] text-slate-500 text-right">${pct}%</p>` : '');
+            box.classList.remove('hidden');
+        }
         function updateSpanPreview() {
             if (spanPassiveAuto && currentSpanType === 'passive') spanPassiveFitEnd();
             const start = document.getElementById('span-start-input').value;
@@ -30879,12 +30904,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                                 ? '<span class="text-rose-500 font-bold">확정 카드가 목표를 다 채워서 남은 분량이 없어요.</span> 패시브로 쓸 분량을 직접 적어주세요.'
                                 : '<span class="text-rose-500 font-bold">연결한 작품에 목표 글자수가 없어요.</span> 작품 정보에서 목표 글자수를 먼저 넣어주세요.'));
                 }
+                renderSpanProgress(ps.total, wsel, start, true);
                 el.innerHTML = `${t.iconHtml || t.icon} <b class="text-slate-700">${t.label}</b> 막대
                     &nbsp;·&nbsp; 기간 <b class="text-slate-700">${ps.totalDays}일</b>
                     &nbsp;·&nbsp; 쉬는 날 <b class="text-slate-700">${ps.restDays}일</b>
                     &nbsp;·&nbsp; 집필 <b class="text-slate-700">${ps.workDays}일</b>`;
                 return;
             }
+            renderSpanProgress(st.noChars ? 0 : st.totalChars, document.getElementById('span-work-select').value, start, false);
             // 교정: 쉬는 날은 계산하되 글자수는 표시하지 않는다
             if (st.noChars && t.rest) {
                 el.innerHTML = `${t.icon} <b class="text-slate-700">${t.label}</b> 일정

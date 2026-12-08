@@ -33697,7 +33697,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 try {
                     const r = JSON.parse(d.data().json);
                     if (!r || r.deleted || r.kind !== 'sessday') return;
-                    days.push({ day: r.day, list: r.list || [] });
+                    days.push({ day: r.day, list: r.list || [], u: !!r.u });
                     (r.list || []).forEach(x => Object.keys(x.w || {}).forEach(k => { if (k && k !== '_') wids.add(k); }));
                 } catch (e) {}
             });
@@ -33745,6 +33745,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         function novelSessionsToSlots(days, docTitles) {
             const out = {};
             days.forEach(day => (day.list || []).forEach(ss => {
+                const uni = !!day.u;   // 작업실 기록이 이미 공포(공백 포함)로 저장된 날: 글자 그대로 씀
                 const segs = (ss.segs && ss.segs.length) ? ss.segs : [{ a: ss.s, b: ss.e, c: ss.c }];
                 // 구간마다 쓴 글자로 무게를 준다 (지운 구간이 섞여 있으면 시간 길이로)
                 const byChars = segs.every(g => (Number(g.c) || 0) >= 0) && segs.some(g => (Number(g.c) || 0) > 0);
@@ -33783,7 +33784,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 Object.entries(ss.w || {}).forEach(([wid0, W]) => {
                     // 정산 기록은 공백 포함(원고 위치)이라 공백 포함 글자(a)를 쓴다. a 가 없는 예전 기록은 공백 제외(c)를 0.765 로 나눠 어림
                     const cNo = Number(W && W.c) || 0, cAll = Number(W && W.a);
-                    let c0 = Math.round(cAll >= cNo && cAll > 0 ? cAll : cNo / NOSPACE_TO_WITHSPACE_RATIO);
+                    let c0 = uni ? Math.round(cNo) : Math.round(cAll >= cNo && cAll > 0 ? cAll : cNo / NOSPACE_TO_WITHSPACE_RATIO);
                     if (!wid0 || wid0 === '_' || c0 <= 0) return;
                     // 작업실이 회차(권)마다 1분 단위 글자(dm: {회차id: {몇 분째: 글자}})를 남겼으면 그 권·그 시간 칸에 그대로
                     if (W.dm) {

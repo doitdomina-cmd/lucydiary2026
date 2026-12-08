@@ -3474,8 +3474,8 @@ const SESS_SPIKE = 260;   // 1분에 공포 260자 넘게 늘면 붙여 넣기�
 // obj 의 숫자 칸들을 큰 것부터 cut 만큼 줄임
 function sessTake(obj, cut) { Object.keys(obj).sort((a, b) => obj[b] - obj[a]).forEach(k => { if (cut <= 0) return; const t = Math.min(cut, Math.max(0, obj[k] || 0)); obj[k] -= t; cut -= t; }); }
 // 세션 x 에서 cut 자를 뺌 (mi = 그 글자를 쓴 분, 모르면 null) — 분·구간·작품·회차 숫자를 함께 맞춤
-function sessCut(x, mi, cut) {
-    cut = Math.min(Math.round(cut), Math.max(0, x.c || 0)); if (cut <= 0) return 0;
+function sessCut(x, mi, cut, wid) {   // wid 를 주면 그 작품 몫만 뺌 (다른 작품 기록은 건드리지 않음)
+    cut = Math.min(Math.round(cut), Math.max(0, wid ? ((x.w || {})[wid]?.c || 0) : (x.c || 0))); if (cut <= 0) return 0;
     const ra = x.a != null && x.c > 0 ? x.a / x.c : null, wra = {};
     Object.entries(x.w || {}).forEach(([k, W]) => { wra[k] = W.a != null && W.c > 0 ? W.a / W.c : null; });
     x.c -= cut; if (ra != null) x.a = Math.max(0, Math.round(x.a - cut * ra));
@@ -3488,7 +3488,7 @@ function sessCut(x, mi, cut) {
     const segs = x.segs || []; let rest = cut;
     if (mi != null) { const ms = x.s + Number(mi) * 6e4, g = segs.find(g => ms >= g.a - 6e4 && ms <= g.b + 6e4); if (g) { const t = Math.min(rest, Math.max(0, g.c)); g.c -= t; rest -= t; } }
     if (rest) { const o = {}; segs.forEach((g, i) => { o[i] = g.c; }); sessTake(o, rest); segs.forEach((g, i) => { g.c = o[i]; }); }
-    const W = x.w || {}, wo = {}; Object.keys(W).forEach(k => { wo[k] = W[k].c; }); sessTake(wo, cut);
+    const W = x.w || {}, wo = {}; Object.keys(W).forEach(k => { wo[k] = W[k].c; }); if (wid) wo[wid] = Math.max(0, (wo[wid] || 0) - cut); else sessTake(wo, cut);
     Object.keys(W).forEach(k => { const d = W[k].c - wo[k]; W[k].c = wo[k]; if (d > 0 && wra[k] != null) W[k].a = Math.max(0, Math.round(W[k].a - d * wra[k])); if (d > 0 && W[k].e) sessTake(W[k].e, d); });
     return cut;
 }
@@ -3499,14 +3499,15 @@ function sessScaleUp(x, r) {
     Object.values(x.w || {}).forEach(W => { W.c = sc(W.c); if (W.a != null) W.a = sc(W.a); Object.keys(W.e || {}).forEach(e => { W.e[e] = sc(W.e[e]); }); Object.values(W.dm || {}).forEach(mm => Object.keys(mm).forEach(i => { mm[i] = sc(mm[i]); })); });
 }
 // 세션들(list)에서 ex 자를 뺌: 튀는 분부터, 그다음 비율대로. 실제로 뺀 글자 수를 돌려줌
-function sessCutExcess(list, ex) {
+function sessCutExcess(list, ex, wid) {
+    const wc = x => wid ? Math.max(0, (x.w || {})[wid]?.c || 0) : Math.max(0, x.c);
     const ex0 = ex, spikes = [];
     list.forEach(x => x.m && Object.entries(x.m).forEach(([i, c]) => { if (c > SESS_SPIKE) spikes.push([x, i, c]); }));
-    spikes.sort((a, b) => b[2] - a[2]).forEach(([x, i, c]) => { if (ex > 0) ex -= sessCut(x, i, Math.min(ex, c - SESS_SPIKE)); });
+    spikes.sort((a, b) => b[2] - a[2]).forEach(([x, i, c]) => { if (ex > 0 && wc(x) > 0) ex -= sessCut(x, i, Math.min(ex, c - SESS_SPIKE), wid); });
     if (ex > 0) {
-        const t = list.reduce((a, x) => a + Math.max(0, x.c), 0);
-        if (t > 0) { const want = ex; list.forEach(x => { if (ex > 0) ex -= sessCut(x, null, Math.min(ex, Math.round(want * Math.max(0, x.c) / t))); }); }
-        list.slice().sort((a, b) => b.c - a.c).forEach(x => { if (ex > 0) ex -= sessCut(x, null, ex); });   // 반올림 남은 것
+        const t = list.reduce((a, x) => a + wc(x), 0);
+        if (t > 0) { const want = ex; list.forEach(x => { if (ex > 0) ex -= sessCut(x, null, Math.min(ex, Math.round(want * wc(x) / t)), wid); }); }
+        list.slice().sort((a, b) => wc(b) - wc(a)).forEach(x => { if (ex > 0) ex -= sessCut(x, null, ex, wid); });   // 반올림 남은 것
     }
     return ex0 - ex;
 }
@@ -3516,19 +3517,25 @@ function netRebase(k) {
     const S = stats(); if (k !== todayKey() || !S.net || S.net.day !== k) return;
     Object.values(S.net.w).forEach(o => { o.p = o.n || 0; o.pa = o.na || 0; }); touch(S);
 }
-function sessFixDay(k, v) {
-    const host = sessHost(k, false), list = host ? host.list : [];
-    const tot = list.reduce((a, x) => a + Math.max(0, x.c || 0), 0);
-    if (tot > v) sessCutExcess(list, tot - v);
-    else if (v > tot && tot > 0) { list.forEach(x => sessScaleUp(x, v / tot)); const big = list.reduce((m, x) => x.c > m.c ? x : m, list[0]); const d = v - list.reduce((a, x) => a + x.c, 0); if (d) { big.c += d; const W = Object.values(big.w || {})[0]; if (W) W.c += d; } }
+function sessFixDay(k, v) {   // v = 이 작품의 그날 글자. 다른 작품 기록은 그대로
+    const wid = curWorkId(), host = sessHost(k, false), list = host ? host.list : [];
+    const mine = x => Math.max(0, (x.w || {})[wid]?.c || 0);
+    const tot = list.reduce((a, x) => a + mine(x), 0);
+    if (tot > v) sessCutExcess(list, tot - v, wid);
+    else if (v > tot) {
+        const big = list.reduce((m, x) => !m || mine(x) > mine(m) ? x : m, null);
+        if (!big) { toast('이 작품의 그날 세션이 없어요.'); return; }
+        const d = v - tot; big.c += d; if (big.a != null) big.a += d; big.w ||= {}; (big.w[wid] ||= { c: 0, a: 0, e: {}, n: {} }).c += d; if (big.w[wid].a != null) big.w[wid].a += d;
+    }
+    const now = list.reduce((a, x) => a + mine(x), 0);
     if (host) touch(host);
-    const S = stats(); S.days[k] = v; touch(S); netRebase(k); renderToday();
+    const S = stats(); S.days[k] = Math.max(0, (S.days[k] || 0) + (now - tot)); touch(S); netRebase(k); renderToday();
 }
 // 세션 하나만 고치기 — 하루 글자도 그만큼 같이 바뀜
 function sessFixOne(k, idx, n) {
     const host = sessHost(k, false), x = host && host.list[idx]; if (!x) return;
     const old = Math.max(0, x.c || 0);
-    if (n < old) sessCutExcess([x], old - n);
+    if (n < old) sessCutExcess([x], old - n);   // 세션 하나라 그 세션 안에서만
     else if (n > old) { if (old > 0) sessScaleUp(x, n / old); x.c = n; const W = Object.values(x.w || {}).sort((a, b) => b.c - a.c)[0]; if (W) W.c += n - Object.values(x.w).reduce((a, w) => a + w.c, 0); }
     touch(host);
     const S = stats(); S.days[k] = Math.max(0, (S.days[k] || 0) + (x.c - old)); touch(S); netRebase(k); renderToday();
@@ -4035,8 +4042,8 @@ function openWriteLog(k, tab) {
             return;
         }
         if (e.target.closest('[data-wl="fix"]')) {
-            const k = wlDay || todayKey(), cur = sessOfDay(k).reduce((a, x) => a + Math.max(0, x.c || 0), 0) || stats().days[k] || 0;
-            ask(`${k} 실제로 늘어난 글자 수 (공포) — 지금 ${fmt(cur)}자로 잡혀 있어요. 1분에 ${SESS_SPIKE}자 넘게 튄 때(붙여 넣기)부터 빼요. 세션 하나만 고치려면 세션 목록의 숫자를 누르세요.`, String(cur), 'number').then(v => {
+            const k = wlDay || todayKey(), cur = sessOfDay(k).reduce((a, x) => a + Math.max(0, ((x.w || {})[curWorkId()]?.c) || 0), 0);
+            ask(`${k} 이 작품(${get(curWorkId())?.title || ''})에서 실제로 늘어난 글자 수 (공포) — 지금 ${fmt(cur)}자로 잡혀 있어요. 다른 작품 기록은 그대로예요. 1분에 ${SESS_SPIKE}자 넘게 튄 때(붙여 넣기)부터 빼요. 세션 하나만 고치려면 세션 목록의 숫자를 누르세요.`, String(cur), 'number').then(v => {
                 if (v == null || v === '') return;
                 const n = Math.round(Number(String(v).replace(/[,\s]/g, '')));
                 if (!(n >= 0)) { toast('숫자로 적어 주세요.'); return; }

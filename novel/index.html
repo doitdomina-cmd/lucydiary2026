@@ -3313,12 +3313,23 @@ function docCountBefore(it, fallback, field) { const c = countCache.get(it.id); 
 const SESS_GAP = 5 * 60 * 1000;
 const sessDev = () => (window.matchMedia('(max-width: 700px)').matches || window.matchMedia('(pointer: coarse)').matches) ? 'ph' : 'pc';
 const dayKeyOfMs = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// 공포 기록은 c 와 a 가 같아야 함(정산 앱은 a 를 읽음). 손으로 고치거나 줄이다 어긋나면 a 가 c 보다 작아져 정산 앱이 c 를 '공백 제외'로 보고 1.3배로 불려 가져가므로 맞춤
+function sessSyncA(h) {
+    if (!h || !h.u) return;
+    let ch = false;
+    (h.list || []).forEach(x => {
+        if (!x) return;
+        if (x.a !== x.c) { x.a = x.c; ch = true; }
+        Object.values(x.w || {}).forEach(W => { if (W && W.a !== W.c) { W.a = W.c; ch = true; } });
+    });
+    if (ch) touch(h);
+}
 function sessHost(k, make) {
     const id = 'sess_' + k;
     let h = items[id];
     if (!h && make) h = create('sessday', { id, day: k, list: [], u: 1, dc: 1 });
     if (h && h.deleted) { if (!make) return null; h.deleted = false; h.list = []; h.u = 1; h.dc = 1; }
-    if (h) { h.list ??= []; if (!h.u) sessUnitFix(h); if (!h.dc) sessCutFix(h); }
+    if (h) { h.list ??= []; if (!h.u) sessUnitFix(h); if (!h.dc) sessCutFix(h); sessSyncA(h); }
     // 다음 날짜 항목에 이 날 새벽(0~1시) 세션이 남아 있으면 먼저 옮겨 옴
     const nk = dayKeyOfMs(new Date(k + 'T12:00:00').getTime() + 864e5), nx = items['sess_' + nk];
     if (nx && !nx.dc && !nx.deleted) { sessCutFix(nx); if (!h && items[id] && !items[id].deleted) h = items[id]; }

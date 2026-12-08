@@ -3247,6 +3247,7 @@ document.addEventListener('input', e => { if (e.target.closest && e.target.close
 function onEditorInput(ed) {
     const it = get(ed.dataset.id); if (!it || it.locked) return;
     if (!ed.firstElementChild && !ed.textContent) ed.innerHTML = '<p><br></p>';
+    typedAt.set(it.id, Date.now());
     maybeSnapshot(it, it.body);
     it.body = serializeEditor(ed);
     touch(it);
@@ -4222,6 +4223,7 @@ document.addEventListener('focusin', e => {
     if (p.classList.contains('pane') && W.activeSynop !== i) { setWL(W => W.activeSynop = i); $$('.synop-grid .pane').forEach(x => x.classList.toggle('active', +x.dataset.pane === i)); }
 });
 document.addEventListener('focusout', () => setTimeout(flushPendingRemote, 50));
+setInterval(() => { if (pendingRemote.size) flushPendingRemote(); }, 3000); // 보류된 글은 손을 떼면 곧 받음
 window.addEventListener('blur', () => setTimeout(flushPendingRemote, 50)); // 다른 창으로 가면 미뤄 둔 글을 받아 둠
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushPendingRemote(); });
 // 분할 창: 창 안 어디를 눌러도(탭 줄·경로·쪽 보기·원고) 그 창이 지금 쓰는 창이 됨
@@ -7784,6 +7786,9 @@ function broadcast(list) {
 }
 // 지금 이 창에서 쓰는 중인 문서. 창이 뒤에 가 있으면(다른 창·다른 앱을 보는 중) 쓰는 중이 아님:
 // 그래야 뒤에 있는 창도 다른 곳에서 고친 글을 바로 받아서, 돌아와 이어 쓸 때 옛 글 위에 쓰지 않음
+const typedAt = new Map(); // 문서별 마지막으로 직접 입력한 시각
+// 커서가 있어도 잠깐(8초) 손을 뗐으면 쓰는 중이 아님 → 다른 기기에서 온 글을 바로 받음 (커서만 올려 둬서 안 보이던 문제)
+const holdFor = id => !!id && editingId() === id && Date.now() - (typedAt.get(id) || 0) < 8000;
 function editingId() { if (document.hidden || !document.hasFocus()) return null; const el = document.activeElement; return el && el.dataset ? el.dataset.id : null; }
 function stamp(d) { return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`; }
 const heldConflicts = new Set(); // 쓰는 중이라 이쪽 글을 지킨 회차: 손을 떼면 다시 알려서 양쪽이 같은 판으로 모이게 함
@@ -7832,7 +7837,7 @@ function receiveItemRaw(r) {
     if (r.rev === local.rev) { seenRev[r.id] = r.rev; return false; }
     if (r.kind !== 'episode') {
         if (r.rev < local.rev) return false;
-        if (editingId() === r.id) { pendingRemote.set(r.id, r); return false; }
+        if (holdFor(r.id)) { pendingRemote.set(r.id, r); return false; }
         items[r.id] = r; seenRev[r.id] = r.rev; return true;
     }
     // 이 창이 올렸던 옛 판이 늦게 돌아왔거나(클라우드 다시 연결 때 최근 10분치를 또 받음),
@@ -7841,10 +7846,10 @@ function receiveItemRaw(r) {
     const diverged = local.by === tabId && r.base !== local.rev && local.body !== r.body;
     if (!diverged) {
         if (r.rev < local.rev) return false;
-        if (editingId() === r.id && local.body !== r.body) { pendingRemote.set(r.id, r); return false; }
+        if (holdFor(r.id) && local.body !== r.body) { pendingRemote.set(r.id, r); return false; }
         items[r.id] = r; seenRev[r.id] = r.rev; return true;
     }
-    if (editingId() === r.id) {
+    if (holdFor(r.id)) {
         heldConflicts.add(r.id);
         const fresh = !conflictCopyOf[r.id + '|' + r.by];
         const copy = saveConflictCopy(local, r.body, r.by);
@@ -7867,7 +7872,7 @@ function flushPendingRemote() {
     if (!pendingRemote.size) return;
     let changed = false;
     for (const [id, r] of [...pendingRemote]) {
-        if (ed === id) continue;
+        if (holdFor(id)) continue;
         pendingRemote.delete(id);
         if (receiveItem(r)) changed = true;
     }
@@ -7877,9 +7882,9 @@ function refreshAfterRemote() {
     const el = document.activeElement;
     if (!editingId()) { renderAll(); return; }
     $$('[data-id][data-field]').forEach(f => {
-        if (f === el) return;
+        if (f === el && holdFor(f.dataset.id)) return;
         const it = items[f.dataset.id]; if (!it) return;
-        if (f.classList.contains('manuscript')) { if (serializeEditor(f) !== it.body) { f.innerHTML = sanitizeHtml(it.body); fillImages(f); decorateFolds(f); } }
+        if (f.classList.contains('manuscript')) { if (serializeEditor(f) !== it.body) { f.innerHTML = sanitizeHtml(it.body); fillImages(f); decorateFolds(f); if (f === el) { try { const r = document.createRange(); r.selectNodeContents(f); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } catch (_) {} } } }
         else if (f.value !== (it[f.dataset.field] ?? '')) { f.value = it[f.dataset.field] ?? ''; if (f.tagName === 'TEXTAREA') autoGrow(f); }
     });
     renderTree();

@@ -12316,7 +12316,9 @@ const normTitle = t => String(t || '').replace(/[\s\[\]()（）【】·\-_:]+/g,
 // 이름이 똑같은 시놉을 먼저, 없으면 한쪽 이름이 다른 쪽에 들어 있는 시놉(예: [BL] 권태의 종말)을 찾음
 function findSynopByTitle(list, title) {
     const t = normTitle(title); if (!t) return null;
-    return list.find(x => normTitle(x.title) === t) || list.find(x => { const n = normTitle(x.title); return n.length >= 2 && (n.includes(t) || t.includes(n)); }) || null;
+    const ex = list.find(x => normTitle(x.title) === t); if (ex) return ex;
+    const part = list.filter(x => { const n = normTitle(x.title); return n.length >= 2 && (n.includes(t) || t.includes(n)); });
+    return part.length === 1 ? part[0] : null;   // 비슷한 게 여러 개면 엉뚱한 걸 고르지 않고 직접 고르게
 }
 function syncSynopBoard() {
     const w = synopWin(); if (!w) return;
@@ -12366,7 +12368,17 @@ setInterval(() => {
         createSynopFor(work.id); break; // 한 번에 하나씩
     }
 }, 2000);
-document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-sb-create]')) createSynopFor(curWorkId()); });
+document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('[data-sb-create]')) createSynopFor(curWorkId());
+    const pk = e.target.closest && e.target.closest('[data-sb-pick]');
+    if (pk) {
+        const w = synopWin(); if (!w) return;
+        const map = pref.synopMap || (pref.synopMap = {}); map[curWorkId()] = pk.dataset.sbPick; savePref();
+        try { w.switchBoard(pk.dataset.sbPick); } catch (_) {}
+        synopFrameWid = curWorkId(); synopAutoId = w.currentWorkspaceId; synopPicking = false; lockSynopList();
+        renderTree(); renderSbViews(); renderChars(true); toast('이 작품의 시놉시스로 기억했어요.');
+    }
+});
 $('#btn-synop-pick').addEventListener('click', () => { synopPicking = !synopPicking; lockSynopList(); });
 $('#btn-synop-mail').addEventListener('click', () => { const w = synopWin(); if (w && w.openMailModal) w.openMailModal(); else alert('시놉 보드가 아직 불러와지는 중이에요. 잠시 뒤에 다시 눌러 주세요.'); });
 $('#btn-synop-wide').addEventListener('click', () => { pref.synopWide = !pref.synopWide; savePref(); applySynopMode(); applyWidths(); });
@@ -12426,7 +12438,7 @@ function sbSynopRows(open) {
 function sbViewHtml(it) {
     if (sbBoard()) return `<div class="sbv-host" data-sbv-host="${it.id}"></div>`;
     const msg = IN_PREVIEW || !location.protocol.startsWith('http') ? '내 시놉 보드는 GitHub 주소에서 열었을 때 보여요.'
-        : synopWin() ? `내 시놉 보드에서 ‘${esc(get(curWorkId())?.title || '')}’와 이름이 같은 시놉시스를 못 찾았어요.<br><button class="btn primary" data-sb-create style="margin:10px 0">＋ 시놉 보드에 새로 만들기</button><br>이미 있는 시놉시스와 짝지으려면 시놉 칸 위의 ‘시놉 바꾸기’를 눌러 골라 주세요.` : '내 시놉 보드를 불러오는 중이에요…';
+        : synopWin() ? `내 시놉 보드에서 ‘${esc(get(curWorkId())?.title || '')}’와 이름이 같은 시놉시스를 못 찾았어요.<br><button class="btn primary" data-sb-create style="margin:10px 0">＋ 시놉 보드에 새로 만들기</button><br><div style="margin-top:10px;font-weight:700">이미 있는 시놉시스와 짝지으려면 눌러서 고르세요</div><div class="sb-picklist" style="display:flex;flex-direction:column;gap:6px;margin:8px 0">${synopWin().workspaces.map(x => `<button class="btn" data-sb-pick="${esc(x.id)}" style="text-align:left">${esc(x.title || '제목 없음')}</button>`).join('')}</div>` : '내 시놉 보드를 불러오는 중이에요…';
     return `<div class="pane-empty">${msg}</div>`;
 }
 const sbKey = () => { const b = sbBoard(); return b ? 'b:' + b.id : synopWin() ? 'nob' : 'wait'; };

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'novel-writer-v253';
+const CACHE_NAME = 'novel-writer-v254';
 const ASSETS = ['./', './novel-manifest.json', './novel-icon-192.png', './novel-icon-512.png'];
 
 self.addEventListener('install', (event) => {

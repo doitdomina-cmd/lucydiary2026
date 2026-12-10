@@ -6383,7 +6383,7 @@ async function wbExportPng(mode, opt = {}) {
             const rr = (r, rad) => { g.beginPath(); g.roundRect ? g.roundRect(r.x, r.y, r.w, r.h, rad) : g.rect(r.x, r.y, r.w, r.h); g.fill(); };
             $$('.eb-lane-h, .eb-card, .eb-box', el).forEach(c => { const cs = getComputedStyle(c); if (cs.backgroundColor === 'rgba(0, 0, 0, 0)') return; fill(c, '#fff'); rr(rel(c), parseFloat(cs.borderTopLeftRadius) || 0); });
             $$('.eb-line', el).forEach(c => { fill(c, '#dfe9d6'); rr(rel(c), 4); });
-            $$('.eb-line i, .eb-stem, .eb-card i.bar', el).forEach(c => { const r = rel(c); fill(c, '#3f9a5a'); g.fillRect(r.x, r.y, r.w, r.h); });
+            $$('.eb-line i, .eb-stem, .eb-card i.bar', el).forEach(c => { const r = rel(c); if (c.dataset.c1) { const lg = g.createLinearGradient(r.x, 0, r.x + r.w, 0); lg.addColorStop(0, c.dataset.c1); lg.addColorStop(1, c.dataset.c2); g.fillStyle = lg; } else fill(c, '#3f9a5a'); g.fillRect(r.x, r.y, r.w, r.h); });
             $$('.eb-tick', el).forEach(c => { const r = rel(c); if (!r.w) return; fill(c, '#3f9a5a'); g.save(); g.translate(r.x + r.w / 2, r.y + r.h / 2); g.rotate(Math.PI / 4); g.fillRect(-r.w / 2, -r.h / 2, r.w, r.h); g.restore(); });
             $$('.eb-dot', el).forEach(c => { const r = rel(c); if (!r.w) return; const cs = getComputedStyle(c); g.beginPath(); g.arc(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, 0, 7); wbColor(g, cs.borderTopColor, '#3f9a5a'); g.fill(); g.beginPath(); g.arc(r.x + r.w / 2, r.y + r.h / 2, r.w / 2 - (parseFloat(cs.borderTopWidth) || 4), 0, 7); g.fillStyle = '#fff'; g.fill(); });
             $$('.eb-track:not(.sty2) .eb-sub', el).forEach(c => { const r = rel(c); const cs = getComputedStyle(c.closest('.eb-subs')); g.beginPath(); g.arc(r.x - 13, r.y + 13, 4, 0, 7); wbColor(g, cs.borderLeftColor, '#3f9a5a'); g.fill(); });
@@ -12812,6 +12812,14 @@ function evbarData(it) {
     });
     return it;
 }
+// 상자가 안 겹치게: 같은 쪽(위/아래) 사건끼리 최소 간격을 두고 뒤쪽 사건을 오른쪽으로 밀어줌
+const EB_GAP = 186;
+function ebSpread(l) {
+    l.pts.sort((a, b) => a.x - b.x);
+    const last = { u: -1e9, d: -1e9 };
+    l.pts.forEach(p => { const k = p.up ? 'u' : 'd'; if (p.x < last[k] + EB_GAP) p.x = last[k] + EB_GAP; last[k] = p.x; });
+    l.pts.sort((a, b) => a.x - b.x);
+}
 // 동그라미 안 글: 길면 글자를 작게
 const ebLabFs = v => { const n = [...String(v || '')].length; return n <= 3 ? 13 : n <= 5 ? 11.5 : n <= 7 ? 10 : 9; };
 // 동그라미: 사건마다 따로 켜고 끔 (p.nd), 안 정했으면 사건 바 전체 설정 따라감
@@ -12831,10 +12839,11 @@ function evbarHtml(it) {
         ${it.lanes.map(l => ebLaneHtml(it, l)).join('')}`;
 }
 function ebLaneHtml(it, l, wb) {
+            ebSpread(l);
             const L = ebLen(l);
             let prev = 0;
             const cols = l.pts.map((p, i) => ebColor(l, i));
-            const segs = l.pts.map((p, i) => { const h = `<i style="left:${prev}px;width:${Math.max(0, p.x - prev)}px;background:${cols[i]}"></i>`; prev = p.x; return h; }).join('');
+            const segs = l.pts.map((p, i) => { const c1 = cols[i - 1] || cols[i], bg = l.grad && c1 !== cols[i] ? `linear-gradient(90deg,${c1},${cols[i]})" data-c1="${c1}" data-c2="${cols[i]}` : cols[i]; const h = `<i style="left:${prev}px;width:${Math.max(0, p.x - prev)}px;background:${bg}"></i>`; prev = p.x; return h; }).join('');
             const pts = l.pts.map((p, i) => `<div class="eb-pt ${p.up ? 'up' : 'down'}${ebNoDot(l, p) ? ' nodot' : ''}" data-pt="${p.id}" style="left:${p.x}px;--pc:${cols[i]}">
                 <span class="eb-tick" data-ebdrag="${l.id}|${p.id}" title="끌어서 옮기기"></span><span class="eb-stem"></span>
                 <div class="eb-dot" data-ebdrag="${l.id}|${p.id}"><textarea class="eb1 eb-lab" rows="1" data-id="${it.id}" data-ebp="${l.id}|${p.id}|lab" placeholder="" maxlength="16" style="font-size:${ebLabFs(p.lab)}px" title="동그라미 안 글 (연도 · 사건 아무거나)">${esc(p.lab || '')}</textarea></div>
@@ -12871,7 +12880,7 @@ function ebAddAt(it, laneId, x) {
     const nu = near(true), nd = near(false);
     const up = nu === nd ? (last ? !last.up : true) : nu > nd;
     const p = { id: uid('ep'), x, lab: '', t: '', d: '', up };
-    l.pts.push(p); l.pts.sort((a, b) => a.x - b.x); touch(it); ebRedraw(it, `${l.id}|${p.id}|t`);
+    l.pts.push(p); ebSpread(l); touch(it); ebRedraw(it, `${l.id}|${p.id}|t`);
 }
 const ydOf = el => { const v = el.closest && el.closest('.yd-view'); return v ? get(v.dataset.yd) : null; };
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.classList && e.target.classList.contains('eb1')) { e.preventDefault(); e.target.blur(); } });
@@ -12992,12 +13001,14 @@ document.addEventListener('click', e => {
             <div class="grp">디자인</div><div class="eb-ud eb-sty"><button data-esty="1" class="${lane.sty === 2 ? '' : 'on'}">1번 카드</button><button data-esty="2" class="${lane.sty === 2 ? 'on' : ''}">2번 네모</button></div>
             <div class="grp">굵기</div><div class="eb-thk">${EB_TH.map(([k, n, w]) => `<button data-eth="${k}" class="${(lane.th || 'm') === k ? 'on' : ''}" title="${n}"><i style="height:${w}px"></i></button>`).join('')}</div>
             <div class="grp">색</div><div class="eb-pals">${Object.entries(EB_PAL).map(([k, [n]]) => `<button data-epal="${k}" class="${(lane.pal || 'green') === k ? 'on' : ''}" title="${n}"><i style="background:${grad(k)}"></i></button>`).join('')}</div>
+            <div class="eb-ud eb-sty"><button data-egrad="0" class="${lane.grad ? '' : 'on'}">색 끊어서</button><button data-egrad="1" class="${lane.grad ? 'on' : ''}">그라데이션</button></div>
             ${lane.pts.some(p => p.own) ? '<button data-ep="own">사건마다 고른 색 지우기</button>' : ''}<hr>
             ${!wbn && it.lanes.length > 1 ? '<div class="eb-ud"><button data-ep="u">▲ 위로</button><button data-ep="d">▼ 아래로</button></div>' : ''}<button data-ep="alt">사건 위·아래 번갈아 놓기</button>
             <button data-ep="del" style="color:#c0392b">이 사건 바 지우기</button></div>`);
         pop.addEventListener('click', async ev => {
             const sy = ev.target.closest('[data-esty]'); if (sy) { closePop(); if (sy.dataset.esty === '2') lane.sty = 2; else delete lane.sty; touch(it); ebRedraw(it); return; }
             const th = ev.target.closest('[data-eth]'); if (th) { closePop(); if (th.dataset.eth === 'm') delete lane.th; else lane.th = th.dataset.eth; touch(it); ebRedraw(it); return; }
+            const gd = ev.target.closest('[data-egrad]'); if (gd) { closePop(); if (gd.dataset.egrad === '1') lane.grad = 1; else delete lane.grad; touch(it); ebRedraw(it); return; }
             const pl = ev.target.closest('[data-epal]'); if (pl) { closePop(); lane.pal = pl.dataset.epal; touch(it); ebRedraw(it); return; }
             const b = ev.target.closest('[data-ep]'); if (!b) return; closePop();
             if (b.dataset.ep === 'wbout') { wbDelete(wbn); return; }
@@ -13049,7 +13060,7 @@ document.addEventListener('pointerdown', e => {
     const el = h.closest('.eb-pt'), x0 = e.clientX, px0 = p.x, k = ebZoom(h); let moved = false;
     h.setPointerCapture(e.pointerId);
     const mv = ev => { const dx = (ev.clientX - x0) / k; if (!moved && Math.abs(dx) < 4) return; moved = true; el.classList.add('drag'); p.x = Math.max(60, Math.round(px0 + dx)); el.style.left = p.x + 'px'; };
-    const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); el.classList.remove('drag'); if (moved) { ebDragged = true; setTimeout(() => { ebDragged = false; }, 50); l.pts.sort((a, b) => a.x - b.x); touch(it); ebRedraw(it); } };
+    const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); el.classList.remove('drag'); if (moved) { ebDragged = true; setTimeout(() => { ebDragged = false; }, 50); ebSpread(l); touch(it); ebRedraw(it); } };
     h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
 });
 function sbViewHtml(it) {

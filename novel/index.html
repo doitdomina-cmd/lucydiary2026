@@ -5213,6 +5213,7 @@ $('#mtabs').addEventListener('click', e => {
         full = Math.max(full, innerHeight, vv.height); document.body.classList.toggle('kb-open', isPhone() && vv.height < full - 120);
         if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
         ['main', '#col-editor'].forEach(q => { const e = document.querySelector(q); if (e && e.scrollTop) e.scrollTop = 0; });
+        { const a = document.activeElement; if (a && a.closest && a.closest('[data-board] .pi')) wbReveal(a); }
         const m = document.activeElement; if (m && m.classList && m.classList.contains('manuscript')) { try { const r = getSelection().getRangeAt(0).getBoundingClientRect(), w = m.closest('.ed-wrap'); if (w && r.height) { const wr = w.getBoundingClientRect(); if (r.bottom > wr.bottom - 24) w.scrollTop += r.bottom - wr.bottom + 60; } } catch (_) {} }
     };
     vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); addEventListener('orientationchange', () => setTimeout(fit, 300)); fit();
@@ -5905,6 +5906,19 @@ function wbSetCam(mode, c) {
     pref.wbCam ??= {}; pref.wbCam[wbCamKey(mode)] = { x: Math.round(c.x), y: Math.round(c.y), z: Math.round(c.z * 1000) / 1000 };
     clearTimeout(wbSetCam._t); wbSetCam._t = setTimeout(savePref, 400);
 }
+// 화이트보드 안 글칸이 안 보이면(폰 키보드 등) 보이는 곳으로 화면 이동
+function wbReveal(el) {
+    const view = el && el.closest && el.closest('[data-board]'); if (!view) return;
+    const mode = view.dataset.board === 'full' ? 'full' : 'col';
+    let a = el.parentElement; while (a && a !== document.body) { if (a.scrollTop && !a.classList.contains('ed-wrap')) a.scrollTop = 0; a = a.parentElement; }
+    const r = el.getBoundingClientRect(), v = view.getBoundingClientRect(); if (!v.height) return;
+    const pad = 16; let dx = 0, dy = 0;
+    if (r.top < v.top + pad || r.bottom > v.bottom - pad) dy = (v.top + v.height * .4) - (r.top + r.height / 2);
+    if (r.left < v.left + pad || r.right > v.right - pad) dx = (v.left + v.width / 2) - (r.left + r.width / 2);
+    if (!dx && !dy) return;
+    const c = wbCam(mode) || { x: 0, y: 0, z: 1 }; wbSetCam(mode, { x: c.x + dx, y: c.y + dy, z: c.z }); wbApplyCam(mode);
+}
+document.addEventListener('focusin', e => { if (isPhone() && e.target.closest && e.target.closest('[data-board] .pi')) { setTimeout(() => wbReveal(e.target), 350); setTimeout(() => wbReveal(e.target), 800); } });
 function wbApplyCam(mode) {
     const view = wbView(mode), world = wbWorld(mode); if (!view || !world) return;
     if (!view.clientWidth) return;
@@ -6459,7 +6473,7 @@ function wbPlaceFloat(mode) {
     const view = wbView(mode); if (!view) return;
     const fl = $('.wb-float', view); if (!fl) return;
     const n = get(wbSel[mode]), el = n && $(`.pi[data-note="${n.id}"]`, view);
-    if (!el || wbBusy) { fl.classList.add('hidden'); return; }
+    if (!el || wbBusy || n.ebl) { fl.classList.add('hidden'); return; } // 사건 바는 글꼴 · 주제 상자 없음 (빼기는 ⋯ 메뉴)
     const tag = (n.tag || '').trim(), al = n.al || 'left', S = wbStyle();
     const ff = wbFontOf(n) || WB_FONTS.find(f => f[0] === S.font) || WB_FONTS[7];
     const fmt = `<div class="wf-row wf-fmt">
@@ -6798,6 +6812,11 @@ function wbBind(view, mode) {
     let op = null, lastTap = null;
     const local = e => { const r = view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     view.addEventListener('click', e => { if (e.target.closest('.wb-float')) wbFloatClick(e, mode); if (e.target.closest('[data-fr]')) frameClick(e); });
+    view.addEventListener('scroll', () => { // 글칸에 커서가 가면 브라우저가 보드를 밀어 버림 → 밀린 만큼 화면 이동으로 바꿈
+        const dx = view.scrollLeft, dy = view.scrollTop; if (!dx && !dy) return;
+        view.scrollLeft = 0; view.scrollTop = 0;
+        const c = wbCam(mode) || { x: 0, y: 0, z: 1 }; wbSetCam(mode, { x: c.x - dx, y: c.y - dy, z: c.z }); wbApplyCam(mode);
+    });
     view.addEventListener('wheel', e => {
         if (e.target.closest('.pi textarea:focus') && !e.ctrlKey) return;
         e.preventDefault();
@@ -12902,10 +12921,12 @@ document.addEventListener('click', e => {
     }
     if (t.dataset.ebm) {
         const li = it.lanes.findIndex(x => x.id === t.dataset.ebm), lane = it.lanes[li]; if (!lane) return;
-        const pop = showPop(t, `<button data-ep="dot">${lane.noDot ? '○ 동그라미 보이기' : '○ 동그라미 숨기기'}</button><div class="grp">색 묶음</div>${Object.entries(EB_PAL).map(([k, [n, a, b]]) => `<button data-epal="${k}" class="${(lane.pal || 'green') === k ? 'on' : ''}"><span style="display:inline-block;width:34px;height:10px;border-radius:5px;margin-right:8px;vertical-align:middle;background:${k === 'rainbow' ? 'linear-gradient(90deg,' + EB_RAINBOW.join(',') + ')' : `linear-gradient(90deg,${a},${b})`}"></span>${n}</button>`).join('')}<button data-ep="own">사건마다 고른 색 지우기</button><hr><button data-ep="u">▲ 위로</button><button data-ep="d">▼ 아래로</button><button data-ep="alt">사건 위·아래 번갈아 놓기</button><hr><button data-ep="del" style="color:#c0392b">이 사건 바 지우기</button>`);
+        const wbn = t.closest('.pi-ebn') && get(t.closest('.pi-ebn').dataset.note);
+        const pop = showPop(t, `${wbn ? '<button data-ep="wbout">화이트보드에서 빼기 <small>(사건 바 탭엔 그대로)</small></button>' : ''}<button data-ep="dot">${lane.noDot ? '○ 동그라미 보이기' : '○ 동그라미 숨기기'}</button><div class="grp">색 묶음</div>${Object.entries(EB_PAL).map(([k, [n, a, b]]) => `<button data-epal="${k}" class="${(lane.pal || 'green') === k ? 'on' : ''}"><span style="display:inline-block;width:34px;height:10px;border-radius:5px;margin-right:8px;vertical-align:middle;background:${k === 'rainbow' ? 'linear-gradient(90deg,' + EB_RAINBOW.join(',') + ')' : `linear-gradient(90deg,${a},${b})`}"></span>${n}</button>`).join('')}<button data-ep="own">사건마다 고른 색 지우기</button><hr><button data-ep="u">▲ 위로</button><button data-ep="d">▼ 아래로</button><button data-ep="alt">사건 위·아래 번갈아 놓기</button><hr><button data-ep="del" style="color:#c0392b">이 사건 바 지우기</button>`);
         pop.addEventListener('click', async ev => {
             const pl = ev.target.closest('[data-epal]'); if (pl) { closePop(); lane.pal = pl.dataset.epal; touch(it); ebRedraw(it); return; }
             const b = ev.target.closest('[data-ep]'); if (!b) return; closePop();
+            if (b.dataset.ep === 'wbout') { wbDelete(wbn); return; }
             if (b.dataset.ep === 'u') moveIn(it.lanes, li, -1);
             if (b.dataset.ep === 'd') moveIn(it.lanes, li, 1);
             if (b.dataset.ep === 'alt') lane.pts.forEach((p, i) => { p.up = i % 2 === 0; });

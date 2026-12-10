@@ -1525,6 +1525,9 @@ body .home .wgrid .wcard.icard:not(.pol):not([style*="--gc:#"]) { --lb: #f5f4f1;
 .eb-track { position: relative; --mid: 280px; height: calc(var(--mid) * 2); } .eb-track.nodot { --mid: 200px; }
 .eb-line { position: absolute; left: 0; top: calc(var(--mid) - 2px); height: 8px; border-radius: 6px; background: #dfe9d6; cursor: copy; }
 .eb-line i { position: absolute; top: 0; bottom: 0; }
+.eb-end { position: absolute; top: calc(var(--mid) - 11px); width: 22px; height: 26px; margin-left: -22px; cursor: ew-resize; touch-action: none; z-index: 2; border-radius: 6px; background: #fff; border: 1.5px solid #b9cdb4; box-shadow: 0 1px 3px rgba(0,0,0,.12); display: flex; align-items: center; justify-content: center; }
+.eb-end::after { content: ''; width: 6px; height: 12px; border-left: 2px solid #8fae88; border-right: 2px solid #8fae88; }
+.eb-end:hover { border-color: #3f9a5a; }
 .eb-line i:first-child { border-radius: 6px 0 0 6px; }
 .eb-pt { position: absolute; width: 176px; margin-left: -88px; display: flex; align-items: center; }
 .eb-pt.up { bottom: calc(var(--mid) - 4px); flex-direction: column-reverse; }
@@ -6817,7 +6820,7 @@ function wbBind(view, mode) {
         const el = e.target.closest('.pi'), ln = e.target.closest('.wb-ln');
         closePop();
         if (ln) { e.preventDefault(); op = { kind: 'link-tap', key: ln.dataset.link, p }; return; }
-        if (e.target.closest('[data-wbeb]') || (e.target.closest('.pi-ebn') && e.target.closest('input, textarea, button, [data-ebdrag], [data-ebbdrag], [data-ebbres], [data-ebline], .eb-box'))) { // 사건 바 안에서 쓰기 · 끌기
+        if (e.target.closest('[data-wbeb]') || (e.target.closest('.pi-ebn') && e.target.closest('input, textarea, button, [data-ebdrag], [data-ebbdrag], [data-ebbres], [data-ebline], [data-ebend], .eb-box'))) { // 사건 바 안에서 쓰기 · 끌기
             const pe = e.target.closest('.pi-ebn'); if (pe) wbSelect(mode, pe.dataset.note);
             op = null; return;
         }
@@ -12741,7 +12744,8 @@ function evbarData(it) {
     });
     return it;
 }
-const ebLen = l => Math.max(900, ...l.pts.map(p => p.x + 220), ...(l.boxes || []).map(b => b.x + b.w + 60));
+const ebMinLen = l => Math.max(240, ...l.pts.map(p => p.x + 120), ...(l.boxes || []).map(b => b.x + b.w + 20));
+const ebLen = l => Math.max(l.len || 900, ebMinLen(l));   // 줄 끝 ▸ 을 끌어서 길이를 정함 (사건 · 네모보다 짧아지진 않음)
 const EB_BOX = ['#fff4d3', '#eef7e6', '#fde6e4', '#e8f0ff', '#f3eafd', '#ffffff'];
 function evbarHtml(it) {
     evbarData(it);
@@ -12763,7 +12767,7 @@ function ebLaneHtml(it, l, wb) {
                     ${(p.subs || []).length ? `<div class="eb-subs">${p.subs.map(u => `<div class="eb-sub"><textarea rows="1" data-id="${it.id}" data-ebs="${l.id}|${p.id}|${u.id}" placeholder="상세 사건">${esc(u.t || '')}</textarea><button class="eb-subx" data-ebsubx="${l.id}|${p.id}|${u.id}" title="이 상세 사건 지우기">✕</button></div>`).join('')}<button class="eb-subadd" data-ebsubadd="${l.id}|${p.id}">＋ 상세</button></div>` : ''}</div></div>`).join('');
             const boxes = (l.boxes || []).map(x => `<div class="eb-box" data-box="${x.id}" style="left:${x.x}px;top:${x.y}px;width:${x.w}px;--bc:${x.c || EB_BOX[0]}"><div class="eb-bh" data-ebbdrag="${l.id}|${x.id}" title="끌어서 옮기기"><span>⠿</span><button data-ebboxc="${l.id}|${x.id}" title="색 바꾸기">●</button><button data-ebboxx="${l.id}|${x.id}" title="이 네모 지우기">✕</button></div><textarea data-id="${it.id}" data-ebb="${l.id}|${x.id}" placeholder="자유롭게 적기" style="height:${x.h || 70}px">${esc(x.t || '')}</textarea><span class="eb-bres" data-ebbres="${l.id}|${x.id}" title="끌어서 크기 바꾸기"></span></div>`).join('');
             return `<div class="eb-lane" data-lane="${l.id}"><div class="eb-lane-h">${wb ? '<span class="eb-grip" title="끌어서 화이트보드에서 옮기기">⠿</span>' : ''}<input data-id="${it.id}" data-ebl="${l.id}" value="${esc(l.t || '')}" placeholder="사건 바 이름 (예: 1권 사건 흐름)"><button class="eb-add" data-ebadd="${l.id}">＋ 사건</button><button class="eb-add" data-ebboxadd="${l.id}">＋ 네모</button><button class="yd-m" data-ebm="${l.id}" title="이 사건 바 메뉴">⋯</button></div>
-                <div class="eb-scroll"><div class="eb-track${l.noDot ? ' nodot' : ''}" data-lane="${l.id}" style="width:${L}px"><div class="eb-line" data-ebline="${l.id}" style="width:${L}px" title="누르면 여기에 사건 추가">${segs}</div>${pts}${boxes}${l.pts.length ? '' : '<div class="eb-empty">가운데 줄을 누르거나 ‘＋ 사건’을 눌러 사건을 넣어요</div>'}</div></div></div>`;
+                <div class="eb-scroll"><div class="eb-track${l.noDot ? ' nodot' : ''}" data-lane="${l.id}" style="width:${L}px"><div class="eb-line" data-ebline="${l.id}" style="width:${L}px" title="누르면 여기에 사건 추가">${segs}</div><span class="eb-end" data-ebend="${l.id}" style="left:${L}px" title="끌어서 줄 길이 늘이기 · 줄이기"></span>${pts}${boxes}${l.pts.length ? '' : '<div class="eb-empty">가운데 줄을 누르거나 ‘＋ 사건’을 눌러 사건을 넣어요</div>'}</div></div></div>`;
 }
 function ebRedraw(it, focus, attr = 'ebp') {
     $$(`.eb-view[data-eb="${it.id}"]`).forEach(v => ebDrawView(v, it));
@@ -12926,6 +12930,17 @@ document.addEventListener('pointerdown', e => {
         else { bx.x = Math.max(0, Math.round(s0.x + dx)); bx.y = Math.max(0, Math.min(track.offsetHeight - 40, Math.round(s0.y + dy))); el.style.left = bx.x + 'px'; el.style.top = bx.y + 'px'; }
     };
     const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); touch(it); if (bx.x + bx.w + 40 > ebLen(lane)) ebRedraw(it); };
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+});
+// 줄 끝 손잡이: 끌어서 사건 바 길이 조절
+document.addEventListener('pointerdown', e => {
+    const h = e.target.closest && e.target.closest('[data-ebend]'); if (!h) return;
+    const it = ebOf(h); if (!it) return;
+    const l = it.lanes.find(z => z.id === h.dataset.ebend); if (!l) return;
+    e.preventDefault(); h.setPointerCapture(e.pointerId);
+    const track = h.closest('.eb-track'), line = $('.eb-line', track), x0 = e.clientX, L0 = ebLen(l), k = ebZoom(h), mn = ebMinLen(l);
+    const mv = ev => { const L = Math.max(mn, Math.round(L0 + (ev.clientX - x0) / k)); l.len = L; track.style.width = line.style.width = L + 'px'; h.style.left = L + 'px'; };
+    const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); touch(it); ebRedraw(it); };
     h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
 });
 // 사건 끌어서 옮기기 (동그라미나 줄 위 마름모를 잡고)

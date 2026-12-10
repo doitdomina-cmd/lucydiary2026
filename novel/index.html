@@ -667,10 +667,8 @@ body:is(.th-label, .th-polaroid) .wfr-title { font-family: var(--home-font, 'Gae
 .eb-wb .eb-lane { position: relative; }
 .eb-wb .eb-line::before { content: ''; position: absolute; left: 0; right: 0; top: -14px; bottom: -14px; }
 .eb-wb .eb-line { cursor: pointer; }
-.eb-wbh { position: absolute; left: 0; top: 0; z-index: 4; display: none; align-items: center; gap: 6px; background: rgba(255,255,255,.92); border-radius: 999px; padding: 3px 8px 3px 4px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
-.pi-ebn.sel .eb-wbh, .pi-ebn:hover .eb-wbh { display: flex; }
-.eb-wbh .eb-add { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12px; color: #6b5a3a; white-space: nowrap; }
-.eb-wbh .yd-m { width: 26px; height: 26px; border-radius: 6px; color: #b49a63; font-size: 15px; }
+.eb-anc { position: absolute; left: 0; top: calc(var(--mid) - 16px); width: 1px; height: 1px; pointer-events: none; }
+.pi-ebn.ebhold { filter: drop-shadow(0 6px 14px rgba(0,0,0,.18)); }
 .eb-wb .eb-scroll { overflow: visible; }
 .eb-grip { cursor: move; color: #8f958c; font-size: 15px; padding: 2px 6px; user-select: none; }
 .eb-gone { background: #fff; border-radius: 10px; padding: 8px 12px; color: #8f958c; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
@@ -6717,6 +6715,13 @@ function wbEbRefresh() {
         ['col', 'full'].forEach(m => { try { wbDrawLines(m); } catch (_) {} });
     }, 350);
 }
+function wbEbMenu(el, e) { // 줄 맨 앞(안 보이면 누른 자리 줄 위)에 사건 바 메뉴
+    const a = el && $('.eb-anc', el); if (!a) return;
+    a.style.left = '0px';
+    const v = el.closest('[data-board]'), r = a.getBoundingClientRect(), vr = v ? v.getBoundingClientRect() : null;
+    if (e && vr && (r.left < vr.left + 8 || r.left > vr.right - 40)) { const k = ebZoom(a), tr = a.closest('.eb-track').getBoundingClientRect(); a.style.left = Math.max(0, (e.clientX - tr.left) / k - 20) + 'px'; }
+    a.click();
+}
 function wbEbOpen(wid) {
     const id = 'eb_' + wid;
     if (!get(id)) { if (items[id]) { items[id].deleted = false; touch(items[id]); } else create('evbar', { id, workId: wid, title: '사건 바' }); }
@@ -6895,6 +6900,10 @@ function wbBind(view, mode) {
         wbSelect(mode, n.id);
         const kind = e.target.closest('.pi-link') ? 'link' : e.target.closest('.pi-resize') ? 'resize' : 'move';
         op = { kind, el, n, p, moved: false, x0: el.offsetLeft, y0: el.offsetTop, w0: el.offsetWidth, h0: el.offsetHeight, z: c.z, ta, start: e.target };
+        if (n.ebl && kind === 'move' && e.pointerType !== 'mouse') { // 사건 바(폰): 꾸욱 눌러야 옮기기, 그냥 밀면 화면 이동
+            const o = op; o.kind = 'ebwait'; o.c0 = { ...c };
+            o.tm = setTimeout(() => { if (op !== o) return; o.kind = 'move'; o.held = true; o.p = ptrs.get(e.pointerId) || o.p; el.classList.add('ebhold'); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} }, 420);
+        }
         try { view.setPointerCapture(e.pointerId); } catch (_) {}
     });
     view.addEventListener('pointermove', e => {
@@ -6909,6 +6918,7 @@ function wbBind(view, mode) {
             wbSetCam(mode, { x: m.x - px * z, y: m.y - py * z, z }); wbApplyCam(mode);
             return;
         }
+        if (op.kind === 'ebwait') { const q = local(e); if (Math.hypot(q.x - op.p.x, q.y - op.p.y) < 8) return; clearTimeout(op.tm); op = { kind: 'pan', p: op.p, c0: op.c0, moved: false }; }
         const p = local(e), dx = p.x - op.p.x, dy = p.y - op.p.y;
         if (!op.moved && Math.hypot(dx, dy) < 5) return;
         if (!op.moved) {
@@ -6953,6 +6963,9 @@ function wbBind(view, mode) {
         if (op.kind === 'pinch') { if (!ptrs.size) op = null; return; }
         if (ptrs.size) return;
         const o = op; op = null;
+        if (o.tm) clearTimeout(o.tm);
+        if (o.el && o.n && o.n.ebl) o.el.classList.remove('ebhold');
+        if (o.kind === 'ebwait') { if (e.type !== 'pointercancel') wbEbMenu(o.el, e); return; }
         if (wbBusy) { wbBusy = false; if (wbPending) { wbPending = false; setTimeout(renderNotes, 0); } }
         if (e.type === 'pointercancel') { if (o.el) { o.el.classList.remove('dragging'); renderNotes(); } return; }
         if (o.kind === 'link-tap') { wbLinkPop(mode, o.key, e.clientX, e.clientY); return; }
@@ -7009,7 +7022,7 @@ function wbBind(view, mode) {
             // 한 번 누르기: 주제 칩이면 주제 고르기, 아니면 고르고 바로 글쓰기
             const tagEl = o.start?.closest?.('.pi-tag');
             if (tagEl) { wbPlaceBar(mode); wbTagPop(tagEl, n, mode); return; }
-            if (n.ebl) { wbPlaceBar(mode); return; } // 사건 바: 고르기만
+            if (n.ebl) { if (!o.held) wbEbMenu(o.el, e); return; } // 사건 바: 살짝 누르면 줄 맨 앞에 메뉴
             if (WB_PHONE() && !o.start?.closest?.('.pi-grip, .pi-resize, .pi-link')) { wbPlaceBar(mode); wbFullEdit(n); return; } // 폰: 메모를 누르면 화면 가득 열어서 쓰기
             if (o.ta || o.kind === 'move') { const ta = o.ta || $('textarea', o.el); if (ta && !o.start?.closest?.('.pi-grip')) { ta.focus({ preventScroll: true }); const L = ta.value.length; try { ta.setSelectionRange(L, L); } catch (_) {} } }
             wbPlaceBar(mode);
@@ -12807,8 +12820,8 @@ function ebLaneHtml(it, l, wb) {
                     <textarea rows="2" data-id="${it.id}" data-ebp="${l.id}|${p.id}|d" placeholder="내용 적기">${esc(p.d || '')}</textarea>
                     ${(p.subs || []).length ? `<div class="eb-subs">${p.subs.map(u => `<div class="eb-sub"><textarea rows="1" data-id="${it.id}" data-ebs="${l.id}|${p.id}|${u.id}" placeholder="상세 사건">${esc(u.t || '')}</textarea><button class="eb-subx" data-ebsubx="${l.id}|${p.id}|${u.id}" title="이 상세 사건 지우기">✕</button></div>`).join('')}<button class="eb-subadd" data-ebsubadd="${l.id}|${p.id}">＋ 상세</button></div>` : ''}</div></div>`).join('');
             const boxes = (l.boxes || []).map(x => `<div class="eb-box" data-box="${x.id}" style="left:${x.x}px;top:${x.y}px;width:${x.w}px;--bc:${x.c || EB_BOX[0]}"><div class="eb-bh" data-ebbdrag="${l.id}|${x.id}" title="끌어서 옮기기"><span>⠿</span><button data-ebboxc="${l.id}|${x.id}" title="색 바꾸기">●</button><button data-ebboxx="${l.id}|${x.id}" title="이 네모 지우기">✕</button></div><textarea data-id="${it.id}" data-ebb="${l.id}|${x.id}" placeholder="자유롭게 적기" style="height:${x.h || 70}px">${esc(x.t || '')}</textarea><span class="eb-bres" data-ebbres="${l.id}|${x.id}" title="끌어서 크기 바꾸기"></span></div>`).join('');
-            return `<div class="eb-lane" data-lane="${l.id}">${wb ? `<div class="eb-wbh"><span class="eb-grip" title="끌어서 옮기기">⠿</span><button class="yd-m" data-ebm="${l.id}" title="이 사건 바 메뉴">⋯</button></div>` : `<div class="eb-lane-h"><textarea class="eb1 eb-nm" rows="1" data-id="${it.id}" data-ebl="${l.id}" placeholder="사건 바 이름 (예: 1권 사건 흐름)">${esc(l.t || '')}</textarea><button class="eb-add" data-ebadd="${l.id}">＋ 사건</button><button class="eb-add" data-ebboxadd="${l.id}">＋ 네모</button><button class="yd-m" data-ebm="${l.id}" title="이 사건 바 메뉴">⋯</button></div>`}
-                <div class="eb-scroll"><div class="eb-track${l.pts.length ? (l.pts.every(p => ebNoDot(l, p)) ? ' nodot' : '') : (l.noDot ? ' nodot' : '')}" data-lane="${l.id}" style="width:${L}px;--lth:${ebTh(l)}px"><div class="eb-line" data-ebline="${l.id}" style="width:${L}px" title="${wb ? '두 번 누르면 여기에 사건 추가' : '누르면 여기에 사건 추가'}">${segs}</div><span class="eb-end" data-ebend="${l.id}" style="left:${L}px" title="끌어서 줄 길이 늘이기 · 줄이기"></span>${pts}${boxes}${l.pts.length ? '' : `<div class="eb-empty">${wb ? '가운데 줄을 두 번 누르면 사건이 생겨요' : '가운데 줄을 누르거나 ‘＋ 사건’을 눌러 사건을 넣어요'}</div>`}</div></div></div>`;
+            return `<div class="eb-lane" data-lane="${l.id}">${wb ? '' : `<div class="eb-lane-h"><textarea class="eb1 eb-nm" rows="1" data-id="${it.id}" data-ebl="${l.id}" placeholder="사건 바 이름 (예: 1권 사건 흐름)">${esc(l.t || '')}</textarea><button class="eb-add" data-ebadd="${l.id}">＋ 사건</button><button class="eb-add" data-ebboxadd="${l.id}">＋ 네모</button><button class="yd-m" data-ebm="${l.id}" title="이 사건 바 메뉴">⋯</button></div>`}
+                <div class="eb-scroll"><div class="eb-track${l.pts.length ? (l.pts.every(p => ebNoDot(l, p)) ? ' nodot' : '') : (l.noDot ? ' nodot' : '')}" data-lane="${l.id}" style="width:${L}px;--lth:${ebTh(l)}px"><div class="eb-line" data-ebline="${l.id}" style="width:${L}px" title="${wb ? '두 번 누르면 여기에 사건 추가' : '누르면 여기에 사건 추가'}">${segs}</div>${wb ? `<span class="eb-anc" data-ebm="${l.id}"></span>` : ''}<span class="eb-end" data-ebend="${l.id}" style="left:${L}px" title="끌어서 줄 길이 늘이기 · 줄이기"></span>${pts}${boxes}${l.pts.length ? '' : `<div class="eb-empty">${wb ? '가운데 줄을 두 번 누르면 사건이 생겨요' : '가운데 줄을 누르거나 ‘＋ 사건’을 눌러 사건을 넣어요'}</div>`}</div></div></div>`;
 }
 function ebRedraw(it, focus, attr = 'ebp') {
     $$(`.eb-view[data-eb="${it.id}"]`).forEach(v => ebDrawView(v, it));

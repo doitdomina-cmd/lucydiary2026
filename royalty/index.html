@@ -11038,7 +11038,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     </div>
                     <div class="col-span-2">
                         <label class="text-xs font-bold text-slate-500 ml-1 mb-1 block">조건</label>
-                        <div class="flex flex-wrap items-center gap-3 p-2 bg-slate-50 rounded-xl border border-slate-200 h-[42px]">
+                        <div class="flex flex-wrap items-center content-center gap-x-3 gap-y-1 px-2 py-1 bg-slate-50 rounded-xl border border-slate-200 min-h-[42px]">
                             <label class="flex items-center gap-1.5 cursor-pointer shrink-0">
                                 <input type="checkbox" id="contact-cond-banner" class="w-4 h-4 accent-emerald-500">
                                 <span class="text-sm text-slate-700">프리미엄 배너</span>
@@ -11051,7 +11051,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                                 <input type="checkbox" id="contact-cond-illust" class="w-4 h-4 accent-emerald-500">
                                 <span class="text-sm text-slate-700">일러 표지</span>
                             </label>
-                            <input type="text" id="contact-condition-custom" placeholder="기타 직접 입력" class="flex-1 min-w-[100px] p-1.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-100">
+                            <input type="text" id="contact-condition-custom" placeholder="기타 직접 입력" class="flex-1 min-w-[100px] h-[30px] px-2 py-0 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-100">
                         </div>
                     </div>
                     <!-- 4줄: 교정 / 기타 (한 줄에 절반씩) -->
@@ -21218,6 +21218,15 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 });
             }
         }
+        // 새 컨택은 맨 뒤에 붙이지 않고, 지금 정렬 기준(날짜순/필명순)에 맞는 자리에 끼워 넣는다 — 다른 카드 순서(드래그로 바꾼 것 포함)는 그대로
+        function contactInsertInPlace(item) {
+            const dateOf = c => c.contactDate || (c.createdAt ? new Date(c.createdAt).toISOString().slice(0, 10) : '');
+            const cmp = contactSortMode === 'penName'
+                ? (a, b) => (a.penName || 'ㅎ').localeCompare(b.penName || 'ㅎ', 'ko') || ((b.stars || 0) - (a.stars || 0)) || (a.publisher || '').localeCompare(b.publisher || '', 'ko')
+                : (a, b) => dateOf(b).localeCompare(dateOf(a));
+            const idx = contacts.findIndex(x => cmp(item, x) <= 0);
+            if (idx < 0) contacts.push(item); else contacts.splice(idx, 0, item);
+        }
         function setContactSort(mode) {
             contactSortMode = mode;
             sortContactsInPlace(mode); // 이 기준으로 한 번 정렬 — 이후엔 카드를 자유롭게 드래그해서 다시 순서를 바꿀 수 있음
@@ -21741,7 +21750,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const idx = contacts.findIndex(c => c.id === currentEditContactId);
                 if (idx > -1) { contacts[idx] = { ...contacts[idx], ...data }; }
             } else {
-                contacts.push({ id: 'ct_' + Date.now(), createdAt: Date.now(), ...data });
+                contactInsertInPlace({ id: 'ct_' + Date.now(), createdAt: Date.now(), ...data });
             }
 
             save(); closeContactModal(); renderContactsList();

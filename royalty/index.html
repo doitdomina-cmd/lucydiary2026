@@ -11079,7 +11079,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     <!-- 6줄: 메일 전문 (col-span-4) -->
                     <div class="col-span-2 md:col-span-4">
                         <label class="text-xs font-bold text-slate-500 ml-1 mb-1 block">메일 전문</label>
-                        <textarea id="contact-email" rows="8" placeholder="받은 메일 내용 전체를 붙여넣으세요..." class="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-100 resize-y leading-relaxed"></textarea>
+                        <textarea id="contact-email" rows="8" onpaste="contactMailPaste(this)" placeholder="받은 메일 내용 전체를 붙여넣으세요..." class="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-emerald-100 resize-y leading-relaxed"></textarea>
                     </div>
                 </div>
             </div>
@@ -21474,9 +21474,176 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             document.getElementById('email-preview-body').textContent = c.email || '';
             document.getElementById('email-preview-modal').classList.add('open');
         }
+        // ════════ 컨택 메일 붙여넣기 → 출판사·조건 칸 자동 채우기 (앱 안에서 글만 읽는 규칙 방식, 외부로 보내지 않음) ════════
+        let _ctAutoSet = new Set();   // 자동으로 채운 칸 (다시 붙여넣으면 이 칸은 새 값으로 바꿈, 직접 적은 칸은 그대로)
+        function contactMailParse(raw, known) {
+            const t = String(raw || '').replace(/\r/g, '');
+            const out = {};
+            const lines = t.split('\n').map(s => s.trim()).filter(Boolean);
+            const neg = /^[^\n]{0,14}?(불가|없습니다|없음|않습니다|어렵|제외|안\s*됩니다|하지\s*않|없이)/;
+            const negAfter = (idx, len) => neg.test(t.slice(idx + len, idx + len + 24));
+
+            // ── 출판사 ──
+            const SUF = '출판사|출판|북스|미디어|컴퍼니|스토리|콘텐츠|컨텐츠|웍스|퍼블리싱|엔터테인먼트|스튜디오|문고|팩토리|하우스|코믹스';
+            const STOP = new Set(['저희', '귀사', '해당', '이번', '타', '타사', '다른', '한', '각', '신규', '본', '우리', '작가님', '대형', '여러', '일부', '기존', '어떤', '모든', '이', '그', '다수', '타출판사']);
+            const norm = s => String(s).replace(/\s+/g, '').toLowerCase();
+            const nt = norm(t);
+            const names = [...new Set((known || []).map(x => String(x || '').trim()).filter(x => x.length >= 2))].sort((a, b) => b.length - a.length);
+            const knownHit = names.find(n => nt.includes(norm(n)));
+            if (knownHit) out.publisher = knownHit;
+            else {
+                const cand = [];
+                const re = new RegExp('([A-Za-z가-힣0-9][A-Za-z가-힣0-9&.·]{0,14})(\\s?(?:' + SUF + '))', 'g');
+                let m;
+                while ((m = re.exec(t))) {
+                    const head = m[1], suf = m[2].trim();
+                    const name = (head + (m[2].startsWith(' ') ? ' ' : '') + suf).trim();
+                    if (STOP.has(head) || STOP.has(name)) continue;
+                    if (/^(출판사|출판|북스|미디어|컴퍼니|스토리|콘텐츠|컨텐츠|웍스|퍼블리싱|엔터테인먼트|스튜디오|문고|팩토리|하우스|코믹스)$/.test(name)) continue;
+                    let score = 1;
+                    const after = t.slice(m.index + m[0].length, m.index + m[0].length + 12);
+                    if (/^\s*(편집부|편집자|에디터|담당|입니다|에서|소속|대표|팀)/.test(after)) score += 3;
+                    const lineStart = t.lastIndexOf('\n', m.index) + 1, lineEnd = t.indexOf('\n', m.index);
+                    const line = t.slice(lineStart, lineEnd < 0 ? t.length : lineEnd);
+                    if (/^(보낸\s*사람|보낸사람|From|발신)\s*[:：]/i.test(line)) score += 4;
+                    if (/^\s*[\[(（]?\s*(주|㈜)/.test(m[1])) score += 1;
+                    cand.push({ name, score, pos: m.index });
+                }
+                const total = {};
+                cand.forEach(c => { total[c.name] = (total[c.name] || 0) + c.score; });
+                const best = Object.entries(total).sort((a, b) => b[1] - a[1])[0];
+                if (best) out.publisher = best[0].replace(/^(주식회사|\(주\)|㈜)\s*/, '').trim();
+                else {   // 못 찾으면 보낸 사람 메일 주소의 회사 이름으로 어림
+                    const em = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+)\.[A-Za-z.]+/.exec(t);
+                    if (em && !/^(gmail|naver|daum|hanmail|kakao|nate|outlook|hotmail|yahoo|icloud|me|korea|msn|live)$/i.test(em[1])) out.publisher = em[1];
+                }
+            }
+
+            // ── 필명 (등록된 필명이 메일에 나오면) ──
+            if (known && known.pens) {
+                const hits = known.pens.map(p => [p, t.indexOf(p)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]);
+                if (hits.length) out.penName = hits[0][0];
+            }
+
+            // ── 비율 (작가 몫 %) ──
+            {
+                const re = /(\d{2,3}(?:\.\d+)?)\s*%/g; let m;
+                while ((m = re.exec(t))) {
+                    const v = parseFloat(m[1]); if (v < 50 || v > 99) continue;
+                    const ctx = t.slice(Math.max(0, m.index - 30), m.index + 12);
+                    if (!/(수익|비율|인세|정산|배분|분배|RS|R\/S|작가|매출|몫)/i.test(ctx)) continue;
+                    if (/(수수료|플랫폼|공제|세금|원천)/.test(t.slice(Math.max(0, m.index - 12), m.index + 6))) continue;
+                    out.rate = String(v); break;
+                }
+                if (!out.rate) {
+                    const m2 = /(?:작가|수익|배분|분배)[^\n]{0,14}?(\d)\s*[:：]\s*(\d)/.exec(t);
+                    if (m2 && +m2[1] + +m2[2] === 10) out.rate = String(+m2[1] * 10);
+                }
+            }
+
+            // ── 선인세 (만원 단위) ──
+            {
+                const re = /(선인세|선급금|선지급|MG|M\/G|엠지|계약금)[^\n]{0,25}?(\d[\d,]*(?:\.\d+)?)\s*(천만|백만|억|만)?\s*(원)?/gi; let m;
+                while ((m = re.exec(t))) {
+                    if (!m[3] && !m[4]) continue;
+                    const n = parseFloat(m[2].replace(/,/g, ''));
+                    let man = m[3] === '천만' ? n * 1000 : m[3] === '백만' ? n * 100 : m[3] === '억' ? n * 10000 : m[3] === '만' ? n : n / 10000;
+                    man = Math.round(man * 100) / 100;
+                    if (man > 0 && man < 100000) { out.advance = String(man); break; }
+                }
+            }
+
+            // ── 정산 (정산·지급·입금이 들어간 줄만 본다) ──
+            {
+                const pay = lines.filter(l => /(정산|지급|입금)/.test(l));
+                for (const l of pay) {
+                    const s = /(익익익월|익익월|익월)/.exec(l);
+                    if (s && !out.standard) out.standard = s[1];
+                    if (!out.paymentDay && (s || /매월/.test(l))) {
+                        const d = /(말일|말\s*일)/.test(l) ? '말일' : ((/(\d{1,2})\s*일/.exec(l.slice(s ? s.index : 0)) || [])[1]);
+                        if (d) out.paymentDay = d;
+                    }
+                }
+                const siteMap = [['이카운트', /이카운트/], ['구글시트', /구글\s*시트|스프레드시트/], ['웹하드', /웹하드/], ['실시간', /실시간/], ['자체', /(자체\s*(사이트|시스템|페이지|정산|CMS)|어드민|CMS|작가\s*페이지|작가\s*사이트)/i], ['이메일', /(이메일|메일)/]];
+                for (const [name, rx] of siteMap) { if (pay.some(l => rx.test(l))) { out.site = name; break; } }
+            }
+
+            // ── 조건 ──
+            [['condBanner', /프리미엄\s*배너|프\s*배너|프배/], ['condOrifeet', /오리발/], ['condIllust', /일러스트|일러\s*표지|표지\s*일러|일러\s*제작|일러\s*지원|일러\s*작업/]].forEach(([k, rx]) => {
+                const m = rx.exec(t); if (m && !negAfter(m.index, m[0].length)) out[k] = true;
+            });
+
+            // ── 교정 ──
+            {
+                if (/(?<![0-9])1\s*교|1차\s*교정|초교/.test(t)) out.edit1 = true;
+                if (/(?<![0-9])2\s*교|2차\s*교정|재교/.test(t)) { out.edit2 = true; out.edit1 = true; }
+                const n = /교정\s*(\d)\s*회/.exec(t);
+                if (n) { if (+n[1] >= 1) out.edit1 = true; if (+n[1] >= 2) out.edit2 = true; }
+                if (lines.some(l => /리뷰/.test(l) && /(교정|검수|교)/.test(l))) out.editReview = true;
+            }
+
+            // ── 컨택 날짜 (메일 머리의 날짜) ──
+            {
+                const m = /(?:보낸\s*(?:날짜|시간|일시)|날짜|Date)\s*[:：]\s*[^\n]*?(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/i.exec(t);
+                if (m) out.contactDate = `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+            }
+            return out;
+        }
+
+        function contactMailKnown() {
+            const names = [];
+            try { Object.keys(publisherData || {}).forEach(k => names.push(k)); } catch (e) {}
+            try { (contacts || []).forEach(c => c.publisher && names.push(c.publisher)); } catch (e) {}
+            try { (masterWorks || []).forEach(w => w.publisher && names.push(w.publisher)); } catch (e) {}
+            names.pens = (penNames || []).slice();
+            return names;
+        }
+
+        // 붙여넣은 메일에서 읽은 값을 칸에 넣는다 — 비어 있거나 전에 자동으로 넣은 칸만 바꾸고, 직접 적은 칸은 건드리지 않음
+        function contactMailApply(text) {
+            if (!text || text.trim().length < 20) return 0;
+            const r = contactMailParse(text, contactMailKnown());
+            let n = 0;
+            const el = id => document.getElementById(id);
+            const canSet = (id, emptyVal = '') => { const e = el(id); return e && (e.value === emptyVal || _ctAutoSet.has(id)); };
+            const setVal = (id, v) => { const e = el(id); e.value = v; _ctAutoSet.add(id); n++; };
+            if (r.publisher && canSet('contact-publisher')) setVal('contact-publisher', r.publisher);
+            if (r.penName && canSet('contact-pen-name') && [...el('contact-pen-name').options].some(o => o.value === r.penName)) setVal('contact-pen-name', r.penName);
+            if (r.rate && (el('contact-rate-select').value === '' || _ctAutoSet.has('contact-rate-select'))) {
+                const sel = el('contact-rate-select'), cust = el('contact-rate-custom');
+                if (['70', '75', '80', '85', '90'].includes(r.rate)) { sel.value = r.rate; cust.value = ''; }
+                else { sel.value = 'custom'; cust.value = r.rate; }
+                handleContactRateChange(sel); _ctAutoSet.add('contact-rate-select'); n++;
+            }
+            if (r.advance && canSet('contact-advance')) setVal('contact-advance', r.advance);
+            if (r.standard && canSet('contact-standard')) setVal('contact-standard', r.standard);
+            if (r.paymentDay && canSet('contact-payment-day')) {
+                const sel = el('contact-payment-day');
+                if (![...sel.options].some(o => o.value === r.paymentDay)) {
+                    const opt = document.createElement('option');
+                    opt.value = r.paymentDay; opt.textContent = /^\d+$/.test(r.paymentDay) ? r.paymentDay + '일' : r.paymentDay; opt.dataset.dynamic = 'true';
+                    sel.insertBefore(opt, sel.querySelector('option[value="__custom__"]'));
+                }
+                setVal('contact-payment-day', r.paymentDay);
+            }
+            if (r.site && canSet('contact-site')) setVal('contact-site', r.site);
+            [['condBanner', 'contact-cond-banner'], ['condOrifeet', 'contact-cond-orifeet'], ['condIllust', 'contact-cond-illust'], ['edit1', 'contact-edit-1'], ['edit2', 'contact-edit-2'], ['editReview', 'contact-edit-review']].forEach(([k, id]) => {
+                if (r[k] && !el(id).checked) { el(id).checked = true; n++; }
+            });
+            if (r.contactDate && !currentEditContactId) {
+                const d = el('contact-date'), today = new Date();
+                const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                if ((d.value === todayStr || d.value === '' || _ctAutoSet.has('contact-date')) && d.value !== r.contactDate) { d.value = r.contactDate; _ctAutoSet.add('contact-date'); n++; }
+            }
+            if (n) { try { meShowToast(`메일 내용으로 ${n}개 칸을 채웠어요`); } catch (e) {} }
+            return n;
+        }
+        function contactMailPaste(ta) { setTimeout(() => contactMailApply(ta.value), 0); }
+
         function openContactModal(id = null) {
             currentEditContactId = id;
             const c = id ? contacts.find(x => x.id === id) : {};
+            _ctAutoSet = new Set();
             document.getElementById('contact-modal-title').textContent = id ? '컨택 수정' : '컨택 추가';
             document.getElementById('contact-publisher').value = c?.publisher || '';
             document.getElementById('contact-status').value = c?.status || '대기';

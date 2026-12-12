@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>오늘의 스윙 후보</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#FDFCFB;color:#4a4034;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;line-height:1.5}
+main{max-width:560px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:20px;margin:6px 0 2px}
+.sub{color:#8a7d6d;font-size:13px;margin-bottom:16px}
+.banner{background:#fff3e0;border:1px solid #f0d3a8;color:#8a5a1c;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+.card{background:#fff;border:1px solid #eee5da;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.name{font-size:17px;font-weight:700}.code{color:#a09484;font-size:12px;margin-left:6px}
+.price{font-size:15px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
+.grid div{background:#faf6f1;border-radius:8px;padding:7px 2px;font-size:12px;color:#8a7d6d}
+.grid b{display:block;font-size:14px;margin-top:2px;color:#4a4034}
+.grid .s b{color:#c0392b}.grid .t b{color:#2e7d4f}
+.meta{font-size:12px;color:#8a7d6d;margin-top:9px}
+.empty{text-align:center;color:#8a7d6d;padding:36px 10px;background:#fff;border:1px dashed #e4d8c8;border-radius:14px}
+.box{background:#fff;border:1px solid #eee5da;border-radius:14px;padding:14px 16px;margin-top:18px;font-size:13px}
+.box h2{font-size:14px;margin:0 0 6px}
+.box ol,.box ul{margin:4px 0 0;padding-left:18px}.box li{margin:3px 0}
+.foot{font-size:11px;color:#a09484;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>📈 오늘의 스윙 후보</h1>
+<div class="sub" id="upd">불러오는 중…</div>
+<div id="banner"></div>
+<div id="list"></div>
+
+<div class="box" id="stats"></div>
+
+<div class="box">
+<h2>이렇게 보세요</h2>
+<ol>
+<li>저녁에 보고, <b>다음 날 장 시작 후</b> 가격이 진입가 근처일 때만 매수 (너무 올라 있으면 패스).</li>
+<li>사자마자 <b>손절가</b>를 예약(지정가 매도)으로 걸어 두기. 이게 제일 중요해요.</li>
+<li><b>1차 목표</b>에 닿으면 절반 팔고, 남은 건 손절가를 산 가격으로 올리기.</li>
+<li>2차 목표에 닿거나, 10거래일이 지나면 정리.</li>
+<li>한 종목에 전 재산 금지. 한 번 손절돼도 <b>내 돈의 1~2%</b>만 잃도록 금액을 나눠서.</li>
+</ol>
+</div>
+<div class="box">
+<h2>고르는 규칙</h2>
+<ul>
+<li>상승 추세(20일선 &gt; 60일선, 주가가 60일선 위)</li>
+<li>잠깐 눌렸다가 20일선을 다시 뚫고 올라온 종목</li>
+<li>RSI 45~65(과열 아님), 거래량이 평균 이상</li>
+<li>손절 = 변동폭(ATR)의 1.5배 아래 / 1차 +1배 / 2차 +2.5배</li>
+</ul>
+</div>
+<p class="foot">참고용 자료이며 수익을 보장하지 않습니다. 투자 판단과 손실은 본인 책임이에요. 상위 거래 종목 50여 개만 훑습니다.</p>
+</main>
+<script>
+const won = n => Number(n).toLocaleString('ko-KR');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+fetch('picks.json?t=' + Date.now()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  document.getElementById('upd').textContent = '장 마감 기준 · ' + d.updated + ' 갱신 · ' + d.universe + '종목 확인';
+  if (d.demo) document.getElementById('banner').innerHTML = '<div class="banner">⚠️ 지금 보이는 건 <b>가짜 예시 데이터</b>예요. 실제 시세로 갱신되면 사라집니다.</div>';
+  const L = document.getElementById('list');
+  L.innerHTML = d.picks.length ? d.picks.map(p => `
+    <div class="card">
+      <div class="top"><div><span class="name">${esc(p.name)}</span><span class="code">${esc(p.code)}</span></div><div class="price">${won(p.close)}원</div></div>
+      <div class="grid">
+        <div>진입 참고<b>${won(p.entry)}</b></div>
+        <div class="s">손절 (${p.stop_pct}%)<b>${won(p.stop)}</b></div>
+        <div class="t">1차 목표<b>${won(p.tp1)}</b></div>
+        <div class="t">2차 목표<b>${won(p.tp2)}</b></div>
+      </div>
+      <div class="meta">RSI ${p.rsi} · 거래량 평균의 ${p.volx}배 · 보유 예상 ${esc(p.hold)}</div>
+    </div>`).join('') : '<div class="empty">오늘은 규칙에 맞는 종목이 없어요.<br>무리해서 사지 않는 것도 전략입니다. 🙂</div>';
+  const s = d.stats;
+  document.getElementById('stats').innerHTML = s && s.n
+    ? `<h2>이 규칙의 과거 3년 성적 (참고)</h2>신호 ${s.n}번 중 이익 ${s.win}% · 한 번 거래당 평균 ${s.avg_r}R (1R = 손절 폭) · 최악 ${s.worst_r}R<br><span style="color:#a09484">평균이 0 이하면 이 규칙은 돈이 안 된다는 뜻이니 실제 돈은 넣지 마세요.</span>`
+    : '';
+}).catch(() => { document.getElementById('upd').textContent = '아직 데이터가 없어요 (picks.json 없음)'; });
+</script>
+</body>
+</html>

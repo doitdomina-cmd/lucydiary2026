@@ -10,6 +10,7 @@
 | 정산(Royalty Manager Pro) | `royalty/` | `royalty/index.html` |
 | 일정 매니저 | `mobile/` | `mobile/index.html` |
 | 마음 한 장(질문 400개, 종이 다이어리용) | `questions/` | `questions/index.html` |
+| 오늘의 스윙 후보(주식, 매일 자동 갱신) | `stocks/` | `stocks/index.html` + `picks.json` (`make_picks.py`가 만든다) |
 
 - 맨 위 `index.html`은 `space/`로 넘겨 주는 안내 페이지일 뿐이다. **여기에 앱 파일을 덮어쓰지 말 것.**
 - 예전 `novel.html` / `synop.html` / `royalty.html` 은 없다. 옛 위치에 올리면 안 보인다.

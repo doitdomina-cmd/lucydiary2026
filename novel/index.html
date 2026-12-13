@@ -3483,6 +3483,8 @@ function sessSyncA(h) {
     });
     if (ch) touch(h);
 }
+// 앱을 열면 예전에 손으로 고쳐 어긋난 날짜 기록도 한 번 맞춤 (불러오기가 끝난 뒤)
+window.addEventListener('load', () => setTimeout(() => { try { Object.values(items).forEach(h => { if (h && h.kind === 'sessday' && live(h)) sessSyncA(h); }); } catch (e) { console.error(e); } }, 5000));
 function sessHost(k, make) {
     const id = 'sess_' + k;
     let h = items[id];
@@ -3698,7 +3700,7 @@ function sessFixDay(k, v) {   // v = 이 작품의 그날 글자. 다른 작품 
         const d = v - tot; big.c += d; if (big.a != null) big.a += d; big.w ||= {}; (big.w[wid] ||= { c: 0, a: 0, e: {}, n: {} }).c += d; if (big.w[wid].a != null) big.w[wid].a += d;
     }
     const now = list.reduce((a, x) => a + mine(x), 0);
-    if (host) touch(host);
+    if (host) { touch(host); sessSyncA(host); }   // 고친 뒤에도 a(정산 앱이 읽는 공포 칸) = c
     const S = stats(); S.days[k] = Math.max(0, (S.days[k] || 0) + (now - tot)); touch(S); netRebase(k); renderToday();
 }
 // 세션 하나만 고치기 — 하루 글자도 그만큼 같이 바뀜
@@ -3707,7 +3709,7 @@ function sessFixOne(k, idx, n) {
     const old = Math.max(0, x.c || 0);
     if (n < old) sessCutExcess([x], old - n);   // 세션 하나라 그 세션 안에서만
     else if (n > old) { if (old > 0) sessScaleUp(x, n / old); x.c = n; const W = Object.values(x.w || {}).sort((a, b) => b.c - a.c)[0]; if (W) W.c += n - Object.values(x.w).reduce((a, w) => a + w.c, 0); }
-    touch(host);
+    touch(host); sessSyncA(host);
     const S = stats(); S.days[k] = Math.max(0, (S.days[k] || 0) + (x.c - old)); touch(S); netRebase(k); renderToday();
 }
 function wlGrass(weeks) {
@@ -3768,7 +3770,7 @@ const rpMin = m => `${Math.floor(m / 60) ? Math.floor(m / 60) + '시간 ' : ''}$
 const rpDayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function rpAllSessions() {
     const out = [];
-    Object.values(items).filter(h => h && h.kind === 'sessday' && live(h)).forEach(h => { if (!h.u) sessUnitFix(h); if (!h.dc) sessCutFix(h); });
+    Object.values(items).filter(h => h && h.kind === 'sessday' && live(h)).forEach(h => { if (!h.u) sessUnitFix(h); if (!h.dc) sessCutFix(h); sessSyncA(h); });
     Object.values(items).forEach(h => { if (h && h.kind === 'sessday' && live(h)) (h.list || []).forEach(x => { if (x && x.s) out.push(x); }); });
     return out.sort((a, b) => a.s - b.s);
 }
@@ -8133,6 +8135,7 @@ function receiveItem(r) {
     if (ok) {
         wbRemoteGuard(r);
         if (r.kind === 'evbar') wbEbRefresh();
+        if (r.kind === 'sessday' && items[r.id]) sessSyncA(items[r.id]);   // 다른 기기에서 온 집필 기록도 a = c 로 (어긋나면 정산 미니창이 1.3배로 가져감)
         // 다른 기기에서 받은 글은 '내가 쓴 글'이 아님: 글자 수 기준을 받은 글로 맞춰, 다음에 칠 때 통째로 쓴 글자로 잡히지 않게
         if (r.kind === 'episode' && items[r.id]) { lastCount.delete(r.id); lastCountA.delete(r.id); try { docCount(items[r.id]); } catch (_) {} }
     }

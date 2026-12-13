@@ -3418,9 +3418,10 @@ function onEditorInput(ed) {
     if (nowA !== beforeA && !isRefDoc(it) && liveCountOn()) {
         // '지금부터 다시 시작' 모드: 쓴 만큼 오르고 지우면 내려감 (오늘만)
         const S = stats(), k = todayKey(), d = nowA - beforeA;
-        S.days[k] = Math.max(0, (S.days[k] || 0) + d); touch(S);
-        if (d > 0) { try { sessRecord(it, d); } catch (e) { console.error(e); } }
-        // 지울 때는 집필 기록(세션)을 건드리지 않음: 세션은 '쓴 기록'이라 지워도 그대로 둠 (붙여 넣었다 지울 땐 세션의 튀는 숫자를 직접 고침)
+        const sum = () => sessOfDay(k).reduce((a, x) => a + Math.max(0, x.c || 0), 0), s0 = sum();
+        try { sessNet(it, d); } catch (e) { console.error(e); }
+        S.days[k] = Math.max(0, (S.days[k] || 0) + sum() - s0); touch(S);   // 하루 글자도 세션이 바뀐 만큼 (지운 게 오늘 쓴 것보다 많으면 0 아래로 안 감)
+        // 지우면 오늘 세션 기록에서도 뺌 (2026-12-13) — 오늘 쓴 글자 = 오늘 늘어난 원고 글자 그대로
         renderToday();
     } else if (nowA !== beforeA && !isRefDoc(it)) {
         // 집필 기록은 공포(공백 포함)로 센다 — 정산 앱·원고 글자 수와 같은 기준 (2026-11-21, 그전엔 공백 제외)
@@ -3536,6 +3537,55 @@ function sessUnitFix(h) {
     });
     h.u = 1; touch(h);
 }
+/* 오늘 글자 변화 d(공포)를 세션에 반영: 늘면 기록, 줄면 오늘 이 작품 세션에서 최근 것부터 뺌.
+   오늘 쓴 것보다 많이 지우면(예전 글을 지우거나 다른 회차로 옮기면) 남은 만큼을 빚으로 두고, 다음에 늘어나는 글자에서 먼저 갚음
+   → 오늘 세션 합 = 오늘 원고가 실제로 늘어난 글자 (옮기기·지우기로 부풀지 않음) */
+function sessNet(doc, d) {
+    const S = stats(), k = todayKey(), wk = doc.workId || '_';
+    if (!S.sdebt || S.sdebt.day !== k) S.sdebt = { day: k, w: {} };
+    const debt = S.sdebt.w;
+    if (d > 0) {
+        const pay = Math.min(debt[wk] || 0, d);
+        if (pay) { debt[wk] -= pay; if (!debt[wk]) delete debt[wk]; touch(S); }
+        if (d - pay > 0) sessRecord(doc, d - pay);
+        else sessStampLater(doc);
+        return;
+    }
+    let cut = -d;
+    const host = sessHost(k, false);
+    if (host) {
+        for (let i = host.list.length - 1; i >= 0 && cut > 0; i--) {
+            const x = host.list[i]; if (!x || !((x.w || {})[wk]?.c > 0)) continue;
+            const ms = Object.keys(x.m || {}).map(Number); const mi = ms.length ? Math.max(...ms) : null;
+            const took = sessCut(x, mi, cut, wk); cut -= took;
+            const W = x.w[wk]; if (took > 0 && W && W.dm && W.dm[doc.id]) { let r = took; Object.keys(W.dm[doc.id]).sort((a, b) => b - a).forEach(m => { if (r <= 0) return; const t = Math.min(r, W.dm[doc.id][m]); W.dm[doc.id][m] -= t; r -= t; if (W.dm[doc.id][m] <= 0) delete W.dm[doc.id][m]; }); }
+        }
+        touch(host); sessSyncA(host);
+    }
+    if (cut > 0) { debt[wk] = (debt[wk] || 0) + cut; touch(S); }
+    sessStampLater(doc);
+}
+// 세션마다 끝났을 때의 작품 전체 글자(공포) t:{작품id: 글자, '작품id#권': 글자} — 정산 앱이 '현재' 칸을 실제 원고 글자에 맞출 때 씀
+function sessWorkTotals(wid) {
+    const docs = []; const walk = pid => children(pid, wid).forEach(c => { if (c.kind === 'folder') { if (!c.ref) walk(c.id); } else docs.push(c); }); walk(null);
+    const t = { [wid]: 0 };
+    docs.forEach(d => { if (isRefDoc(d)) return; const n = docCount(d).all; t[wid] += n; const m = /(\d+)\s*권/.exec(d.title || ''); if (m) t[wid + '#' + m[1]] = (t[wid + '#' + m[1]] || 0) + n; });
+    return t;
+}
+let sessStampT = 0;
+function sessStampLater(doc) {
+    const wk = doc.workId; if (!wk) return;
+    clearTimeout(sessStampT);
+    sessStampT = setTimeout(() => {
+        try {
+            const k = todayKey(), host = sessHost(k, false); if (!host) return;
+            const x = [...host.list].reverse().find(y => y && y.w && y.w[wk]); if (!x) return;
+            const t = sessWorkTotals(wk), old = x.t || {};
+            if (Object.keys(t).every(key => old[key] === t[key])) return;
+            x.t = { ...old, ...t }; x.ta = Date.now(); touch(host);
+        } catch (e) { console.error(e); }
+    }, 2500);
+}
 function sessRecord(doc, delta) {   // delta = 늘어난 공포(공백 포함) 글자
     const t = Date.now(), dev = sessDev(), k = wdKey(t);
     let last = null, host = null;
@@ -3553,6 +3603,7 @@ function sessRecord(doc, delta) {   // delta = 늘어난 공포(공백 포함) �
     const wk = doc.workId || '_', W = (ss.w[wk] ??= { c: 0, e: {} });
     W.c += delta; W.a = (W.a || 0) + deltaA; if (delta > 0) { W.e[doc.id] = (W.e[doc.id] || 0) + delta; (W.n ??= {})[doc.id] = doc.title || ''; const dm = ((W.dm ??= {})[doc.id] ??= {}); dm[mi] = (dm[mi] || 0) + delta; }
     touch(host);
+    sessStampLater(doc);
     try { sessBreakCheck(ss); } catch (e) { console.error(e); }
 }
 /* 쉬는 시간 알림: 한 세션(5분 넘게 안 쉬고 이어 쓴 것)이 50분·100분…이 되면 한 번씩 '쉬었다 해요' (설정 › 기타에서 끌 수 있음) */

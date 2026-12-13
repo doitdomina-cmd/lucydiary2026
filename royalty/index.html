@@ -33929,6 +33929,22 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             return out;
         }
 
+        // 작업실은 세션마다 끝날 때의 작품 전체 원고 글자(공포)를 t:{작품id: 글자, '작품id#권': 글자} 로 남긴다 (2026-12-13)
+        // → 작품마다 가장 최근 도장: { 열쇠: { ds: 정산 날짜, slot: 칸(시), T: 그때 원고 전체 글자 } }. 이 칸의 '현재'를 T 에 맞춰 원고 글자와 똑같이 보이게
+        function novelAnchors(days) {
+            const best = {};
+            (days || []).forEach(day => (day.list || []).forEach(x => {
+                if (!x || !x.t || !x.e) return;
+                Object.entries(x.t).forEach(([k, T]) => { T = Number(T); if (!k || isNaN(T) || T < 0) return; if (!best[k] || x.e > best[k].e) best[k] = { e: Number(x.e), T }; });
+            }));
+            const out = {};
+            Object.entries(best).forEach(([k, { e, T }]) => {
+                const d = new Date(e), h = d.getHours(), cd = novelDayKey(d);
+                out[k] = { ds: h >= 2 ? cd : novelShiftDay(cd, -1), slot: h >= 6 || h < 2 ? h : 6, T };
+            });
+            return out;
+        }
+
         // 세션들 → { 정산 날짜: { 작업실 작품id(초단은 '작품id#권'): { 칸(시): 글자수 } } }
         function novelSessionsToSlots(days, docTitles) {
             const out = {};
@@ -34088,7 +34104,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             Object.keys(all).forEach(ds => { if (ds >= from && ds <= to) slots[ds] = all[ds]; });
             const totals = {};
             Object.values(slots).forEach(byW => Object.entries(byW).forEach(([wid, hours]) => { totals[wid] = (totals[wid] || 0) + Object.values(hours).reduce((a, b) => a + b, 0); }));
-            novelImportState = { range, from, to, slots, works: res.works || {}, totals };
+            novelImportState = { range, from, to, slots, works: res.works || {}, totals, anchors: novelAnchors(res.days) };
             const wids = Object.keys(totals).filter(w => totals[w] > 0).sort((a, b) => totals[b] - totals[a]);
             if (!wids.length) {
                 body.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs">${label}에는 작업실에서 쓴 기록이 없어요.</div>`;
@@ -34170,7 +34186,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const dates = []; for (let d = from; d <= to; d = novelShiftDay(d, 1)) dates.push(d);
                 const snap = () => JSON.stringify(dates.map(d => writerDailyData[d] || null));
                 const before = snap();
-                const r = novelApplySlots({ from, to, slots }, map, false);
+                const r = novelApplySlots({ from, to, slots, anchors: novelAnchors(res.days) }, map, false);
                 if (snap() !== before) {
                     save();
                     novelRedrawWriter();
@@ -34236,7 +34252,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             Object.keys(all).forEach(d => { if (d >= from && d <= to) slots[d] = all[d]; });
             const totals = {};
             Object.values(slots).forEach(byW => Object.entries(byW).forEach(([wid, hours]) => { totals[wid] = (totals[wid] || 0) + Object.values(hours).reduce((a, b) => a + b, 0); }));
-            _miniNovelState = { from, to, slots };
+            _miniNovelState = { from, to, slots, anchors: novelAnchors(res.days) };
             const items = novelTargetItems();
             const rows = Object.keys(totals).filter(w => totals[w] > 0).sort((a, b) => totals[b] - totals[a]).map(wid => {
                 const auto = novelAutoFor(wid, res.works, items), saved = novelSavedKey(wid, items);
@@ -34300,6 +34316,17 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         filled += n; rep(key).fill.push([ds, slot, n]);
                     });
                     keys.add(key);
+                });
+                // 2.5) 작업실 원고 전체 글자에 맞추기: 그 칸의 '현재' = 작업실 원고 글자 (직접 적은 칸이 있는 날은 그대로)
+                Object.entries(st.anchors || {}).forEach(([wid, an]) => {
+                    if (an.ds !== ds) return;
+                    const key = map[wid]; if (!key) return;
+                    const wd = writerDailyData[ds]?.works?.[key]; if (!wd?.hours) return;
+                    const used = WRITER_HOURS_SCAN.filter(h => { const c = wd.hours[h]; return c && (c.src === NOVEL_SRC || (c.now !== '' && c.now != null) || (c.prev !== '' && c.prev != null)); });
+                    if (!used.length || used.some(h => wd.hours[h].src !== NOVEL_SRC)) return;
+                    const idx = WRITER_HOURS_SCAN.indexOf(Number(an.slot));
+                    const upto = used.filter(h => WRITER_HOURS_SCAN.indexOf(h) <= idx).reduce((a, h) => a + (Number(wd.hours[h].diff) || 0), 0);
+                    wd.novelBase = Math.max(0, an.T - upto); keys.add(key);
                 });
                 // 3) 이 날 원고 위치 다시 잇기 (날짜 순서대로라 다음 날도 맞게 이어짐)
                 keys.forEach(key => { novelRechain(ds, key); touched.add(ds + '\n' + key); });

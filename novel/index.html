@@ -5873,7 +5873,9 @@ $('#free-note').addEventListener('pointerup', e => {
    - 예전 회차별 보드 메모는 처음 열 때 회차 이름을 주제로 달고, 회차마다 한 무더기로 옆에 늘어놓음
    ===================================================================== */
 function activeDocId() { const W = WL(), id = W.panes[W.activeEditor]?.active; return id && items[id]?.kind === 'episode' ? id : null; }
-const notesOfWork = () => ofWork('note');
+// 사건 바 포스트잇은 그 사건 바(줄)가 살아 있을 때만 보임 — 지운 사건 바 자리에 빈 칸이 남지 않게
+const ebLaneAlive = n => { const it = get('eb_' + n.workId); return !!(it && live(it) && Array.isArray(it.lanes) && it.lanes.some(l => l.id === n.ebl)); };
+const notesOfWork = () => ofWork('note').filter(n => !n.ebl || ebLaneAlive(n));
 // 기본 주제 3개: 캐릭터 · 배경 · ☆(회심의 장면 — 독자가 좋아할 만한 장면)
 const WB_TOPICS = [
     { t: '캐릭터', label: '캐릭터', name: '캐릭터', short: '캐릭터', icon: 'user', c: '#2f8a6a' },
@@ -13015,8 +13017,10 @@ document.addEventListener('click', e => {
             if (b.dataset.ep === 'del') {
                 if ((lane.pts.some(p => ((p.t || '') + (p.d || '')).trim()) || (lane.boxes || []).some(b => (b.t || '').trim())) && !await confirmBox(`'${lane.t || '이름 없는 사건 바'}'와 거기 적은 사건을 지울까요?`, '지우기')) return;
                 it.lanes.splice(li, 1);
+                ofWork('note').filter(n => n.ebl === lane.id && !n.deleted).forEach(n => { n.deleted = true; touch(n); });   // 화이트보드에 꺼내 둔 것도 같이 지움
+                if (wbn) ['col', 'full'].forEach(m => { if (wbSel[m] === wbn.id) wbSel[m] = null; });
             }
-            touch(it); ebRedraw(it);
+            touch(it); ebRedraw(it); if (b.dataset.ep === 'del') renderNotes();
         });
     }
 });

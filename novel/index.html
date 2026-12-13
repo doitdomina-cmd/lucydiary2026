@@ -3403,12 +3403,15 @@ function typewriterScroll() {
 }
 document.addEventListener('keyup', e => { if (e.target.closest && e.target.closest('.manuscript') && (e.key.length === 1 || ['Enter', 'ArrowDown', 'ArrowUp', 'PageDown', 'Backspace', 'Process'].includes(e.key))) typewriterScroll(); });
 document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.manuscript')) requestAnimationFrame(typewriterScroll); });
+// 문서마다 이 화면에서 마지막으로 저장한(또는 화면에 그린) 본문 — 다른 기기 글이 정말 들어왔는지 가리는 데 씀
+const edSaved = new Map();
 function onEditorInput(ed) {
     const it = get(ed.dataset.id); if (!it || it.locked) return;
     if (!ed.firstElementChild && !ed.textContent) ed.innerHTML = '<p><br></p>';
     typedAt.set(it.id, Date.now());
     maybeSnapshot(it, it.body);
     it.body = serializeEditor(ed);
+    edSaved.set(it.id, it.body);
     touch(it);
     // 오늘 작성량: 원고(자료 폴더 제외)에서 늘어난 글자 수만 더함
     const cc = countChars(editorText(ed)), now = cc.noSpace, nowA = cc.all;
@@ -8246,7 +8249,10 @@ function refreshAfterRemote() {
     $$('[data-id][data-field]').forEach(f => {
         if (f === el && holdFor(f.dataset.id)) return;
         const it = items[f.dataset.id]; if (!it) return;
-        if (f.classList.contains('manuscript')) { if (serializeEditor(f) !== it.body) { f.innerHTML = sanitizeHtml(it.body); fillImages(f); decorateFolds(f); if (f === el) { try { const r = document.createRange(); r.selectNodeContents(f); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } catch (_) {} } } }
+        if (f.classList.contains('manuscript')) {
+            // 다른 기기에서 이 회차가 바뀌어 온 게 아니면(다른 항목만 들어온 경우) 화면 글이 더 새것 → 덮지 말고 저장 (한 글자씩 사라지던 문제)
+            if (f === el && edSaved.has(it.id) && edSaved.get(it.id) === it.body && f.getAttribute('contenteditable') === 'true') { if (serializeEditor(f) !== it.body && !it.locked) onEditorInput(f); return; }
+            if (serializeEditor(f) !== it.body) { edSaved.set(it.id, it.body); f.innerHTML = sanitizeHtml(it.body); fillImages(f); decorateFolds(f); if (f === el) { try { const r = document.createRange(); r.selectNodeContents(f); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } catch (_) {} } } }
         else if (f.value !== (it[f.dataset.field] ?? '')) { f.value = it[f.dataset.field] ?? ''; if (f.tagName === 'TEXTAREA') autoGrow(f); }
     });
     renderTree();

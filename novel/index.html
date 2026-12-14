@@ -468,6 +468,10 @@ body.tw-ov .manuscript[contenteditable="true"] { caret-color: transparent; }
     body:not(.focus-mode):not(.revise-full) .epane-foot .ft-l1 { display: flex; order: -1; flex: 0 0 100%; gap: 14px; }
     body:not(.focus-mode):not(.revise-full) .epane-foot .ft-l1 small { color: var(--muted); font-size: inherit; }
     body:not(.focus-mode):not(.revise-full) .epane-foot > .ft-c { display: none; }
+    /* 둘째 줄이 넘쳐 세 줄이 되지 않게: 폰에선 목표 막대·폰 미리보기 단추를 빼고 간격을 좁힘 */
+    .epane-foot [data-a="mobile"], body:not(.focus-mode):not(.revise-full) .epane-foot .goal-bar { display: none; }
+    body:not(.focus-mode):not(.revise-full) .epane-foot { column-gap: 8px; }
+    body:not(.focus-mode):not(.revise-full) .epane-foot .goal-input { width: 64px; }
 }
 .goal-bar { width: 70px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
 .goal-bar i { display: block; height: 100%; background: var(--accent); }
@@ -5317,7 +5321,9 @@ $('#mtabs').addEventListener('click', e => {
         { const a = document.activeElement; if (a && a.closest && a.closest('[data-board] .pi')) wbReveal(a); }
         const m = document.activeElement; if (m && m.classList && m.classList.contains('manuscript')) { try { const r = getSelection().getRangeAt(0).getBoundingClientRect(), w = m.closest('.ed-wrap'); if (w && r.height) { const wr = w.getBoundingClientRect(); if (r.bottom > wr.bottom - 24) w.scrollTop += r.bottom - wr.bottom + 60; } } catch (_) {} }
     };
-    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); addEventListener('orientationchange', () => setTimeout(fit, 300)); fit();
+    // 키보드가 올라오는 동안 잰 높이가 남지 않게 다 올라온 뒤에도 한 번 더 맞춤
+    let fitT1 = 0, fitT2 = 0; const refit = () => { clearTimeout(fitT1); clearTimeout(fitT2); fitT1 = setTimeout(fit, 250); fitT2 = setTimeout(fit, 700); };
+    vv.addEventListener('resize', () => { fit(); refit(); }); vv.addEventListener('scroll', fit); addEventListener('focusin', refit); addEventListener('orientationchange', () => setTimeout(fit, 300)); fit();
 })();
 /* 원고만 보기 */
 applyFzPh();
@@ -5954,7 +5960,7 @@ function wbTopicsList() {
     const now = Date.now();
     if (wbTopicsMemo && wbTopicsMemo.w === curWorkId() && now - wbTopicsMemo.at < 1500) return wbTopicsMemo.v;
     let nm = { m: '', f: '' }, bl = false;
-    try { nm = phNames(); const b = typeof sbBoard === 'function' ? sbBoard() : null; bl = !!(b && /^BL/.test(b.genre || '')); } catch (e) {}
+    try { nm = phNames(); const b = typeof sbBoard === 'function' ? sbBoard() : null; bl = /^BL/.test(workGenre(curWorkId()) || get('plan_' + curWorkId())?.genre || (b && b.genre) || ''); } catch (e) {}
     const lead = (k, name, role, c) => { const t = name || role; return { t, label: name ? `${role} · ${name}` : role, name: t, short: t, icon: 'user', c, lead: k }; };
     const v = [lead('m', nm.m, bl ? '공' : '남주', '#3a6fb5'), lead('f', nm.f, bl ? '수' : '여주', '#c0507a')];
     if (v[0].t === v[1].t) v.pop();
@@ -12822,7 +12828,7 @@ function sbBoard() {
 }
 function sbLabel(tab, fallback) {
     const b = sbBoard();
-    if (b && /^BL/.test(b.genre || '') && SB_BL_LABELS[tab]) return SB_BL_LABELS[tab];
+    if (/^BL/.test((b && b.genre) || (typeof curWorkId === 'function' && workGenre(curWorkId())) || '') && SB_BL_LABELS[tab]) return SB_BL_LABELS[tab]; // 시놉 보드에 장르가 없으면 작품 기획의 장르로
     return (b && (b.memoTabs || []).find(t => t.id === tab)?.label) || fallback;
 }
 // 작품마다 보기 항목을 하나씩 (탭으로 열 수 있게)

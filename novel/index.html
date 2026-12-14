@@ -5964,6 +5964,7 @@ function wbTagLabel(t) { return wbTopic(t)?.label || t; }
 // 주제 이름을 아이콘과 함께 (기본 주제 3개)
 function wbTagHtml(t, short) { const tp = wbTopic(t); return tp ? `<i class="ic ic-${tp.icon}"></i>${esc(short ? tp.short : tp.name)}` : esc(t); }
 const WB_W = 190;
+const WB_NEW_W = 475;   // 새로 만드는 메모 너비 (예전 190의 2.5배 — 좁아서 길게 늘어지지 않게). 예전 메모는 그대로
 const wbSel = { col: null, full: null };
 let wbFilter = '*', wbBusy = false, wbPending = false;
 function wbTagColor(t) { const tp = wbTopic(t); if (tp) return tp.c; let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return WB_TAG_COLORS[h % WB_TAG_COLORS.length]; }
@@ -6740,14 +6741,14 @@ function addNote(mode, extra = {}) {
     let at = extra.at;
     if (!at && view) {
         const c = wbCam(mode) || { x: 0, y: 0, z: 1 };
-        at = { x: (view.clientWidth / 2 - c.x) / c.z - WB_W / 2 + Math.random() * 40 - 20, y: (view.clientHeight / 2 - c.y) / c.z - 60 + Math.random() * 40 - 20 };
+        at = { x: (view.clientWidth / 2 - c.x) / c.z - (extra.w || (extra.img ? WB_W : WB_NEW_W)) / 2 + Math.random() * 40 - 20, y: (view.clientHeight / 2 - c.y) / c.z - 60 + Math.random() * 40 - 20 };
     }
     at ||= { x: 40, y: 40 };
     wbPush();
     const tag = extra.tag ?? (wbFilter !== '*' && wbFilter !== '' ? wbFilter : '');
     const n = create('note', {
         workId: curWorkId(), docId: null, body: '', tag, color: extra.color || WB_COLORS[notesOfWork().length % 10],
-        gx: Math.round(at.x), gy: Math.round(at.y), w: extra.w || WB_W, z: maxZ() + 1, img: extra.img, ...(extra.fields || {})
+        gx: Math.round(at.x), gy: Math.round(at.y), w: extra.w || (extra.img ? WB_W : WB_NEW_W), z: maxZ() + 1, img: extra.img, ...(extra.fields || {})
     });
     if (extra.linkFrom) wbLink(get(extra.linkFrom), n);
     wbSel[mode] = n.id;
@@ -7072,7 +7073,7 @@ function wbBind(view, mode) {
                 lastTap = null;
                 const q = wbToBoard(mode, e.clientX, e.clientY);
                 const col = wbLay(mode) === 'topic' && (wbWorld(mode)._cols || []).find(c => q.x >= c.x0 && q.x < c.x1 && q.y >= c.y0 && q.y < c.y1);
-                addNote(mode, { at: { x: q.x - WB_W / 2, y: q.y - 20 }, ...(col ? { tag: col.k } : {}) });
+                addNote(mode, { at: { x: q.x - WB_NEW_W / 2, y: q.y - 20 }, ...(col ? { tag: col.k } : {}) });
                 return;
             }
             lastTap = { t: now, x: p.x, y: p.y };
@@ -7102,7 +7103,7 @@ function wbBind(view, mode) {
                 renderNotes();
             } else if (!t) {
                 const q = wbToBoard(mode, e.clientX, e.clientY);
-                addNote(mode, { at: { x: q.x - WB_W / 2, y: q.y - 20 }, linkFrom: n.id, tag: n.tag || '' });
+                addNote(mode, { at: { x: q.x - WB_NEW_W / 2, y: q.y - 20 }, linkFrom: n.id, tag: n.tag || '' });
             } else { wbDrawLines(mode); wbPlaceBar(mode); }
             return;
         }

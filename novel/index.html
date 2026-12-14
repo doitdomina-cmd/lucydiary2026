@@ -6873,6 +6873,20 @@ async function addImageNote(file, mode, at, noteId) {
     addNote(mode, { img: img.id, color: '#ffffff', w: 230, at });
 }
 
+// 화이트보드에 사진 붙여넣기 (Ctrl+V): 메모 안에서 붙이면 그 메모에 사진이 들어가고, 보드 빈 곳(또는 넓게 보기)이면 새 사진 메모
+document.addEventListener('paste', e => {
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!file) return;
+    const t = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+    const pi = t?.closest?.('.pi[data-note]'), wfe = t?.matches?.('.wfe-ta[data-id]') ? t : null;
+    const inFull = !!t?.closest?.('.fullboard'), inCol = !!t?.closest?.('#board-wrap, #board-head');
+    const noteId = pi ? pi.dataset.note : wfe ? wfe.dataset.id : null;
+    const n = noteId && get(noteId);
+    if (n && n.kind === 'note' && !n.ebl) { e.preventDefault(); addImageNote(file, inFull ? 'full' : 'col', null, n.id); toast(n.img ? '메모 사진을 바꿨어요.' : '메모에 사진을 넣었어요.'); return; }
+    const editable = t?.closest?.('input, textarea, [contenteditable="true"]');
+    if (editable) return;   // 다른 글 칸은 원래대로
+    const mode = inFull || (!inCol && $('.fullboard')) ? 'full' : inCol ? 'col' : null; if (!mode) return;
+    e.preventDefault(); addImageNote(file, mode);
+});
 /* 머리 줄 단추 */
 function wbHeadClick(e, mode) {
     if (e.target.closest('.wb-bar')) { wbBarClick(e, mode); return; }

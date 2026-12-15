@@ -1,4 +1,4 @@
-const CACHE_NAME = 'synop-app-v12';
+const CACHE_NAME = 'synop-app-v13';
 const ASSETS = ['./', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

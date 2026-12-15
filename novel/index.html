@@ -12711,7 +12711,7 @@ function lockSynopList() {
     } catch (e) {}
     const b = $('#btn-synop-pick'); if (b) { b.classList.toggle('hidden', !sbBoard() && !synopPicking); b.classList.toggle('on', synopPicking); b.textContent = synopPicking ? '고르는 중… 닫기' : '시놉 바꾸기'; }
 }
-let synopFrameWid = null, synopAutoId = null; // synopAutoId: 작업실이 맞춰 준(또는 처음 열려 있던) 시놉 — 사람이 바꾼 것만 기억하려고
+let synopFrameWid = null, synopAutoId = null, synopWsRef = null; // synopAutoId: 작업실이 맞춰 준(또는 처음 열려 있던) 시놉 — 사람이 바꾼 것만 기억하려고
 // 시놉 보드(iframe) 글꼴을 원고 본문 글꼴에 맞춤. 같은 출처라서 안쪽 문서에 스타일을 넣을 수 있음
 function applySynopFont() {
     try {
@@ -12760,13 +12760,15 @@ function syncSynopBoard() {
     let target = map[wid] && w.workspaces.some(x => x.id === map[wid]) ? map[wid] : null;
     if (!target && work) target = findSynopByTitle(w.workspaces, work.title)?.id || null;
     if (target && w.currentWorkspaceId !== target) { try { w.switchBoard(target); } catch (e) { console.warn(e); } }
-    synopFrameWid = wid; synopAutoId = w.currentWorkspaceId;
+    synopFrameWid = wid; synopAutoId = w.currentWorkspaceId; synopWsRef = w.workspaces;
     synopPicking = false; lockSynopList(); sbPage = '';
 }
 // 보드 안에서 다른 시놉을 고르면 지금 작품과 짝지어 기억
 setInterval(() => {
     if (synopFrameWid !== curWorkId()) return;
     const w = synopWin(); if (!w || !w.currentWorkspaceId) return;
+    // 클라우드에서 시놉 목록이 새로 들어오면(처음 열 때 늦게 도착) 보드가 다른 시놉으로 넘어가므로, 사람이 고른 걸로 기억하지 말고 다시 짝을 맞춤
+    if (w.workspaces !== synopWsRef && !synopPicking) { syncSynopBoard(); renderTree(); renderSbViews(); renderChars(true); return; }
     if (w.currentWorkspaceId === synopAutoId) return; // 사람이 고르지 않았으면 기억하지 않음
     const map = pref.synopMap || (pref.synopMap = {});
     synopAutoId = w.currentWorkspaceId;

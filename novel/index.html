@@ -12718,8 +12718,12 @@ function applySynopFont() {
         const d = $('#sb-host iframe')?.contentDocument; if (!d || !d.head) return;
         let st = d.getElementById('lucy-font');
         if (!st) { st = d.createElement('style'); st.id = 'lucy-font'; d.head.appendChild(st); }
-        const S = settings();
-        st.textContent = `body, body *:not(svg):not(svg *):not([style*="font-family"]) { font-family: ${fontFamily(S.font, S.customFont)} !important; }`;
+        const S = settings(), fam = fontFamily(S.font, S.customFont);
+        // 시놉은 자기 글꼴을 받지 않으니(끼워 열 때) 작업실의 글꼴 정의를 그대로 넣어 줌: 구글 글꼴 주소 + 작업실 안에 든 글꼴 중 지금 쓰는 것만
+        if (!d.getElementById('lucy-font-link')) { const gl = document.querySelector('link[href*="fonts.googleapis.com/css"]'); if (gl) { const l = d.createElement('link'); l.id = 'lucy-font-link'; l.rel = 'stylesheet'; l.href = gl.href; d.head.appendChild(l); } }
+        const names = fam.split(',').map(x => x.trim().replace(/^['"]|['"]$/g, '').toLowerCase()), faces = [];
+        for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } for (const r of rules || []) if (r.type === 5 && names.includes(String(r.style.getPropertyValue('font-family')).trim().replace(/^['"]|['"]$/g, '').toLowerCase())) faces.push(r.cssText); }
+        st.textContent = faces.join('\n') + `\nbody, body *:not(svg):not(svg *):not([style*="font-family"]) { font-family: ${fam} !important; }`;
     } catch (e) {}
 }
 function synopWin() { try { const w = $('#sb-host iframe')?.contentWindow; return w && Array.isArray(w.workspaces) && w.workspaces.length && typeof w.switchBoard === 'function' ? w : null; } catch (e) { return null; } }

@@ -10843,6 +10843,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 <div>
                     <label class="text-xs font-bold text-slate-400 uppercase block mb-2">분류별 카드 색상</label>
                     <div id="write-category-color-list" class="grid grid-cols-2 gap-1.5"></div>
+                    <div class="flex items-center gap-1.5 mt-2">
+                        <input type="text" id="write-cat-add-input" maxlength="20" placeholder="새 분류 이름" class="flex-1 min-w-0 p-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-400 bg-white" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addWriteCategoryInline();}">
+                        <button type="button" onclick="addWriteCategoryInline()" class="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-600"><i class="fa-solid fa-plus mr-1"></i>추가</button>
+                    </div>
                 </div>
             </div>
             </div>
@@ -25655,12 +25659,28 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         function renderWriteCategoryColorList() {
             const container = document.getElementById('write-category-color-list');
             if (!container) return;
-            container.innerHTML = writeCategoryList.map(cat => `
+            container.innerHTML = writeCategoryList.map((cat, ci) => `
                 <div class="flex items-center justify-between p-2 bg-slate-50 rounded-xl border border-slate-200">
-                    <span class="text-sm text-slate-600 font-medium">${cat}</span>
-                    <input type="color" value="${WRITE_COLORS[cat] || '#94a3b8'}" class="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5" oninput="updateWriteCategoryColor('${cat}', this.value)">
+                    <span class="text-sm text-slate-600 font-medium">${String(cat).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>
+                    <input type="color" value="${WRITE_COLORS[cat] || '#94a3b8'}" class="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5" oninput="updateWriteCategoryColor(writeCategoryList[${ci}], this.value)">
                 </div>
             `).join('');
+        }
+        // 집필 관리 설정에서 바로 분류 추가 (이름만 적으면 목록 맨 뒤에 회색으로 생기고, 색은 옆 칸에서 고른다)
+        function addWriteCategoryInline() {
+            const input = document.getElementById('write-cat-add-input');
+            if (!input) return;
+            const name = (input.value || '').trim();
+            if (!name) { input.focus(); return; }
+            if (writeCategoryList.some(c => (c || '').trim() === name)) { alert("이미 있는 분류명이에요."); return; }
+            writeCategoryList.push(name);
+            if (WRITE_COLORS[name] === undefined) WRITE_COLORS[name] = '#94a3b8';
+            save(true);
+            input.value = '';
+            renderWriteCategoryColorList();
+            if (typeof renderWriteCalendar === 'function') renderWriteCalendar();
+            const list = document.getElementById('write-category-color-list');
+            if (list && list.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'nearest' });
         }
         function updateWriteCategoryColor(cat, value) {
             WRITE_COLORS[cat] = value;

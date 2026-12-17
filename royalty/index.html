@@ -12876,7 +12876,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         <label class="text-sm font-bold text-slate-600 shrink-0 whitespace-nowrap mr-2">작품 선택</label>
                         <div id="write-modal-genre-tabs" class="flex gap-1 overflow-x-auto custom-scrollbar pb-1"></div>
                     </div>
-                    <select id="write-work-select" onchange="renderWriteVolumeSelect(''); updateWriteWorkInfoPanel();" class="w-full p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-400 transition-all"></select>
+                    <select id="write-work-select" onchange="renderWriteVolumeSelect(''); updateWriteWorkInfoPanel(); syncWriteCustomTitle();" class="w-full p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-400 transition-all"></select>
+                    <input type="text" id="write-custom-title" maxlength="40" placeholder="아직 등록 안 된 작품이면 작품명 직접 입력" class="hidden w-full mt-1.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none focus:border-emerald-400 transition-all">
                 </div>
                 
                 <div>
@@ -26150,7 +26151,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 if(writeGenreFilter !== '전체' && (_noWork || work.genre !== writeGenreFilter)) return '';
 
                 const color = _noWork ? '#cbd5e1' : getGenreColor(work.genre);
-                const titleForDisplay = _noWork ? (((s.checklist || []).find(it => it.text) || {}).text || '') : resolved.displayTitle;
+                const titleForDisplay = _noWork ? (s.customTitle || ((s.checklist || []).find(it => it.text) || {}).text || '') : resolved.displayTitle;
                 let content = '';
                 let memoItems = null;
                 
@@ -27103,6 +27104,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
 
         function toggleWriteType(category) {
             setTimeout(() => { try { renderWriteCardInfo(); } catch (e) {} });
+            try { syncWriteCustomTitle(); } catch (e) {}
             const goalCont = document.getElementById('write-goal-container');
             const memoCont = document.getElementById('write-memo-container');
             const memoLabel = document.getElementById('write-memo-label');
@@ -27175,6 +27177,15 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             select.value = writeCategoryList.includes(prevValue) ? prevValue : "";
         }
 
+        // 분류(시놉시스 등)를 고른 카드는 작품을 안 고르고 작품명만 적어도 된다. 작품을 고르면 직접 입력 칸은 감춘다
+        function syncWriteCustomTitle() {
+            const inp = document.getElementById('write-custom-title'); if (!inp) return;
+            const cat = document.getElementById('write-category-select').value;
+            const hasWork = !!document.getElementById('write-work-select').value;
+            const show = !!cat && cat !== WRITE_MEMO_CATEGORY && !hasWork;
+            inp.classList.toggle('hidden', !show);
+            if (hasWork) inp.value = '';
+        }
         function openWriteModal(dateStr) {
             if(masterWorks.length === 0) { alert('먼저 작품을 등록해주세요.'); return; }
             currentEditWriteDate = dateStr; currentEditWriteId = null;
@@ -27185,6 +27196,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             renderWriteModalGenreTabs();
             renderWriteModalWorkSelect();
             document.getElementById('write-work-select').value = "";
+            document.getElementById('write-custom-title').value = "";
             
             renderWriteCategorySelectOptions();
             document.getElementById('write-category-select').value = "";
@@ -27224,7 +27236,9 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const r = resolveWorkItem(item.workId);
                 if (r.displayTitle) writeWorkSel.insertAdjacentHTML('beforeend', `<option value="${item.workId}">${r.displayTitle} (출간됨)</option>`);
             }
-            writeWorkSel.value = item.workId;
+            const _isNoWork = item.workId === WRITE_NOWORK_KEY;
+            writeWorkSel.value = _isNoWork ? '' : item.workId;
+            document.getElementById('write-custom-title').value = _isNoWork ? (item.customTitle || '') : '';
             
             renderWriteCategorySelectOptions();
             document.getElementById('write-category-select').value = item.category || "";
@@ -27237,6 +27251,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
 
             document.getElementById('write-complete-container').classList.remove('hidden');
             toggleWriteType(item.category || '');
+            syncWriteCustomTitle();
             document.getElementById('write-delete-btn').classList.remove('hidden');
             // 분류 없는 '집필 목표' 카드일 때만 일괄 변경/일괄 삭제 버튼 노출 (교정/시놉시스 등은 대상 아님)
             document.getElementById('write-goal-bulk-btn').classList.toggle('hidden', !!item.category);
@@ -28119,8 +28134,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 : document.getElementById('write-is-completed').checked;
             const volumeId = document.getElementById('write-volume-select').value;
 
+            const customTitle = (document.getElementById('write-custom-title').value || '').trim();
             if (!workId && isMemoCard) workId = WRITE_NOWORK_KEY;   // 메모는 작품 선택 없이도 저장
-            if(!workId) { alert("작품을 선택해주세요."); return; }
+            else if (!workId && category && customTitle) workId = WRITE_NOWORK_KEY;   // 아직 등록 안 된 작품(시놉시스 등): 작품명만 직접 적어 저장
+            if(!workId) { alert(category ? "작품을 선택하거나 작품명을 적어주세요." : "작품을 선택해주세요."); return; }
 
             const newDate = document.getElementById('write-modal-date').value || dateStr;   // 창에서 날짜를 바꿨으면 그 날로 옮긴다
             if(!writeSchedules[newDate]) writeSchedules[newDate] = [];
@@ -28131,6 +28148,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const idx = list.findIndex(s => s.id === currentEditWriteId);
                 if(idx > -1) {
                     const next = { id: currentEditWriteId, date: newDate, workId, category, goal, memo, isCompleted, volumeId };
+                    if (workId === WRITE_NOWORK_KEY && !isMemoCard && customTitle) next.customTitle = customTitle;
                     if (list[idx].spanId) next.spanId = list[idx].spanId;
                     if (checklist) next.checklist = checklist;
                     if (newDate === dateStr) list[idx] = next;
@@ -28144,6 +28162,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             } else {
                 savedId = 'ws_' + Date.now() + Math.floor(Math.random()*1000);
                 const created = { id: savedId, date: newDate, workId, category, goal, memo, isCompleted, volumeId };
+                if (workId === WRITE_NOWORK_KEY && !isMemoCard && customTitle) created.customTitle = customTitle;
                 if (checklist) created.checklist = checklist;
                 writeSchedules[newDate].push(created);
             }

@@ -13964,22 +13964,30 @@ function renderLedgerSpending(){
     if(prevSame||actual){const df=actual-prevSame;h+='<span style="font-size:0.8em;padding:2px 8px;border-radius:99px;background:var(--s2);color:'+(df>0?'var(--red)':'var(--green)')+'">지난달 같은 날보다 '+(df>0?'+':df<0?'-':'')+fmtMoney(Math.abs(df))+'</span>';}
     h+='</div>';
     if(!txs.length) return h+'<div class="empty">이번 달에 적은 지출이 아직 없어요</div></div>';
-    const m={};txs.forEach(function(t){const k=t.majorCategory||'기타';m[k]=(m[k]||0)+(Number(t.amount)||0);});
-    Object.keys(m).sort(function(a,b){return m[b]-m[a];}).slice(0,6).forEach(function(k){
-      const pct=actual?Math.round(m[k]/actual*100):0;
-      h+='<div style="padding:5px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:0.86em;margin-bottom:4px"><span>'+esc(k)+'</span><span style="font-weight:500">'+fmtMoney(m[k])+' <small style="color:var(--t3)">'+pct+'%</small></span></div>';
-      h+='<div style="height:6px;border-radius:99px;background:var(--s2);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--red);opacity:.7;border-radius:99px"></div></div></div>';
+    // 분류별로 묶어 접어 두고, 누르면 그 분류의 내역 (펼친 분류는 기기에 기억 — 고정 지출과 같은 방식)
+    let op={}; try{op=JSON.parse(localStorage.getItem('ld-fx-open')||'{}')||{};}catch(e){}
+    const m={},order=[];txs.forEach(function(t){const k=t.majorCategory||'기타';if(!m[k]){m[k]={sum:0,list:[]};order.push(k);}m[k].sum+=Number(t.amount)||0;m[k].list.push(t);});
+    order.sort(function(a,b){return m[b].sum-m[a].sum;});
+    order.forEach(function(k){
+      const g=m[k],pct=actual?Math.round(g.sum/actual*100):0,key='tx:'+k;
+      h+='<div class="ld-fxg'+(op[key]?' open':'')+'" data-k="'+esc(key)+'" style="border-bottom:1px solid var(--border)">';
+      h+='<div onclick="ldFxToggle(this.parentNode)" style="display:flex;align-items:center;gap:10px;padding:11px 0;cursor:pointer">';
+      h+='<span class="ld-fxg-ch" style="color:var(--t3);font-size:0.8em;width:12px;display:inline-block;transition:transform .15s">▶</span>';
+      h+='<div style="flex:1;min-width:0"><div style="display:flex;align-items:baseline;gap:6px"><span style="font-size:0.95em;font-weight:600">'+esc(k)+'</span><small style="color:var(--t3)">'+g.list.length+'건</small></div>';
+      h+='<div style="height:5px;border-radius:99px;background:var(--s2);overflow:hidden;margin-top:6px"><div style="height:100%;width:'+pct+'%;background:var(--red);opacity:.7;border-radius:99px"></div></div></div>';
+      h+='<div style="text-align:right;white-space:nowrap"><div style="font-size:0.92em;font-weight:600">-'+fmtMoney(g.sum)+'</div><small style="color:var(--t3)">'+pct+'%</small></div></div>';
+      h+='<div class="ld-fxg-body" style="padding:0 0 6px 22px">';
+      g.list.forEach(function(t){
+        h+='<div onclick="openLedgerTxForm(\''+t.id+'\')" title="눌러서 고치기" style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--border);cursor:pointer">';
+        h+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:2px 5px;font-size:0.78em">'+Number(String(t.date).slice(8,10))+'일</div>';
+        h+='<div style="flex:1;min-width:0"><div style="font-size:0.88em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.memo||t.minorCategory||k)+'</div>';
+        const sub=[t.minorCategory!==(t.memo||'')?t.minorCategory:'',t.account].filter(Boolean).map(esc).join(' · ');
+        if(sub)h+='<div style="font-size:0.74em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div>';
+        h+='</div><div style="font-size:0.85em;font-weight:500;white-space:nowrap">-'+fmtMoney(t.amount)+'</div></div>';
+      });
+      h+='</div></div>';
     });
-    h+='<div style="margin-top:10px">';
-    txs.slice(0,12).forEach(function(t){
-      h+='<div onclick="openLedgerTxForm(\''+t.id+'\')" title="눌러서 고치기" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">';
-      h+='<div style="min-width:40px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.8em">'+Number(String(t.date).slice(8,10))+'일</div>';
-      h+='<div style="flex:1;min-width:0"><div style="font-size:0.9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.memo||t.minorCategory||t.majorCategory||'지출')+'</div>';
-      h+='<div style="font-size:0.76em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.majorCategory||'')+(t.minorCategory?' · '+esc(t.minorCategory):'')+(t.account?' · '+esc(t.account):'')+'</div></div>';
-      h+='<div style="font-size:0.88em;font-weight:500;white-space:nowrap">-'+fmtMoney(t.amount)+'</div></div>';
-    });
-    if(txs.length>12) h+='<button class="btn bg bsm" style="margin-top:10px;width:100%" onclick="ledgerTab=\'calendar\';render()">나머지 '+(txs.length-12)+'건은 가계부에서 보기</button>';
-    return h+'</div></div>';
+    return h+'</div>';
   };
   if(!items.length){
     html+='<div class="card" style="margin-bottom:16px"><div class="empty">아직 등록한 고정 지출이 없어요.<br><button class="btn bp bsm" style="margin-top:10px" onclick="openLedgerFixedForm()">+ 고정비 등록</button></div></div>';
@@ -14006,7 +14014,7 @@ function renderLedgerSpending(){
       html+='<div class="ld-fxrow" title="눌러서 고치기" onclick="if(!event.target.closest(\'.bi\'))openLedgerFixedForm(\''+fi.id+'\')" style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--border);cursor:pointer;'+(done?'opacity:.55':'')+'">';
       html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:2px 5px;font-size:0.78em">'+d+'일</div>';
       html+='<div style="flex:1;min-width:0"><div style="font-size:0.88em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+nm(fi)+'</div>';
-      const sub=[fi.minorCategory,fi.account].filter(Boolean).map(esc).join(' · ');
+      const sub=[fi.minorCategory!==(fi.memo||'')?fi.minorCategory:'',fi.account].filter(Boolean).map(esc).join(' · ');
       if(sub)html+='<div style="font-size:0.74em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div>';
       html+='</div><span style="font-size:0.72em;padding:2px 6px;border-radius:99px;white-space:nowrap;'+(done?'background:var(--s2);color:var(--t3)">나갔어요':dd===0?'background:var(--red);color:#fff">오늘':'background:var(--al);color:var(--accent)">D-'+dd)+'</span>';
       html+='<div style="font-size:0.85em;font-weight:500;white-space:nowrap;min-width:64px;text-align:right">'+(a?'-'+fmtMoney(a):'<span style="color:var(--accent)">금액 미정</span>')+'</div>';
@@ -14029,7 +14037,7 @@ function renderLedgerSpending(){
     return h+'</div>';
   };
   html+=actualCard();
-  html+=group('account','고정 지출 결제 수단별');
+  if(items.some(function(fi){return fi.account;})) html+=group('account','고정 지출 결제 수단별'); // 결제 수단을 하나도 안 적었으면 '기타'만 나와서 숨김
   return html;
 }
 

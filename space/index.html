@@ -13938,24 +13938,54 @@ function renderLedgerSpending(){
   const leftSum=left.reduce(function(s,fi){return s+amt(fi);},0);
   const undecided=items.filter(function(fi){return !amt(fi);}).length;
   const nm=function(fi){return esc(fi.memo||fi.title||fi.minorCategory||'고정 지출');};
+  // 이번 달 실제 지출(가계부에 적은 지출) · 지난달 같은 날까지와 비교
+  const ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const pd=new Date(now.getFullYear(),now.getMonth()-1,1),pym=pd.getFullYear()+'-'+String(pd.getMonth()+1).padStart(2,'0');
+  const txs=(LD.transactions||[]).filter(function(t){return t.type==='expense'&&String(t.date||'').slice(0,7)===ym;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+  const actual=txs.reduce(function(s,t){return s+(Number(t.amount)||0);},0);
+  const prevSame=(LD.transactions||[]).filter(function(t){return t.type==='expense'&&String(t.date||'').slice(0,7)===pym&&Number(String(t.date).slice(8,10))<=today;}).reduce(function(s,t){return s+(Number(t.amount)||0);},0);
   let html='';
   if(document.body.classList.contains('cozy')){
     html+=ldBanner('ledgerSpending','dream/dream-3.jpg','FIXED COSTS · 매달 나가는 돈','-'+fmtMoney(total),
-      ['고정 지출 <b>'+items.length+'건</b>','이번 달 남은 결제 <b>'+fmtMoney(leftSum)+'</b>','1년이면 <b>'+fmtMoney(total*12)+'</b>'],
+      ['이번 달 실제 지출 <b>'+fmtMoney(actual)+'</b>','고정+실제 <b>'+fmtMoney(total+actual)+'</b>','남은 결제 <b>'+fmtMoney(leftSum)+'</b>','1년이면 <b>'+fmtMoney(total*12)+'</b>'],
       '<button onclick="openLedgerFixedForm()">'+CZI.plus+'고정비 등록</button>','');
   }
   html+='<div class="g3 ld-asset-stats" style="margin-bottom:16px">';
   html+='<div class="stat"><div class="sl">월 고정 지출</div><div class="sv" style="color:var(--red);font-size:1.2em">'+fmtMoney(total)+'</div></div>';
-  html+='<div class="stat"><div class="sl">이번 달 남은 결제</div><div class="sv" style="font-size:1.2em;color:var(--accent)">'+fmtMoney(leftSum)+'</div></div>';
-  html+='<div class="stat"><div class="sl">1년 환산</div><div class="sv" style="font-size:1.2em">'+fmtMoney(total*12)+'</div></div>';
+  html+='<div class="stat"><div class="sl">이번 달 실제 지출</div><div class="sv" style="font-size:1.2em;color:var(--accent)">'+fmtMoney(actual)+'</div></div>';
+  html+='<div class="stat"><div class="sl">이번 달 총 지출 (고정+실제)</div><div class="sv" style="font-size:1.2em">'+fmtMoney(total+actual)+'</div></div>';
   html+='</div>';
+  const head=function(t,right){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><div class="ct">'+t+'</div>'+(right||'')+'</div>';};
+  // 실제 지출 카드
+  const actualCard=function(){
+    let h='<div class="card" style="margin-bottom:16px">'+head((now.getMonth()+1)+'월 실제 지출','<button class="btn bp bsm" onclick="openLedgerTxForm()">+ 지출 적기</button>');
+    h+='<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px"><span style="font-size:1.4em;font-weight:600">'+fmtMoney(actual)+'</span><span style="font-size:0.8em;color:var(--t3)">'+txs.length+'건</span>';
+    if(prevSame||actual){const df=actual-prevSame;h+='<span style="font-size:0.8em;padding:2px 8px;border-radius:99px;background:var(--s2);color:'+(df>0?'var(--red)':'var(--green)')+'">지난달 같은 날보다 '+(df>0?'+':df<0?'-':'')+fmtMoney(Math.abs(df))+'</span>';}
+    h+='</div>';
+    if(!txs.length) return h+'<div class="empty">이번 달에 적은 지출이 아직 없어요</div></div>';
+    const m={};txs.forEach(function(t){const k=t.majorCategory||'기타';m[k]=(m[k]||0)+(Number(t.amount)||0);});
+    Object.keys(m).sort(function(a,b){return m[b]-m[a];}).slice(0,6).forEach(function(k){
+      const pct=actual?Math.round(m[k]/actual*100):0;
+      h+='<div style="padding:5px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:0.86em;margin-bottom:4px"><span>'+esc(k)+'</span><span style="font-weight:500">'+fmtMoney(m[k])+' <small style="color:var(--t3)">'+pct+'%</small></span></div>';
+      h+='<div style="height:6px;border-radius:99px;background:var(--s2);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--red);opacity:.7;border-radius:99px"></div></div></div>';
+    });
+    h+='<div style="margin-top:10px">';
+    txs.slice(0,12).forEach(function(t){
+      h+='<div onclick="openLedgerTxForm(\''+t.id+'\')" title="눌러서 고치기" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer">';
+      h+='<div style="min-width:40px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.8em">'+Number(String(t.date).slice(8,10))+'일</div>';
+      h+='<div style="flex:1;min-width:0"><div style="font-size:0.9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.memo||t.minorCategory||t.majorCategory||'지출')+'</div>';
+      h+='<div style="font-size:0.76em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.majorCategory||'')+(t.minorCategory?' · '+esc(t.minorCategory):'')+(t.account?' · '+esc(t.account):'')+'</div></div>';
+      h+='<div style="font-size:0.88em;font-weight:500;white-space:nowrap">-'+fmtMoney(t.amount)+'</div></div>';
+    });
+    if(txs.length>12) h+='<button class="btn bg bsm" style="margin-top:10px;width:100%" onclick="ledgerTab=\'calendar\';render()">나머지 '+(txs.length-12)+'건은 가계부에서 보기</button>';
+    return h+'</div></div>';
+  };
   if(!items.length){
-    html+='<div class="card"><div class="empty">아직 등록한 고정 지출이 없어요.<br><button class="btn bp bsm" style="margin-top:10px" onclick="openLedgerFixedForm()">+ 고정비 등록</button></div></div>';
-    return html;
+    html+='<div class="card" style="margin-bottom:16px"><div class="empty">아직 등록한 고정 지출이 없어요.<br><button class="btn bp bsm" style="margin-top:10px" onclick="openLedgerFixedForm()">+ 고정비 등록</button></div></div>';
+    return html+actualCard();
   }
-  const head=function(t,right){return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><div class="ct">'+t+'</div>'+(right||'')+'</div>';};
   // 이번 달 결제 일정
-  html+='<div class="card" style="margin-bottom:16px">'+head((now.getMonth()+1)+'월 결제 일정','<button class="btn bp bsm" onclick="openLedgerFixedForm()">+ 등록</button>');
+  html+='<div class="card" style="margin-bottom:16px">'+head((now.getMonth()+1)+'월 고정 지출 <small style="font-weight:400;color:var(--t3);font-size:0.8em">남은 결제 '+fmtMoney(leftSum)+'</small>','<button class="btn bp bsm" onclick="openLedgerFixedForm()">+ 등록</button>');
   items.forEach(function(fi){
     const i=(LD.fixedItems||[]).indexOf(fi),d=dayOf(fi),done=d<today,dd=d-today,a=amt(fi);
     html+='<div class="ld-fxrow" title="눌러서 고치기" onclick="if(!event.target.closest(\'.bi\'))openLedgerFixedForm(\''+fi.id+'\')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer;'+(done?'opacity:.55':'')+'">';
@@ -13980,7 +14010,8 @@ function renderLedgerSpending(){
     });
     return h+'</div>';
   };
-  html+='<div class="g2" style="gap:16px">'+group('majorCategory','분류별')+group('account','결제 수단별')+'</div>';
+  html+=actualCard();
+  html+='<div class="g2" style="gap:16px">'+group('majorCategory','고정 지출 분류별')+group('account','고정 지출 결제 수단별')+'</div>';
   return html;
 }
 

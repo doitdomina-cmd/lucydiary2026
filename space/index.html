@@ -13690,7 +13690,8 @@ function renderLedgerCalendar(){
   } else {
     fixedItems.forEach(function(fi,i){
       const needInput=!fi.amount||fi.amount==='req_input';
-      html+='<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)">';
+      if(!fi.id)fi.id=gid(); // 예전 항목도 눌러서 고칠 수 있게
+      html+='<div title="눌러서 고치기" onclick="if(!event.target.closest(\'.bi\'))openLedgerFixedForm(\''+fi.id+'\')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">';
       html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.82em;font-weight:500">'+fi.day+'일</div>';
       html+='<div style="flex:1">';
       html+='<div style="font-size:0.9em">'+fi.memo+'</div>';
@@ -13927,6 +13928,7 @@ function ldAllAssets(){
 }
 // ═══════════ 지출 현황: 등록한 고정 지출을 한눈에 (이번 달 결제 일정 · 분류별 · 결제 수단별) ═══════════
 function renderLedgerSpending(){
+  (LD.fixedItems||[]).forEach(function(fi){if(!fi.id)fi.id=gid();}); // 예전 항목도 눌러서 고칠 수 있게
   const items=(LD.fixedItems||[]).slice().sort(function(a,b){return (Number(a.day)||0)-(Number(b.day)||0);});
   const amt=function(fi){return fi.amount&&fi.amount!=='req_input'?Number(fi.amount)||0:0;};
   const now=new Date(),today=now.getDate(),lastDay=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
@@ -13956,7 +13958,7 @@ function renderLedgerSpending(){
   html+='<div class="card" style="margin-bottom:16px">'+head((now.getMonth()+1)+'월 결제 일정','<button class="btn bp bsm" onclick="openLedgerFixedForm()">+ 등록</button>');
   items.forEach(function(fi){
     const i=(LD.fixedItems||[]).indexOf(fi),d=dayOf(fi),done=d<today,dd=d-today,a=amt(fi);
-    html+='<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);'+(done?'opacity:.55':'')+'">';
+    html+='<div class="ld-fxrow" title="눌러서 고치기" onclick="if(!event.target.closest(\'.bi\'))openLedgerFixedForm(\''+fi.id+'\')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer;'+(done?'opacity:.55':'')+'">';
     html+='<div style="min-width:40px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.82em;font-weight:500">'+d+'일</div>';
     html+='<div style="flex:1;min-width:0"><div style="font-size:0.9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+nm(fi)+'</div>';
     html+='<div style="font-size:0.78em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(fi.majorCategory||'고정 지출')+(fi.minorCategory?' · '+esc(fi.minorCategory):'')+(fi.account?' · '+esc(fi.account):'')+'</div></div>';
@@ -14066,27 +14068,37 @@ function openLedgerAssetForm(editId){
   if(ea){var g=function(i){return document.getElementById(i);};g('la-type').value=ea.type;updateLedgerAssetCats(ea.type);g('la-cat').value=ea.category;g('la-name').value=ea.name||'';g('la-amt').value=ea.amount||'';g('la-rate').value=ea.interestRate||'';g('la-mat').value=ea.maturityDate||'';g('la-pday').value=ea.payDay||'';g('la-mon').value=ea.monthly||'';}
 }
 
-function openLedgerFixedForm(){
+let ledgerFixedEditId=null; // 고정 지출 고치기: 누른 항목 id (새로 등록이면 null)
+function openLedgerFixedForm(editId){
   const old=document.getElementById('ledger-fixed-overlay'); if(old)old.remove();
+  const ed=editId?(LD.fixedItems||[]).find(function(f){return f.id===editId;}):null;
+  ledgerFixedEditId=ed?ed.id:null;
   const cats=LD.categories||defaultLedgerCategories;
   const majors=Object.keys(cats.expense||{});
-  const accs=LD.accounts||defaultLedgerAccounts;
+  const accs=(LD.accounts||defaultLedgerAccounts).slice();
+  // 고칠 항목의 값이 지금 목록에 없으면(분류·수단을 지운 경우) 그대로 보이게 끼워 둠
+  if(ed&&ed.account&&accs.indexOf(ed.account)<0)accs.push(ed.account);
+  if(ed&&ed.majorCategory&&majors.indexOf(ed.majorCategory)<0)majors.push(ed.majorCategory);
+  const m0=ed&&ed.majorCategory?ed.majorCategory:majors[0];
+  const minors=((cats.expense||{})[m0]||[]).slice(); if(ed&&ed.minorCategory&&minors.indexOf(ed.minorCategory)<0)minors.push(ed.minorCategory);
+  const opt=function(v,cur){return '<option'+(v===cur?' selected':'')+'>'+esc(v)+'</option>';};
   const inner=
     '<div style="padding:20px 24px 0;display:flex;align-items:center;justify-content:space-between">'+
-    '<div style="font-size:1.1em;font-weight:500">고정 지출 등록</div>'+
+    '<div style="font-size:1.1em;font-weight:500">'+(ed?'고정 지출 고치기':'고정 지출 등록')+'</div>'+
     '<button class="bi" onclick="document.getElementById(\'ledger-fixed-overlay\').remove()">✕</button></div>'+
     '<div style="padding:16px 24px">'+
-    '<div class="fg"><label class="fl">매월 몇 일</label><input type="number" class="inp" id="lf-day" placeholder="예: 25" min="1" max="31" inputmode="numeric"></div>'+
-    '<div class="fg"><label class="fl">결제 수단</label><select class="sel" id="lf-acc">'+accs.map(a=>'<option>'+a+'</option>').join('')+'</select></div>'+
+    '<div class="fg"><label class="fl">매월 몇 일</label><input type="number" class="inp" id="lf-day" placeholder="예: 25" min="1" max="31" inputmode="numeric" value="'+(ed?esc(String(ed.day||'')):'')+'"></div>'+
+    '<div class="fg"><label class="fl">결제 수단</label><select class="sel" id="lf-acc">'+accs.map(a=>opt(a,ed&&ed.account)).join('')+'</select></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
-    '<div><label class="fl">대분류</label><select class="sel" id="lf-major" onchange="changeLedgerFixedMajor(this.value)">'+majors.map(m=>'<option>'+m+'</option>').join('')+'</select></div>'+
-    '<div><label class="fl">소분류</label><select class="sel" id="lf-minor">'+((cats.expense||{})[majors[0]]||[]).map(m=>'<option>'+m+'</option>').join('')+'</select></div></div>'+
-    '<div class="fg"><label class="fl">금액 (원) <span style="color:var(--t3);font-size:0.88em">— 비워두면 금액 미정</span></label><input type="number" class="inp" id="lf-amt" placeholder="비워두면 금액 미정" step="1000" inputmode="numeric"></div>'+
-    '<div class="fg"><label class="fl">메모</label><input class="inp" id="lf-memo" placeholder="예: 오피스텔 월세"></div>'+
+    '<div><label class="fl">대분류</label><select class="sel" id="lf-major" onchange="changeLedgerFixedMajor(this.value)">'+majors.map(m=>opt(m,m0)).join('')+'</select></div>'+
+    '<div><label class="fl">소분류</label><select class="sel" id="lf-minor">'+minors.map(m=>opt(m,ed&&ed.minorCategory)).join('')+'</select></div></div>'+
+    '<div class="fg"><label class="fl">금액 (원) <span style="color:var(--t3);font-size:0.88em">— 비워두면 금액 미정</span></label><input type="number" class="inp" id="lf-amt" placeholder="비워두면 금액 미정" step="1000" value="'+(ed&&ed.amount&&ed.amount!=='req_input'?esc(String(ed.amount)):'')+'" inputmode="numeric"></div>'+
+    '<div class="fg"><label class="fl">메모</label><input class="inp" id="lf-memo" placeholder="예: 오피스텔 월세" value="'+(ed?esc(ed.memo||''):'')+'"></div>'+
     '</div>'+
     '<div style="padding:0 24px 20px;display:flex;gap:8px;justify-content:flex-end">'+
+    (ed?'<button class="btn bg" style="margin-right:auto;color:var(--red)" onclick="deleteLedgerFixed('+(LD.fixedItems||[]).indexOf(ed)+')">삭제</button>':'')+
     '<button class="btn bg" onclick="document.getElementById(\'ledger-fixed-overlay\').remove()">취소</button>'+
-    '<button class="btn bp" onclick="saveLedgerFixed()">등록</button></div>';
+    '<button class="btn bp" onclick="saveLedgerFixed()">'+(ed?'저장':'등록')+'</button></div>';
   const overlay=document.createElement('div');
   overlay.id='ledger-fixed-overlay';
   overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:1001;display:flex;align-items:center;justify-content:center;padding:20px';
@@ -14095,7 +14107,7 @@ function openLedgerFixedForm(){
   document.body.appendChild(overlay);
 }
 
-function deleteLedgerFixed(i){if(!confirm('삭제할까요?'))return;(LD.fixedItems||[]).splice(i,1);saveLedger();render();}
+function deleteLedgerFixed(i){if(!confirm('삭제할까요?'))return;(LD.fixedItems||[]).splice(i,1);saveLedger();var o=document.getElementById('ledger-fixed-overlay');if(o)o.remove();render();}
 function changeLedgerFixedMajor(major){
   const cats=LD.categories||defaultLedgerCategories;
   const minors=(cats.expense||{})[major]||[];
@@ -14119,7 +14131,10 @@ function saveLedgerFixed(){
   if(!day||isNaN(day)||day<1||day>31)return;
   const amount=amtVal?parseInt(amtVal,10):'req_input';
   if(!LD.fixedItems)LD.fixedItems=[];
-  LD.fixedItems.push({id:gid(),day,type:'expense',account:acc,majorCategory:major,minorCategory:minor,amount,memo});
+  const cur=ledgerFixedEditId?LD.fixedItems.find(function(f){return f.id===ledgerFixedEditId;}):null;
+  if(cur)Object.assign(cur,{day,account:acc,majorCategory:major,minorCategory:minor,amount,memo});
+  else LD.fixedItems.push({id:gid(),day,type:'expense',account:acc,majorCategory:major,minorCategory:minor,amount,memo});
+  ledgerFixedEditId=null;
   LD.fixedItems.sort((a,b)=>a.day-b.day);
   saveLedger();
   const ov=document.getElementById('ledger-fixed-overlay'); if(ov)ov.remove();

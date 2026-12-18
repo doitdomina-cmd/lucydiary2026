@@ -14746,7 +14746,7 @@ function renderLedgerCalendar(){
   const fixedItems=ldFxEff(ledgerYear+'-'+String(ledgerMonth+1).padStart(2,'0'));
   // 고정 지출을 이번 달 날짜에 매핑
   fixedItems.forEach(function(fi){
-    const day=fi.day;
+    const day=Math.min(Number(fi.day)||1,new Date(ledgerYear,ledgerMonth+1,0).getDate());
     const ds=ledgerYear+'-'+String(ledgerMonth+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');
     if(!dayMap[ds])dayMap[ds]={inc:0,exp:0,txs:[],fixed:[]};
     dayMap[ds].fixed.push(fi);
@@ -14848,7 +14848,7 @@ function renderLedgerCalendar(){
       const needInput=!fi.amount||fi.amount==='req_input';
       if(!fi.id)fi.id=gid(); // 예전 항목도 눌러서 고칠 수 있게
       html+='<div title="눌러서 이번 달만 고치기" onclick="openFxMonth(\''+fi.id+'\',\''+ym+'\')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">';
-      html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.82em;font-weight:500">'+fi.day+'일</div>';
+      html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.82em;font-weight:500">'+(fi.day>=31?'말일':fi.day+'일')+'</div>';
       html+='<div style="flex:1">';
       html+='<div style="font-size:0.9em">'+fi.memo+'</div>';
       html+='<div style="font-size:0.78em;color:var(--t3)">'+fi.majorCategory+' · '+fi.minorCategory+'</div></div>';
@@ -14871,8 +14871,8 @@ function openLedgerDayModal(ds){
 
   const txs=((LD.transactions||[]).filter(tx=>tx.date===ds)).sort((a,b)=>a.type.localeCompare(b.type));
   const fixedItems=(ldFxOn(ds.slice(0,7))?(LD.fixedItems||[]):[]).filter(fi=>{
-    const day=parseInt(ds.slice(8,10));
-    return fi.day===day;
+    const day=parseInt(ds.slice(8,10)),L=new Date(+ds.slice(0,4),+ds.slice(5,7),0).getDate();
+    return Math.min(Number(fi.day)||1,L)===day;
   });
   const dayInc=txs.filter(t=>t.type==='income').reduce((a,t)=>a+t.amount,0);
   const dayExp=txs.filter(t=>t.type==='expense').reduce((a,t)=>a+t.amount,0);
@@ -15785,7 +15785,7 @@ function ldDtCardHtml(d,i){
       '<div class="lc-rows">'+row('최초 대출 원금',ldDtFmt(d.principal0))+row('현재 남은 원금',d.closed?fmtMoney(0):ldDtFmt(d.balance))+row('잔여 원리금 납입 예정액',d.closed?fmtMoney(0):ldDtFmt(d.schedLeft))+
         row('적용 금리',ldDtK(d.rate)?d.rate+'%':LD_DT_UNK)+row('대출 시작일',ldDtDate(d.startDate))+row('매월 상환일',d.payDay?ldPrPayDayLabel(d):LD_DT_UNK)+
         row('전체 · 완료 · 남은 회차',(c.t!=null?c.t:'미등록')+' · '+(c.p!=null?c.p:'미등록')+' · '+(c.l!=null?c.l+'회':'미등록'))+row('누적 상환액',cumul)+
-        row('고정지출',f?'매월 '+f.day+'일 '+(f.amount&&f.amount!=='req_input'?fmtMoney(f.amount):'금액 미정'):d.closed?'완납돼 빠졌어요':d.noFixed?'연결 안 함':'상환일을 넣으면 연결돼요')+'</div>'+
+        row('고정지출',f?'매월 '+(f.day>=31?'말일':f.day+'일')+' '+(f.amount&&f.amount!=='req_input'?fmtMoney(f.amount):'금액 미정'):d.closed?'완납돼 빠졌어요':d.noFixed?'연결 안 함':'상환일을 넣으면 연결돼요')+'</div>'+
       (!d.closed?'<label class="pr-auto lc-auto"><input type="checkbox"'+(d.autoPay?' checked':'')+' onchange="toggleDtAuto(\''+d.id+'\',this.checked)"> 자동 상환 기록<small>'+autoNote+'</small></label>':'')+
       (d.memo?'<div class="pr-memo">'+esc(d.memo)+'</div>':'')+
       '<div class="lc-ht">상환 내역 <small>'+hist.length+'건</small></div>'+
@@ -16106,7 +16106,7 @@ function renderLedgerSpending(){
     g.list.forEach(function(fi){
       const i=(LD.fixedItems||[]).indexOf(fi),d=dayOf(fi),done=d<today,dd=d-today,a=amt(fi);
       html+='<div class="ld-fxrow" title="눌러서 고치기" onclick="if(!event.target.closest(\'.bi\'))openLedgerFixedForm(\''+fi.id+'\')" style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--border);cursor:pointer;'+(done?'opacity:.55':'')+'">';
-      html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:2px 5px;font-size:0.78em">'+d+'일</div>';
+      html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:2px 5px;font-size:0.78em">'+(fi.day>=31?'말일':d+'일')+'</div>';
       html+='<div style="flex:1;min-width:0"><div style="font-size:0.88em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+nm(fi)+'</div>';
       const sub=[fi.minorCategory!==(fi.memo||'')?fi.minorCategory:'',fi.account].filter(Boolean).map(esc).join(' · ')+(fi.debtId&&ldDtGet(fi.debtId)?(fi.minorCategory!==(fi.memo||'')||fi.account?' · ':'')+'부채 관리 연결':'');
       if(sub)html+='<div style="font-size:0.74em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div>';
@@ -16246,7 +16246,7 @@ function openLedgerFixedForm(editId){
     '<div style="font-size:1.1em;font-weight:500">'+(ed?'고정 지출 고치기':'고정 지출 등록')+'</div>'+
     '<button class="bi" onclick="document.getElementById(\'ledger-fixed-overlay\').remove()">✕</button></div>'+
     '<div style="padding:16px 24px">'+
-    '<div class="fg"><label class="fl">매월 몇 일</label><input type="number" class="inp" id="lf-day" placeholder="예: 25" min="1" max="31" inputmode="numeric" value="'+(ed?esc(String(ed.day||'')):'')+'"></div>'+
+    '<div class="fg"><label class="fl">매월 몇 일</label>'+ldPayDaySel('lf-day',ed?ed.day:0)+'</div>'+
     '<div class="fg"><label class="fl">결제 수단</label><select class="sel" id="lf-acc">'+accs.map(a=>opt(a,ed&&ed.account)).join('')+'</select></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
     '<div><label class="fl">대분류</label><select class="sel" id="lf-major" onchange="changeLedgerFixedMajor(this.value)">'+majors.map(m=>opt(m,m0)).join('')+'</select></div>'+

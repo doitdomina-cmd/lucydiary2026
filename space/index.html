@@ -14584,7 +14584,7 @@ function renderLedgerYear(){
 }
 function _yearlyDash(year,asPage){
   let totalInc=0,totalExp=0,totalSav=0;
-  const incCats={},expCats={};
+  const incCats={},expCats={},svCats={};
   (LD.fixedItems||[]).forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input'){
       // 날짜가 지난 달/일만 집계 (이번 달은 결제일이 지난 항목만)
@@ -14598,6 +14598,7 @@ function _yearlyDash(year,asPage){
       }
       function amt0(f){return Number(f.amount)||0;}
       if(!paid) return;
+      if(ldIsSv(fi.majorCategory)){totalSav+=paid;var sk=fi.title||'고정';svCats[sk]=(svCats[sk]||0)+paid;return;}
       totalExp+=paid;
       if(!expCats['고정 지출'])expCats['고정 지출']={total:0,subs:{}};
       expCats['고정 지출'].total+=paid;
@@ -14612,6 +14613,9 @@ function _yearlyDash(year,asPage){
       incCats[tx.majorCategory].total+=tx.amount;
       const s=tx.minorCategory||'기타';
       incCats[tx.majorCategory].subs[s]=(incCats[tx.majorCategory].subs[s]||0)+tx.amount;
+    } else if(tx.type==='expense'&&ldIsSv(tx.majorCategory)){
+      totalSav+=tx.amount;
+      var sk2=tx.minorCategory||tx.memo||'저축';svCats[sk2]=(svCats[sk2]||0)+tx.amount;
     } else if(tx.type==='expense'){
       totalExp+=tx.amount;
       if(!expCats[tx.majorCategory])expCats[tx.majorCategory]={total:0,subs:{}};
@@ -14623,6 +14627,8 @@ function _yearlyDash(year,asPage){
   (S.savings&&S.savings.entries||[]).forEach(function(e){
     if(e.date&&e.date.startsWith(year+'-'))totalSav+=e.amount||0;
   });
+  for(var pm=1;pm<=12;pm++){if(year+'-'+String(pm).padStart(2,'0')>todStr().slice(0,7))break;var psv=Number(ldPrSvMonth(year+'-'+String(pm).padStart(2,'0')))||0;if(psv){totalSav+=psv;svCats['연금·기타']=(svCats['연금·기타']||0)+psv;}}
+  var svEnts=Object.entries(svCats).sort(function(a,b){return b[1]-a[1];}),svMx=Math.max(1,...svEnts.map(function(x){return x[1];}));
   function catRows(map,color){
     return Object.entries(map).sort((a,b)=>b[1].total-a[1].total).map(function([major,data]){
       let r='<div style="margin-bottom:10px">';
@@ -14642,7 +14648,9 @@ function _yearlyDash(year,asPage){
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'+
     '<div><div style="font-size:0.88em;font-weight:600;color:var(--t2);margin-bottom:10px">💚 수입</div>'+catRows(incCats,'var(--green)')+'</div>'+
     '<div><div style="font-size:0.88em;font-weight:600;color:var(--t2);margin-bottom:10px">❤️ 지출</div>'+catRows(expCats,'var(--red)')+'</div>'+
-    '</div>';
+    '</div>'+
+    '<div style="margin-top:16px"><div style="font-size:0.88em;font-weight:600;color:var(--t2);margin-bottom:10px">🐷 연간 저축 · 투자</div>'+
+    (svEnts.length?svEnts.map(function(x){return '<div style="display:flex;justify-content:space-between;font-size:0.85em;padding:3px 0"><span>'+esc(x[0])+'</span><span style="color:var(--accent)">'+fmtMoney(x[1])+'</span></div>';}).join(''):'<div style="font-size:0.8em;color:var(--t3)">아직 기록이 없어요</div>')+'</div>';
   if(document.body.classList.contains('cozy')){
     var mInc=[0,0,0,0,0,0,0,0,0,0,0,0];
     (LD.transactions||[]).forEach(function(tx){if(tx.type==='income'&&tx.date.startsWith(year+'-'))mInc[parseInt(tx.date.slice(5,7),10)-1]+=tx.amount;});
@@ -14665,6 +14673,8 @@ function _yearlyDash(year,asPage){
         '<div class="rp-mini"><div class="rp-lab"><i style="background:#8FB59A"></i>연간 수입</div><div class="rp-amt">'+fmtMoney(totalInc)+'</div></div>'+
         '<div class="rp-mini"><div class="rp-lab"><i style="background:#EE9C8A"></i>연간 지출</div><div class="rp-amt">'+fmtMoney(totalExp)+'</div></div>'+
       '</div>'+
+      '<div class="rp-card" style="margin-bottom:14px"><div class="rp-ch"><span>🐷 연간 저축 · 투자</span><b class="inc">'+fmtMoney(totalSav)+'</b></div>'+
+      (svEnts.length?svEnts.map(function(x){return '<div class="rp-row"><div class="rp-rt"><span class="rp-rn">'+esc(x[0])+'</span><span class="rp-rv">'+fmtMoney(x[1])+'</span></div><div class="rp-bar inc"><i style="width:'+Math.round(x[1]/svMx*100)+'%"></i></div></div>';}).join(''):'<div class="rp-empty">아직 기록이 없어요</div>')+'</div>'+
       '<div class="rp-sec"><h4>달마다 들어온 돈</h4></div>'+
       '<div class="rp-card rp-months">'+mInc.map(function(v,i){return '<div class="rp-m'+(i===nowM?' on':'')+'"><div class="rp-mb"><i style="height:'+Math.max(v?6:0,Math.round(v/mmx*100))+'%"></i></div><span>'+(i+1)+'</span></div>';}).join('')+'</div>'+
       '<div class="rp-cols"><div><div class="rp-sec"><h4>수입</h4></div>'+czCats(incCats,'inc')+'</div>'+

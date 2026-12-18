@@ -15756,15 +15756,25 @@ function ldDtFocus(id){
   el.scrollIntoView({behavior:'smooth',block:'center'}); el.classList.add('dt-flash'); setTimeout(function(){el.classList.remove('dt-flash');},1400);
 }
 // ── 부채 등록 · 수정 ──
+function dtCatArr(){if(!Array.isArray(LD.dtCats))LD.dtCats=['신용대출','주택담보대출','전세자금대출','채무 조정','카드 할부','학자금 대출','기타'].concat(LD.liabCats||[]).filter(function(x,i,a){return a.indexOf(x)===i;});return LD.dtCats;}
+function dtCatToggle(){var m=document.getElementById('dt-catm');if(!m)return;var on=m.style.display==='none';m.style.display=on?'':'none';if(on)dtCatDraw();}
+function dtCatDraw(){var m=document.getElementById('dt-catm');if(!m)return;var L=dtCatArr();
+  m.innerHTML=L.map(function(c,i){return '<div class="la-cr"><span>'+esc(c)+'</span><button type="button" onclick="dtCatRen('+i+')" title="이름 고치기">✎</button><button type="button" onclick="dtCatDel('+i+')" title="삭제">✕</button></div>';}).join('')+
+    '<div class="la-cr add"><input id="dt-catn" placeholder="새 항목" onkeydown="if(event.key===\'Enter\'){event.preventDefault();dtCatAdd()}"><button type="button" onclick="dtCatAdd()">추가</button></div>';}
+function dtCatSync(pick){var sel=document.getElementById('dt-c'),L=dtCatArr();if(sel){var cur=pick||sel.value;sel.innerHTML=L.map(function(c){return '<option>'+esc(c)+'</option>';}).join('')+(cur&&L.indexOf(cur)<0?'<option>'+esc(cur)+'</option>':'');if(cur)sel.value=cur;}dtCatDraw();saveLedger();}
+function dtCatAdd(){var e=document.getElementById('dt-catn'),v=e?e.value.trim():'';if(!v)return;var L=dtCatArr();if(L.indexOf(v)<0)L.push(v);dtCatSync(v);}
+function dtCatRen(i){var L=dtCatArr(),old=L[i];if(old==null)return;var v=prompt('항목 이름',old);if(v==null)return;v=v.trim();if(!v||v===old)return;if(L.indexOf(v)>=0){alert('이미 있는 이름이에요');return;}
+  L[i]=v;ldDtList().forEach(function(d){if(d.cat===old)d.cat=v;});var sel=document.getElementById('dt-c');dtCatSync(sel&&sel.value===old?v:null);}
+function dtCatDel(i){var L=dtCatArr();if(L[i]==null)return;if(!confirm(L[i]+' 항목을 지울까요?\n이미 넣은 부채는 그대로 있어요.'))return;var sel=document.getElementById('dt-c'),cur=sel&&sel.value===L[i]?null:(sel&&sel.value);L.splice(i,1);dtCatSync(cur||undefined);}
 function openDtForm(id){
   var d=id?ldDtGet(id):null,v=function(k){return d&&ldDtK(d[k])?esc(String(d[k])):'';};
-  var cats=['신용대출','주택담보대출','전세자금대출','채무 조정','카드 할부','학자금 대출','기타'].concat(LD.liabCats||[]).filter(function(x,i,a){return a.indexOf(x)===i;});
+  var cats=dtCatArr().slice();
   if(d&&d.cat&&cats.indexOf(d.cat)<0) cats.unshift(d.cat);
   var inp=function(idp,lb,k,ph,tp){return '<div class="fg"><label class="fl">'+lb+'</label><input class="inp" id="'+idp+'" type="'+(tp||'number')+'"'+(tp?'':' inputmode="decimal"')+' placeholder="'+(ph||'모르면 비워 두세요')+'" value="'+v(k)+'"></div>';};
   openMo(d?'부채 고치기':'부채 추가',
     '<div style="font-size:0.8em;color:var(--t3);margin-bottom:10px">모르는 칸은 비워 두면 ‘미등록’으로 보여요. 임의로 계산해 넣지 않아요.</div>'+
     '<div class="fg"><label class="fl">부채 이름</label><input class="inp" id="dt-n" placeholder="예: 주택담보대출" value="'+v('name')+'"></div>'+
-    '<div class="fg"><label class="fl">종류</label><select class="sel" id="dt-c">'+cats.map(function(x){return '<option'+(d&&d.cat===x?' selected':'')+'>'+esc(x)+'</option>';}).join('')+'</select></div>'+
+    '<div class="fg"><label class="fl">종류</label><div style="display:flex;gap:6px"><select class="sel" id="dt-c" style="flex:1">'+cats.map(function(x){return '<option'+(d&&d.cat===x?' selected':'')+'>'+esc(x)+'</option>';}).join('')+'</select><button type="button" class="btn bg bsm" onclick="dtCatToggle()">✎ 항목 편집</button></div><div id="dt-catm" class="la-catm" style="display:none"></div></div>'+
     '<div class="dt-f2">'+inp('dt-p0','최초 대출 원금 (원)','principal0')+inp('dt-b','현재 남은 원금 (원)','balance')+'</div>'+
     '<div class="dt-f2">'+inp('dt-s','잔여 원리금 납입 예정액 (원)','schedLeft')+inp('dt-r','적용 금리 (%)','rate','무이자면 0')+'</div>'+
     '<div class="dt-f2">'+inp('dt-sd','대출 시작일','startDate','','date')+inp('dt-md','만기일','maturityDate','','date')+'</div>'+

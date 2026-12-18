@@ -2041,12 +2041,27 @@ body.cozy .app .pj-dday b{font-weight:700 !important}
 .dma-body h3{font-size:15.5px;letter-spacing:-.4px;margin:0 0 4px;line-height:1.4;word-break:keep-all}
 .dma-body p{margin:0;font-size:12.5px;color:#7F7781;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dma-date{font-size:11.5px;color:var(--cz-muted);margin-top:7px}
+.dm-ordbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:-4px 0 12px;font-size:12px;color:var(--t3)}
+.dm-ordbtn{font:inherit;font-size:12.5px;padding:6px 14px;border-radius:99px;border:1px solid var(--cz-line,#E6DCD5);background:var(--cz-paper,#FAF7F4);color:var(--t2);cursor:pointer}
+.dm-ordbtn.on{background:var(--cz-mid,var(--accent));color:var(--cz-deep,#fff);border-color:transparent;font-weight:600}
+.dm-rv{position:relative;cursor:grab}
+.dm-rv .dm-mv{position:absolute;z-index:3;top:10px;right:10px;display:flex;gap:6px}
+.dm-rv .dm-mv button{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#6D6359;font-size:20px;line-height:1;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+.dm-rv .dm-mv button:disabled{opacity:.35;cursor:default}
 .dm-add{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:220px;border:1.5px dashed var(--cz-line,#E6DCD5);background:var(--cz-paper,#FAF7F4);color:var(--cz-muted,#A28F87);font:inherit;font-size:13.5px;gap:6px;box-shadow:none;cursor:pointer}
 .dm-add span{font-size:28px;line-height:1}
 .dma-add{align-items:center;justify-content:center;min-height:220px;border:1.5px dashed var(--cz-line);background:var(--cz-paper);color:var(--cz-muted);font-size:13.5px;gap:6px;box-shadow:none}
 .dma-add span{font-size:28px;line-height:1}
 .wf-photo{background-color:#F6F0ED}
 .wf-photo-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--cz-mid);font-size:14px}
+.wf-achv{display:flex;justify-content:center;margin-top:16px;cursor:pointer}
+.wf-achv input{position:absolute;opacity:0;pointer-events:none}
+.wf-achv span{display:inline-flex;align-items:center;gap:7px;padding:11px 30px;border-radius:99px;background:#E7F5EF;color:#4D8573;border:1.5px solid #BFE3D3;font-size:14.5px;font-weight:600;transition:background .15s,color .15s,border-color .15s}
+.wf-achv span i{font-style:normal;font-size:15px}
+.wf-achv:hover span{background:#DDF1E8}
+.wf-achv input:checked+span{background:#F6B8C8;color:#fff;border-color:#F6B8C8}
+.wf-achv input:checked+span i::before{content:'✓ '}
+.wf-achv input:focus-visible+span{outline:2px solid #7DB5A2;outline-offset:2px}
 .wf-done{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:14px;cursor:pointer}
 .wf-done input{width:18px;height:18px;accent-color:var(--cz-acc)}
 .wf-del{margin-right:auto;color:var(--cz-deep) !important}
@@ -4274,11 +4289,16 @@ var DREAM_AREAS=[
   {id:'love',title:'관계 & 경험',en:'LOVE & EXPERIENCE',dream:'함께 웃고, 여행하고, 오래 기억할 순간 만들기.',tag:'함께 쌓아가는 추억',bg:'#EDF1F9',ink:'#7E91B0'}
 ];
 // 내가 직접 추가한 분야(S.dream.custom)를 기본 6분야 뒤에 붙여 둔다. DREAM_AREAS를 쓰는 모든 곳이 그대로 동작하도록 같은 배열을 다시 채운다
-var DREAM_BASE_N=DREAM_AREAS.length;
+var DREAM_BASE_N=DREAM_AREAS.length,DREAM_BASE=null;
 function dreamSyncAreas(){
-  DREAM_AREAS.length=DREAM_BASE_N;
+  if(!DREAM_BASE){DREAM_BASE=DREAM_AREAS.slice(0,DREAM_BASE_N);DREAM_BASE.forEach(function(a,i){a._idx=i;});}
+  var list=DREAM_BASE.slice();
   var c=(typeof S!=='undefined'&&S&&S.dream&&Array.isArray(S.dream.custom))?S.dream.custom:[];
-  c.forEach(function(x){if(!x||!x.id)return;DREAM_AREAS.push({id:x.id,title:x.title||'새 분야',en:x.en||'MY DREAM',dream:x.dream||'',tag:x.tag||'나의 꿈',bg:x.bg||'#F6F0ED',ink:x.ink||'#B8907A',custom:true});});
+  c.forEach(function(x){if(!x||!x.id)return;list.push({id:x.id,title:x.title||'새 분야',en:x.en||'MY DREAM',dream:x.dream||'',tag:x.tag||'나의 꿈',bg:x.bg||'#F6F0ED',ink:x.ink||'#B8907A',custom:true,_idx:DREAM_BASE_N+list.length-DREAM_BASE_N});});
+  // 내가 정한 순서(S.dream.order)가 있으면 그대로, 새로 생긴 분야는 뒤에
+  var ord=(typeof S!=='undefined'&&S&&S.dream&&Array.isArray(S.dream.order))?S.dream.order:[];
+  if(ord.length){var pos=function(a){var k=ord.indexOf(a.id);return k<0?1000+a._idx:k;};list.sort(function(a,b){return pos(a)-pos(b);});}
+  DREAM_AREAS.length=0;list.forEach(function(a){DREAM_AREAS.push(a);});
 }
 function dreamDefPhoto(i){return 'dream/dream-'+((i%6)+1)+'.jpg';}
 function dreamNum(i){return (i<9?'0':'')+(i+1);}
@@ -4324,7 +4344,7 @@ function dreamData(){
   });
   return D;
 }
-function dreamPhotoUrl(a,i){var x=dreamData().areas[a.id];return (x&&x.photo)||dreamDefPhoto(i);}
+function dreamPhotoUrl(a,i){var x=dreamData().areas[a.id];return (x&&x.photo)||dreamDefPhoto(a&&a._idx!=null?a._idx:i);}
 function updateDreamYear(){var el=document.getElementById('sb-year');if(el)el.innerHTML='<span>A YEAR OF MY OWN</span>';}
 // 드림보드 위 탭: Dream Board / Roadmap (로드맵은 드림보드 안에서 탭으로 연다)
 // 저널 위 탭: Journal / Routine Calendar
@@ -4461,16 +4481,32 @@ function renderDream(){
   var cards=DREAM_AREAS.map(function(a,i){
     var x=D.areas[a.id],n=x.wants.length,dn=x.wants.filter(function(w){return w.done;}).length;
     var photo=dreamPhotoUrl(a,i);
-    return '<button type="button" class="dm-card" onclick="openDreamArea(\''+a.id+'\')" style="--tg-bg:'+a.bg+';--tg-ink:'+a.ink+'">'
+    var rv=!!_dmReorder;
+    return '<'+(rv?'div':'button type="button"')+' class="dm-card'+(rv?' dm-rv':'')+'"'+(rv?' draggable="true" data-id="'+a.id+'" ondragstart="dreamDragStart(event,\''+a.id+'\')" ondragover="event.preventDefault()" ondrop="dreamDrop(event,\''+a.id+'\')"':' onclick="openDreamArea(\''+a.id+'\')"')+' style="--tg-bg:'+a.bg+';--tg-ink:'+a.ink+'">'
+      +(rv?'<div class="dm-mv"><button type="button" onclick="dreamMove(\''+a.id+'\',-1)" title="앞으로"'+(i===0?' disabled':'')+'>‹</button><button type="button" onclick="dreamMove(\''+a.id+'\',1)" title="뒤로"'+(i===DREAM_AREAS.length-1?' disabled':'')+'>›</button></div>':'')
       +'<div class="dm-photo" style="background-image:url(\''+dmEsc(photo).replace(/'/g,'%27')+'\');background-position:'+(x.photoPos||'center')+'"><span class="dm-num">'+dreamNum(i)+'</span><span class="dm-heart">'+DM_IC.heart+'</span></div>'
       +'<div class="dm-body"><div class="dm-kick">'+dmEsc(x.en||a.en)+'</div><h2>'+dmEsc(x.title||a.title)+'</h2><p class="dm-dream">'+dmEsc(x.dream)+'</p>'
-      +'<div class="dm-foot"><span class="dm-tag">'+dmEsc(x.tag||a.tag)+'</span><span class="dm-cnt">'+(n?('이룸 '+dn+' / '+n):'꿈 펼쳐보기')+'</span></div></div></button>';
-  }).join('')+'<button type="button" class="dm-card dm-add" onclick="openDreamAreaNew()"><span>＋</span>분야 추가하기</button>';
+      +'<div class="dm-foot"><span class="dm-tag">'+dmEsc(x.tag||a.tag)+'</span><span class="dm-cnt">'+(n?('이룸 '+dn+' / '+n):'꿈 펼쳐보기')+'</span></div></div></'+(_dmReorder?'div':'button')+'>';
+  }).join('')+(_dmReorder?'':'<button type="button" class="dm-card dm-add" onclick="openDreamAreaNew()"><span>＋</span>분야 추가하기</button>');
   return '<div class="dm">'
     +'<div class="dm-head"><div><p class="dm-eye dm-eye-love">A little more of the life I love.</p><h1 class="dm-serif">My <em>Dream</em></h1></div>'
     +'<div class="dm-int dm-int-r"><span class="dm-sun">'+DM_IC.sun+'</span><div><div class="dm-int-cap">MY WORDS</div><div class="dm-int-txt">'+dmEsc(D.intention)+'</div></div><button type="button" onclick="editDreamIntention()" title="올해의 문장 고치기">'+DM_IC.edit+'</button></div></div>'
+    +'<div class="dm-ordbar">'+(_dmReorder?'<span>카드를 끌어 놓거나 ‹ › 를 눌러 순서를 바꿔요</span>':'')+'<button type="button" class="dm-ordbtn'+(_dmReorder?' on':'')+'" onclick="_dmReorder=!_dmReorder;render()">'+(_dmReorder?'완료':'순서 바꾸기')+'</button></div>'
     +'<div class="dm-grid">'+cards+'</div>'
     +'</div>';
+}
+var _dmReorder=false,_dmDragId=null;
+function dreamSetOrder(ids){dreamData().order=ids;dreamSyncAreas();save();render();}
+function dreamMove(id,dir){
+  var ids=DREAM_AREAS.map(function(a){return a.id;}),i=ids.indexOf(id),j=i+dir;
+  if(i<0||j<0||j>=ids.length)return;
+  ids.splice(j,0,ids.splice(i,1)[0]);dreamSetOrder(ids);
+}
+function dreamDragStart(e,id){_dmDragId=id;try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);}catch(_){}}
+function dreamDrop(e,toId){
+  e.preventDefault();var from=_dmDragId;_dmDragId=null;if(!from||from===toId)return;
+  var ids=DREAM_AREAS.map(function(a){return a.id;}),fi=ids.indexOf(from),ti=ids.indexOf(toId);
+  if(fi<0||ti<0)return;ids.splice(ti,0,ids.splice(fi,1)[0]);dreamSetOrder(ids);
 }
 // 창 (꿈 하나 열기 · 올해의 문장)
 var _dmDraft=null,_dmArea=null;
@@ -4502,7 +4538,7 @@ function openDream(id){
 function dreamDraftPhoto(){
   var el=document.getElementById('dmd-photo');if(!el||!_dmDraft)return;
   var i=DREAM_AREAS.findIndex(function(a){return a.id===_dmArea;});
-  el.style.backgroundImage='url("'+(_dmDraft.photo||dreamDefPhoto(i))+'")';
+  el.style.backgroundImage='url("'+(_dmDraft.photo||dreamDefPhoto((DREAM_AREAS[i]&&DREAM_AREAS[i]._idx!=null)?DREAM_AREAS[i]._idx:i))+'")';
 }
 function renderDreamWants(){
   var root=document.getElementById('dmd-list');if(!root||!_dmDraft)return;
@@ -4687,6 +4723,7 @@ function openWishForm(wid){
     +'<input type="file" id="wf-file" accept="image/jpeg,image/png,image/webp" hidden onchange="wishPhotoPick(this)">'
     +'<div class="dmd-b"><p class="dm-eye">'+(w?'MY WISH':'NEW WISH')+'</p>'
     +'<div class="wf-kind">'+WISH_KINDS.map(function(k){return '<button type="button" data-k="'+k.id+'" class="k-'+k.id+(curK===k.id?' on':'')+'" onclick="setWishKind(\''+k.id+'\')"><b>'+k.en+'</b><span>'+k.ko+'</span></button>';}).join('')+'</div>'
+    +'<label class="dmd-lbl" for="wf-area">분야 <small>다른 분야로 옮길 수 있어요</small></label><select class="dmd-f" id="wf-area">'+DREAM_AREAS.map(function(d){return '<option value="'+d.id+'"'+(d.id===dreamAreaId?' selected':'')+'>'+esc(dreamAreaTitle(d.id))+'</option>';}).join('')+'</select>'
     +'<label class="dmd-lbl" for="wf-name">이름</label><input class="dmd-f" id="wf-name" maxlength="80" placeholder="'+wishKindInfo(curK).ph+'" value="'+esc(_wishDraft.text)+'">'
     +'<label class="dmd-lbl" for="wf-desc">설명</label><textarea class="dmd-f" id="wf-desc" maxlength="400" placeholder="왜 이루고 싶은지, 어떤 모습인지 적어 보세요">'+esc(_wishDraft.desc||'')+'</textarea>'
     +'<label class="dmd-lbl" for="wf-dday">디데이 <small>이루고 싶은 날</small></label><input class="dmd-f" id="wf-dday" type="date" value="'+esc(_wishDraft.dday||'')+'">'
@@ -4694,11 +4731,12 @@ function openWishForm(wid){
     +'<label class="wf-done"><input type="checkbox" id="wf-sv" '+(_wishDraft.saveGoal?'checked':'')+' onchange="document.getElementById(\'wf-svrow\').style.display=this.checked?\'\':\'none\'"> 저축 목표로 만들기 <small>가계부 > 저축 현황에 카드가 생겨요</small></label>'
     +'<div id="wf-svrow" style="'+(_wishDraft.saveGoal?'':'display:none;')+'margin:6px 0 2px"><label class="dmd-lbl" for="wf-svt">목표 금액 <small>만원 단위 (3억 = 30000)</small></label><input class="dmd-f" id="wf-svt" type="number" min="0" step="100" inputmode="numeric" placeholder="예: 30000" value="'+(_wishDraft.saveTarget?Math.round(_wishDraft.saveTarget/10000):'')+'"></div>'
     +'<div class="wf-ml">'+mlSelectHtml('wf-money',_wishDraft,false)+'</div>'
-    +(w?'<label class="wf-done"><input type="checkbox" id="wf-done" '+(w.done?'checked':'')+'> 이뤘어요</label>':'')
     +(w?(function(){var la=lifeForWish(dreamAreaId,w.id);return la
         ?'<button type="button" class="wf-goal on" onclick="closeDreamDlg();goToArea(\''+la.id+'\')"><b>▶ My Goals에서 진행 중 · '+lifeProgress(la)+'%</b><span>프로젝트 보러 가기 →</span></button>'
         :'<button type="button" class="wf-goal" onclick="makeWishGoal()"><b>▶ 목표로 만들기</b><span>세부 프로젝트로 쪼개서 이룰 꿈이면 My Goals에 추가해요</span></button>';})():'')
-    +'<div class="dmd-acts">'+(w?'<button type="button" class="dmd-btn sub wf-del" onclick="deleteWish()">삭제</button>':'')+'<button type="button" class="dmd-btn sub" onclick="closeDreamDlg()">취소</button><button type="button" class="dmd-btn" onclick="saveWish()">저장하기</button></div></div>');
+    +'<div class="dmd-acts">'+(w?'<button type="button" class="dmd-btn sub wf-del" onclick="deleteWish()">삭제</button>':'')+'<button type="button" class="dmd-btn sub" onclick="closeDreamDlg()">취소</button><button type="button" class="dmd-btn" onclick="saveWish()">저장하기</button></div>'
+    +(w?'<label class="wf-achv"><input type="checkbox" id="wf-done" '+(w.done?'checked':'')+'><span><i>♡</i><b>이뤘어요</b></span></label>':'')
+    +'</div>');
   wishDraftPhoto();
   setTimeout(function(){var n=document.getElementById('wf-name');if(n&&!w)n.focus();},0);
 }
@@ -4724,9 +4762,16 @@ function saveWish(){
   var dc=document.getElementById('wf-done');if(dc){if(dc.checked&&!w.done)w.doneAt=todStr();w.done=dc.checked;if(!w.done)delete w.doneAt;}
   var old=isNew?null:(x.wants||[]).find(function(y){return y.id===w.id;});
   if(newPhoto&&old&&old.photoPath){try{storage.ref().child(old.photoPath).delete().catch(function(){});}catch(_){}w.photoPath=undefined;}
-  if(isNew)x.wants.push(w);else x.wants=x.wants.map(function(y){return y.id===w.id?w:y;});
+  var toId=(document.getElementById('wf-area')||{}).value||dreamAreaId,tx=dreamData().areas[toId],moved=!!(tx&&toId!==dreamAreaId);
+  if(moved){
+    // 다른 분야로 옮기기: 목록에서 빼서 새 분야에 넣고, 이 꿈을 가리키던 My Goals 연결도 새 주소로 바꾼다
+    x.wants=(x.wants||[]).filter(function(y){return y.id!==w.id;});tx.wants.push(w);
+    var oldRef=dreamAreaId+'~'+w.id,newRef=toId+'~'+w.id;
+    (S.lifeAreas||[]).forEach(function(la){if(la.wishRef===oldRef){la.wishRef=newRef;la.dreamArea=toId;}});
+  }else if(isNew)x.wants.push(w);else x.wants=x.wants.map(function(y){return y.id===w.id?w:y;});
   save();closeDreamDlg();render();
-  if(newPhoto&&w.photo)czUpload('wish',dreamAreaId+'~'+w.id);
+  if(moved){try{upMsg('"'+name+'" 꿈을 "'+dreamAreaTitle(toId)+'"(으)로 옮겼어요',true);}catch(_){}}
+  if(newPhoto&&w.photo)czUpload('wish',(moved?toId:dreamAreaId)+'~'+w.id);
 }
 function deleteWish(){
   var x=dreamData().areas[dreamAreaId];if(!x||!_wishDraft)return;
@@ -4757,7 +4802,7 @@ function deleteDreamArea(){
   var n=((D.areas[id]||{}).wants||[]).length;
   if(!confirm('"'+((D.areas[id]||{}).title||a.title)+'" 분야를 지울까요?'+(n?'\n안에 넣은 꿈 '+n+'개도 함께 지워져요.':'')))return;
   D.custom=(D.custom||[]).filter(function(x){return x.id!==id;});
-  delete D.areas[id];
+  delete D.areas[id];if(Array.isArray(D.order))D.order=D.order.filter(function(z){return z!==id;});
   dreamSyncAreas();dreamAreaId=null;
   try{localStorage.removeItem('lucy_dream_area');}catch(e){}
   save();closeDreamDlg();go('dream');

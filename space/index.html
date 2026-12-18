@@ -2351,6 +2351,7 @@ body.cozy .mint-page .mc-ev.mc-td{background:#EEF6F2}
 .lcat-addm input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:0.92em;color:var(--text)}
 @media(max-width:768px){.lcat-row{grid-template-columns:1fr;gap:8px}.lcat-subs{grid-template-columns:repeat(2,minmax(0,1fr))}.lcat-lab{display:flex;align-items:center;gap:8px}.lcat-n{flex:1}.lcat-a{margin:0}.lcat-hd small{display:none}}
 body.theme-label.theme-label.theme-label .lcat{--lbc:#FFFCF4 !important;background:#FFFCF4 !important;transform:none !important}
+.sv-hero-parts{font-size:12.5px;opacity:.9;margin-top:8px}
 /* 감사 일기 달력 윗줄 */
 .td-hd{display:flex;align-items:center;gap:12px;padding:14px 16px 12px;margin:0 10px;border-bottom:1px dashed var(--cz-mid,var(--border)) !important}
 .td-ic{width:38px;height:38px;flex-shrink:0;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--cz-acc,var(--accent));font-size:17px;outline:1px dashed var(--cz-mid,var(--border));outline-offset:-3px}
@@ -5867,6 +5868,26 @@ function savingsTotals(){
     pr={n:LD.products.length,all:T.all,dep:T.dep,ins:T.ins,target:tg}; if(!(sv.current>0)) goal-=sv.goal||0; cur+=T.all; goal+=tg; } }catch(e){}
   return {cur:cur,goal:goal,pc:goal?Math.min(100,Math.round(cur/goal*100)):0,wishes:gs,pr:pr,prMo:prMo};
 }
+// 가계부 > 저축 현황 맨 위: 사진 배너에 전체 저축 합계 (예·적금·보험 + 직접 적립 + 꿈 저축)
+function svTotalHeroHtml(){
+  var s=S.savings||{},T=savingsTotals(),sb=czObj('savings','savings'),surl=sb.photo||'dream/dream-2.jpg';
+  var dd=s.goalDate?dLeft(s.goalDate):null,rem=Math.max(0,T.goal-T.cur);
+  var ym=todStr().slice(0,7),mo=(s.entries||[]).filter(function(e){return e.date&&e.date.slice(0,7)===ym;}).reduce(function(a,e){return a+(e.amount||0);},0)+(T.prMo||0);
+  T.wishes.forEach(function(g){(g.w.saveEntries||[]).forEach(function(e){if(e.date&&e.date.slice(0,7)===ym)mo+=e.amount||0;});});
+  var parts=[];
+  if(T.pr) parts.push('예·적금·보험 '+T.pr.n+'개 '+money(T.pr.all));
+  if(s.current>0) parts.push('직접 적립 '+money(s.current));
+  if(T.wishes.length) parts.push('꿈 저축 '+T.wishes.length+'개 '+money(T.wishes.reduce(function(a,g){return a+(g.w.saveCur||0);},0)));
+  return '<div class="sv-hero" style="background-image:url(\''+esc(surl).replace(/'/g,'%27')+'\')"><div class="sv-hero-in">'+
+    '<div class="sv-kick">SAVING · 전체 저축 합계'+(dd!==null?' · '+(dd>0?'D-'+dd:dd===0?'D-DAY':'D+'+Math.abs(dd)):'')+'</div>'+
+    '<h1>'+esc(s.goalName||'나의 저축 목표')+'</h1>'+
+    '<div class="sv-amt"><b>'+money(T.cur)+'</b>'+(T.goal?'<span>/ '+money(T.goal)+'</span>':'')+'</div>'+
+    (T.goal?'<div class="sv-gbar"><i style="width:'+Math.max(T.pc,2)+'%"></i></div>':'')+
+    '<div class="sv-pills">'+(T.goal?'<span class="on">'+T.pc+'% 달성</span><span>남은 금액 '+money(rem)+'</span>':'')+(mo?'<span>이번 달 +'+money(mo)+'</span>':'')+(s.goalDate?'<span>'+esc(s.goalDate.replace(/-/g,'. '))+'까지</span>':'')+'</div>'+
+    (parts.length?'<div class="sv-hero-parts">'+parts.map(esc).join(' · ')+'</div>':'')+
+    '<div class="sv-acts"><button class="on" onclick="openSvAdd()">'+CZI.plus+'금액 추가</button><button onclick="openSvGoal()">'+CZI.pen+'목표 수정</button></div>'+
+    '</div><span class="cz-ph-btns"><button type="button" class="cz-ph-btn" onclick="czPickPhoto(\'savings\',\'savings\')" title="사진 바꾸기">'+CZI.cam+'</button>'+(sb.photo?'<button type="button" class="cz-ph-btn" onclick="czResetPhoto(\'savings\',\'savings\')" title="기본 사진으로">'+CZI.reset+'</button>':'')+'</span></div>';
+}
 function todaySavingsCard(){
   try{
     var T=savingsTotals(),sv=S.savings||{},cur=T.cur,goal=T.goal,pc=T.pc;
@@ -9079,6 +9100,8 @@ function renderSavings(){
     '</div>';
   }
 
+  if(window.SV_NO_HERO) return projectCards+
+    '<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;font-size:0.9286em;font-weight:500;color:var(--text)">💳 저축 내역</div>'+histHtml;
   return ''+
     '<div class="card sv-goal-card" style="margin-bottom:16px;position:relative"><div class="sv-goal-btns" style="position:absolute;top:16px;right:16px;display:flex;gap:8px;z-index:1"><button class="btn bp bsm" onclick="openSvAdd()">+ 금액 추가</button><button class="btn bg bsm" onclick="openSvGoal()">목표 수정</button></div><div class="sv-goal-amt" style="text-align:center;padding:4px 0 16px"><div style="font-family:var(--serif);font-size:2.8571em;letter-spacing:-1px">'+money(s.current)+'</div><div style="font-size:1.1em;color:var(--t2);margin-top:6px">목표: '+money(s.goal)+'</div><div style="margin:20px auto;max-width:400px"><div class="pw" style="height:18px"><div class="pb" style="width:'+pct+'%;background:var(--accent)"></div></div><div class="pl" style="font-size:0.95em;margin-top:6px"><span>'+pct+'% 달성</span><span>'+money(rem)+' 남음</span></div></div>'+goalBanner+'</div></div>'+
     projectCards+
@@ -9087,6 +9110,7 @@ function renderSavings(){
 function renderSavingsCozy(s,pct,rem,byProject,pids,noProject,histGroups,histKeys){
   var sb=czObj('savings','savings'),surl=sb.photo||'dream/dream-2.jpg';
   var dd=s.goalDate?dLeft(s.goalDate):null;
+  if(window.SV_NO_HERO){ var h=''; } else
   var h='<div class="sv-hero" style="background-image:url(\''+esc(surl).replace(/'/g,'%27')+'\')"><div class="sv-hero-in">'+
     '<div class="sv-kick">SAVING GOAL'+(dd!==null?' · '+(dd>0?'D-'+dd:dd===0?'D-DAY':'D+'+Math.abs(dd)):'')+'</div>'+
     '<h1>'+esc(s.goalName||'나의 저축 목표')+'</h1>'+
@@ -13351,7 +13375,7 @@ function renderLedger(){
   else if(ledgerTab==='spending') html+=ldStartNotice(todStr().slice(0,7));
   if(ledgerTab==='dashboard') html+=renderLedgerDashboard();
   else if(ledgerTab==='calendar') html+=renderLedgerCalendar();
-  else if(ledgerTab==='savings') html+=ldProductsHtml()+savingsWishGoalsHtml()+renderSavings();
+  else if(ledgerTab==='savings'){ html+=svTotalHeroHtml()+ldProductsHtml()+savingsWishGoalsHtml(); window.SV_NO_HERO=true; try{ html+=renderSavings(); }finally{ window.SV_NO_HERO=false; } }
   else if(ledgerTab==='spending') html+=renderLedgerSpending();
   else if(ledgerTab==='assets') html+=renderLedgerAssets();
   else if(ledgerTab==='settings') html+=renderLedgerSettings();

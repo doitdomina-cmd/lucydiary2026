@@ -2041,7 +2041,16 @@ body.cozy .app .pj-dday b{font-weight:700 !important}
 .dma-body h3{font-size:15.5px;letter-spacing:-.4px;margin:0 0 4px;line-height:1.4;word-break:keep-all}
 .dma-body p{margin:0;font-size:12.5px;color:#7F7781;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dma-date{font-size:11.5px;color:var(--cz-muted);margin-top:7px}
-.dm-ordbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:-4px 0 12px;font-size:12px;color:var(--t3)}
+.dm-ordbar{display:flex;align-items:center;gap:10px;margin:-4px 0 14px;font-size:12px;color:var(--t3)}
+.dm-ordbar .dm-ordtip{margin-left:auto}.dm-ordbar .dm-ordbtn{margin-left:auto}.dm-ordbar .dm-ordtip+.dm-ordbtn{margin-left:0}
+.dm-seg{display:inline-flex;padding:3px;border-radius:99px;background:var(--cz-soft,#F2EBE6);gap:2px}
+.dm-seg button{font:inherit;font-size:13px;padding:7px 16px;border:0;border-radius:99px;background:transparent;color:var(--t2);cursor:pointer}
+.dm-seg button.on{background:var(--cz-mid,var(--accent));color:var(--cz-deep,#fff);font-weight:600}
+.dm-allbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.dm-allgrp{margin-bottom:26px}
+.dm-allhd{display:flex;align-items:baseline;gap:9px;width:100%;border:0;background:none;padding:0 2px 10px;margin-bottom:12px;border-bottom:1px dashed var(--cz-line,#E6DCD5);font:inherit;color:var(--text);cursor:pointer;text-align:left}
+.dm-allhd b{font-size:17px;letter-spacing:-.4px}.dm-allhd small{font-size:10.5px;letter-spacing:1.4px;color:var(--t3)}
+.dm-allno{font:13px Georgia,serif;color:var(--cz-muted,#A28F87)}.dm-allhd em{margin-left:auto;font-style:normal;font-size:12px;color:var(--t3)}
 .dm-ordbtn{font:inherit;font-size:12.5px;padding:6px 14px;border-radius:99px;border:1px solid var(--cz-line,#E6DCD5);background:var(--cz-paper,#FAF7F4);color:var(--t2);cursor:pointer}
 .dm-ordbtn.on{background:var(--cz-mid,var(--accent));color:var(--cz-deep,#fff);border-color:transparent;font-weight:600}
 .dm-rv{position:relative;cursor:grab}
@@ -4476,6 +4485,39 @@ var oyZoom=1;
 function dmTabs(){
   return '<div class="rc-tabs dm-tabs"><button class="'+(page==='dream'?'on':'')+'" onclick="go(\'dream\')">Dream Board</button><button class="'+(page==='timeline'?'on':'')+'" onclick="go(\'timeline\')">Roadmap</button><button class="'+(page==='oneyear'?'on':'')+'" onclick="go(\'oneyear\')">1 Year</button><button class="'+(page==='yearmonth'?'on':'')+'" onclick="go(\'yearmonth\')">월별 보기</button></div>';
 }
+var _dmView=(function(){try{return localStorage.getItem('lucy_dm_view')==='all'?'all':'area';}catch(e){return 'area';}})();
+function setDmView(v){_dmView=v;_dmReorder=false;try{localStorage.setItem('lucy_dm_view',v);}catch(e){}render();}
+function dreamOpenWish(aid,wid){dreamAreaId=aid;openWishForm(wid);}
+// 한꺼번에 보기: 분야를 열지 않고 모든 꿈 카드를 분야별로 묶어서 보여 준다
+function renderDreamAll(){
+  var D=dreamData(),all=[],kc={be:0,have:0,do:0};
+  DREAM_AREAS.forEach(function(a,i){((D.areas[a.id]||{}).wants||[]).forEach(function(w){kc[wishKind(w)]++;all.push({a:a,i:i,w:w});});});
+  var dn=all.filter(function(r){return r.w.done;}).length;
+  var h='<div class="dm-allbar"><div class="dma-filter" style="margin:0"><button type="button" class="'+(dreamWishFilter==='all'?'on':'')+'" onclick="setWishFilter(\'all\')">전체 <b>'+all.length+'</b></button>'+
+    WISH_KINDS.map(function(k){return '<button type="button" class="k-'+k.id+(dreamWishFilter===k.id?' on':'')+'" onclick="setWishFilter(\''+k.id+'\')">'+k.en+' <span>'+k.ko+'</span> <b>'+kc[k.id]+'</b></button>';}).join('')+'</div>'
+    +'<span class="dma-cnt">'+(all.length?'이룸 '+dn+' / '+all.length:'')+'</span></div>';
+  var any=false;
+  DREAM_AREAS.forEach(function(a,i){
+    var rows=all.filter(function(r){return r.a.id===a.id&&(dreamWishFilter==='all'||wishKind(r.w)===dreamWishFilter);});
+    if(!rows.length)return;any=true;
+    rows.sort(function(p,q){
+      if(!!p.w.done!==!!q.w.done)return p.w.done?1:-1;
+      if(p.w.dday&&q.w.dday)return p.w.dday.localeCompare(q.w.dday);
+      if(p.w.dday!==q.w.dday)return p.w.dday?-1:1;return 0;});
+    var x=D.areas[a.id]||{};
+    h+='<div class="dm-allgrp"><button type="button" class="dm-allhd" onclick="openDreamArea(\''+a.id+'\')" title="이 분야 열기"><span class="dm-allno">'+dreamNum(i)+'</span><b>'+dmEsc(x.title||a.title)+'</b><small>'+dmEsc(x.en||a.en)+'</small><em>'+rows.length+'개 ›</em></button><div class="dma-grid">';
+    rows.forEach(function(r){
+      var w=r.w,dd=wishDday(w),ep=w.photo?null:dmEmptyPh(w.id);
+      h+='<button type="button" class="dma-card'+(w.done?' done':'')+'" onclick="dreamOpenWish(\''+a.id+'\',\''+w.id+'\')">'
+        +'<div class="dma-ph" style="'+(w.photo?'background-image:url(\''+dmEsc(w.photo).replace(/'/g,'%27')+'\')':'background-color:'+ep.bg+';color:'+ep.ink)+'">'+(w.photo?'':'<span class="dma-ph-empty">'+ep.svg+'</span>')
+        +(dd?'<span class="dma-dd">'+dd+'</span>':'')+(w.done?'<span class="dma-done">이뤘어요 ✓</span>':'')+'<span class="dma-kind k-'+wishKind(w)+'">'+wishKindInfo(wishKind(w)).en+'</span></div>'
+        +'<div class="dma-body"><h3>'+dmEsc(w.text)+'</h3>'+(w.desc?'<p>'+dmEsc(w.desc)+'</p>':'')+(w.dday?'<div class="dma-date">'+dmEsc(w.dday.replace(/-/g,'. '))+'</div>':'')+'</div></button>';
+    });
+    h+='</div></div>';
+  });
+  if(!any)h+='<div class="dma-goals-empty">아직 담긴 꿈이 없어요.<br>분야를 열어서 꿈을 추가해 보세요.</div>';
+  return h;
+}
 function renderDream(){
   var D=dreamData();
   var cards=DREAM_AREAS.map(function(a,i){
@@ -4491,8 +4533,9 @@ function renderDream(){
   return '<div class="dm">'
     +'<div class="dm-head"><div><p class="dm-eye dm-eye-love">A little more of the life I love.</p><h1 class="dm-serif">My <em>Dream</em></h1></div>'
     +'<div class="dm-int dm-int-r"><span class="dm-sun">'+DM_IC.sun+'</span><div><div class="dm-int-cap">MY WORDS</div><div class="dm-int-txt">'+dmEsc(D.intention)+'</div></div><button type="button" onclick="editDreamIntention()" title="올해의 문장 고치기">'+DM_IC.edit+'</button></div></div>'
-    +'<div class="dm-ordbar">'+(_dmReorder?'<span>카드를 끌어 놓거나 ‹ › 를 눌러 순서를 바꿔요</span>':'')+'<button type="button" class="dm-ordbtn'+(_dmReorder?' on':'')+'" onclick="_dmReorder=!_dmReorder;render()">'+(_dmReorder?'완료':'순서 바꾸기')+'</button></div>'
-    +'<div class="dm-grid">'+cards+'</div>'
+    +'<div class="dm-ordbar"><div class="dm-seg"><button type="button" class="'+(_dmView==='area'?'on':'')+'" onclick="setDmView(\'area\')">분야별</button><button type="button" class="'+(_dmView==='all'?'on':'')+'" onclick="setDmView(\'all\')">한꺼번에 보기</button></div>'
+    +(_dmView==='area'?(_dmReorder?'<span class="dm-ordtip">카드를 끌어 놓거나 ‹ › 를 눌러 순서를 바꿔요</span>':'')+'<button type="button" class="dm-ordbtn'+(_dmReorder?' on':'')+'" onclick="_dmReorder=!_dmReorder;render()">'+(_dmReorder?'완료':'순서 바꾸기')+'</button>':'')+'</div>'
+    +(_dmView==='all'?renderDreamAll():'<div class="dm-grid">'+cards+'</div>')
     +'</div>';
 }
 var _dmReorder=false,_dmDragId=null;

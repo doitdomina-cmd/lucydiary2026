@@ -14169,6 +14169,10 @@ let ledgerShowTxForm=false, ledgerEditTx=null, ledgerTxDate='', ledgerShowDayMod
 // 가계부 카테고리 '저축/투자' 소분류에 저축 상품 종류(적금·정기예금·…)가 늘 들어 있게 맞춤
 var LD_PR_KIND_CATS=['적금','정기예금','저축 보험','주식 · ETF','연금저축펀드','ISA','기타 투자'];
 function ldSvMajor(){var ex=((LD.categories||{}).expense)||{};return Object.keys(ex).find(function(k){return k.indexOf('저축')>=0&&k.indexOf('투자')>=0;})||Object.keys(ex).find(function(k){return k.indexOf('저축')>=0;})||'저축/투자';}
+// '저축/투자' 분류는 지출이 아니라 저축으로 따로 셈
+function ldIsSv(major){var m=String(major||'');return m===ldSvMajor()||(m.indexOf('저축')>=0&&m.indexOf('투자')>=0);}
+// 그 달에 자동 납입으로 나갈 저축 상품 합계 (고정 지출처럼 예정 금액으로)
+function ldPrSvMonth(ym){var t=0,ms=ym+'-01';try{ldPrList().forEach(function(p){if(!(p.autoPay&&p.monthly>0))return;if(ldPrStop(p,ms))return;if(p.start&&String(p.start).slice(0,7)>ym)return;t+=ldPrMonthAmt(p,ym);});}catch(e){}return t;}
 function ldSyncPrCats(){
   try{ if(!LD.categories)LD.categories=JSON.parse(JSON.stringify(defaultLedgerCategories)); if(!LD.categories.expense)LD.categories.expense={};
     var mj=ldSvMajor(),arr=LD.categories.expense[mj]||(LD.categories.expense[mj]=[]),miss=LD_PR_KIND_CATS.filter(function(c){return arr.indexOf(c)<0;});
@@ -14460,7 +14464,7 @@ function renderLedgerDashboard(){
   const prevYm=ledgerMonth===0?(ledgerYear-1)+'-12':(ledgerYear)+'-'+String(ledgerMonth).padStart(2,'0');
   const MN=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
 
-  let curInc=0,curExp=0,prevExp=0;
+  let curInc=0,curExp=0,prevExp=0,curSv=0;
 
   // 카테고리별 지출 (먼저 선언)
   const catMap={};
@@ -14470,6 +14474,7 @@ function renderLedgerDashboard(){
   fixedItems.forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input'){
       const amt=Number(fi.amount)||0;
+      if(ldIsSv(fi.majorCategory)){curSv+=amt;return;}
       curExp+=amt;
       const major=fi.majorCategory||'고정 지출';
       catMap[major]=(catMap[major]||0)+amt;
@@ -14479,13 +14484,15 @@ function renderLedgerDashboard(){
     const txYm=tx.date.slice(0,7);
     if(txYm===ym){
       if(tx.type==='income')curInc+=tx.amount;
+      else if(tx.type==='expense'&&ldIsSv(tx.majorCategory))curSv+=tx.amount;
       else if(tx.type==='expense'){
         curExp+=tx.amount;
         catMap[tx.majorCategory]=(catMap[tx.majorCategory]||0)+tx.amount;
       }
     }
-    if(txYm===prevYm&&tx.type==='expense')prevExp+=tx.amount;
+    if(txYm===prevYm&&tx.type==='expense'&&!ldIsSv(tx.majorCategory))prevExp+=tx.amount;
   });
+  curSv+=ldPrSvMonth(ym);
   const diff=curExp-prevExp;
   const diffPct=prevExp===0?0:(diff/prevExp*100);
   const cats=Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
@@ -14501,13 +14508,13 @@ function renderLedgerDashboard(){
   const maxVal=Math.max(1,...Array.from({length:12},(_,i)=>{
     const k=ledgerYear+'-'+String(i+1).padStart(2,'0');
     let inc=0,exp=0;
-    (LD.transactions||[]).forEach(function(tx){if(tx.date.slice(0,7)===k){if(tx.type==='income')inc+=tx.amount;else if(tx.type==='expense')exp+=tx.amount;}});
+    (LD.transactions||[]).forEach(function(tx){if(tx.date.slice(0,7)===k){if(tx.type==='income')inc+=tx.amount;else if(tx.type==='expense'&&!ldIsSv(tx.majorCategory))exp+=tx.amount;}});
     return Math.max(inc,exp);
   }));
   for(let i=0;i<12;i++){
     const k=ledgerYear+'-'+String(i+1).padStart(2,'0');
     let inc=0,exp=0;
-    (LD.transactions||[]).forEach(function(tx){if(tx.date.slice(0,7)===k){if(tx.type==='income')inc+=tx.amount;else if(tx.type==='expense')exp+=tx.amount;}});
+    (LD.transactions||[]).forEach(function(tx){if(tx.date.slice(0,7)===k){if(tx.type==='income')inc+=tx.amount;else if(tx.type==='expense'&&!ldIsSv(tx.majorCategory))exp+=tx.amount;}});
     const isCur=(i===ledgerMonth);
     const tipTxt=MN[i]+'  수입 +'+new Intl.NumberFormat('ko-KR').format(inc)+'  지출 -'+new Intl.NumberFormat('ko-KR').format(exp);
     monthBars+='<div onclick="ledgerMonth='+i+';render()" data-tip="'+tipTxt.replace(/"/g,'&quot;')+'" onmouseover="showLedgerTip(this,event)" onmousemove="moveLedgerTip(event)" onmouseout="hideLedgerTip()" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer">';
@@ -14524,7 +14531,7 @@ function renderLedgerDashboard(){
   const recent=[...(LD.transactions||[])].filter(tx=>tx.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
   // 고정 지출을 expCatMapDetail에 추가
   ldFxEff(ym).forEach(function(fi){
-    if(fi.amount&&fi.amount!=='req_input'){
+    if(fi.amount&&fi.amount!=='req_input'&&!ldIsSv(fi.majorCategory)){
       const amt=Number(fi.amount)||0;
       const major=fi.majorCategory||'고정 지출';
       const sub=fi.minorCategory||fi.title||'고정';
@@ -14540,7 +14547,7 @@ function renderLedgerDashboard(){
       incCatMap[tx.majorCategory].total+=tx.amount;
       const sub=tx.minorCategory||'기타';
       incCatMap[tx.majorCategory].subs[sub]=(incCatMap[tx.majorCategory].subs[sub]||0)+tx.amount;
-    } else if(tx.type==='expense'){
+    } else if(tx.type==='expense'&&!ldIsSv(tx.majorCategory)){
       if(!expCatMapDetail[tx.majorCategory])expCatMapDetail[tx.majorCategory]={total:0,subs:{}};
       expCatMapDetail[tx.majorCategory].total+=tx.amount;
       const sub=tx.minorCategory||'기타';
@@ -14553,12 +14560,12 @@ function renderLedgerDashboard(){
   const isLife=document.body.classList.contains('cozy');
   if(isLife){
     // 코지 가계부: 사진 위에 이번 달 남은 돈 한눈에 + 수입·지출 카드
-    const net=curInc-curExp, lb=czObj('ledger','ledger'), lurl=lb.photo||'dream/dream-2.jpg';
+    const net=curInc-curExp-curSv, lb=czObj('ledger','ledger'), lurl=lb.photo||'dream/dream-2.jpg';
     html+='<div class="ld-hero" style="background-image:url(\''+esc(lurl).replace(/'/g,'%27')+'\')"><div class="ld-hero-in">';
     html+='<div class="ld-hero-top"><button class="ld-hb" onclick="ledgerPrevMonth()" title="이전 달">‹</button><span class="ld-hero-m">'+ledgerYear+'년 '+MN[ledgerMonth]+'</span><button class="ld-hb" onclick="ledgerNextMonth()" title="다음 달">›</button></div>';
     html+='<div class="ld-hero-cap">MONEY &amp; FREEDOM · 이번 달 남은 돈</div>';
     html+='<div class="ld-hero-net">'+(net<0?'-':'')+fmtMoney(Math.abs(net))+'</div>';
-    html+='<div class="ld-hero-stats"><span>수입 <b>+'+fmtMoney(curInc)+'</b></span><span>지출 <b>-'+fmtMoney(curExp)+'</b></span>'+(totalBudget>0?'<span>예산 <b>'+totalPct+'%</b> 사용</span>':'')+(prevExp>0?'<span>지난달보다 지출 <b>'+(diff>0?'+':'')+Math.round(diffPct)+'%</b></span>':'')+'</div>';
+    html+='<div class="ld-hero-stats"><span>수입 <b>+'+fmtMoney(curInc)+'</b></span><span>지출 <b>-'+fmtMoney(curExp)+'</b></span>'+(curSv?'<span>저축 <b>'+fmtMoney(curSv)+'</b></span>':'')+(totalBudget>0?'<span>예산 <b>'+totalPct+'%</b> 사용</span>':'')+(prevExp>0?'<span>지난달보다 지출 <b>'+(diff>0?'+':'')+Math.round(diffPct)+'%</b></span>':'')+'</div>';
     html+='</div><div class="ld-hero-acts"><button onclick="openMonthlyLedgerReport()">'+CZI.report+'월간 리포트</button><button onclick="openYearlyDashboard('+ledgerYear+')">'+CZI.year+'연 대시보드</button></div>';
     html+='<span class="cz-ph-btns"><button type="button" class="cz-ph-btn" onclick="czPickPhoto(\'ledger\',\'ledger\')" title="사진 바꾸기">'+CZI.cam+'</button>'+(lb.photo?'<button type="button" class="cz-ph-btn" onclick="czResetPhoto(\'ledger\',\'ledger\')" title="기본 사진으로">'+CZI.reset+'</button>':'')+'</span></div>';
     const sumCard=function(cap,total,color,entries,sign){
@@ -14572,7 +14579,7 @@ function renderLedgerDashboard(){
       return h+'</div>';
     };
     html+=ldMoneyTipsCard({ym:ym,prevYm:prevYm,curInc:curInc,curExp:curExp,prevExp:prevExp,catMap:catMap,totalBudget:totalBudget,totalSpent:totalSpent});
-    html+=ldDashTop(expList,curInc,curExp,totalBudget,totalSpent,totalPct,incCatMap);
+    html+=ldDashTop(expList,curInc,curExp,totalBudget,totalSpent,totalPct,incCatMap,curSv);
   }
   // 헤더
   if(!isLife){
@@ -14586,7 +14593,7 @@ function renderLedgerDashboard(){
   html+='<button class="btn bg bsm" onclick="openYearlyDashboard('+ledgerYear+')">📅 연 대시보드</button></div>';
   html+='</div>';
 
-  html+=ldDashTop(expList,curInc,curExp,totalBudget,totalSpent,totalPct,incCatMap);
+  html+=ldDashTop(expList,curInc,curExp,totalBudget,totalSpent,totalPct,incCatMap,curSv);
   }
 
   html+='<div class="g2 ldd-g2" style="margin-bottom:16px">'+ldDashDetail(expList,curExp)+ldDashBudget(budgetedCats,catMap,fixedItems,totalBudget,totalSpent)+'</div>';
@@ -14623,7 +14630,7 @@ function renderLedgerDashboard(){
 var LDD_C=['#E08C76','#E7B565','#8FB59A','#8EA9D1','#B79BD0','#D7A3B5','#C9B07A','#7FB7B3','#B5A493','#E3A07F'];
 function lddCol(i){ return LDD_C[i%LDD_C.length]; }
 var LDD_BUD_OPEN=false;
-function ldDashTop(list,inc,exp,tb,ts,tp,incMap){
+function ldDashTop(list,inc,exp,tb,ts,tp,incMap,sv){
   var acc=0,stops=[];
   list.forEach(function(e,i){ var a=acc,b2=exp?acc+e[1].total/exp*100:acc; stops.push(lddCol(i)+' '+a.toFixed(2)+'% '+b2.toFixed(2)+'%'); acc=b2; });
   var ring=list.length?'conic-gradient('+stops.join(',')+')':'var(--s2)';
@@ -14634,7 +14641,8 @@ function ldDashTop(list,inc,exp,tb,ts,tp,incMap){
   h+='</div><div class="card ldd-side">';
   var incN=Object.keys(incMap||{}).length;
   h+='<div class="ldd-k"><i style="background:#7E9B7B"></i>수입</div><div class="ldd-v" style="color:#6E9E78">+'+fmtMoney(inc)+'</div><div class="ldd-s">'+(inc?incN+'개 분류':'아직 없어요 · <a onclick="openLedgerTxForm(\'\')">수입 적기</a>')+'</div>';
-  h+='<div class="ldd-k"><i style="background:#D9705A"></i>지출</div><div class="ldd-v" style="color:#D9705A">-'+fmtMoney(exp)+'</div><div class="ldd-s">'+list.length+'개 분류</div>';
+  h+='<div class="ldd-k"><i style="background:#D9705A"></i>지출</div><div class="ldd-v" style="color:#D9705A">-'+fmtMoney(exp)+'</div><div class="ldd-s">'+list.length+'개 분류 · 저축 빼고</div>';
+  if(sv>0) h+='<div class="ldd-k"><i style="background:#c9b25a"></i>저축 · 투자</div><div class="ldd-v" style="color:#a8913e">'+fmtMoney(sv)+'</div><div class="ldd-s">지출과 따로 · <a onclick="ledgerTab=\'spending\';render()">자세히</a></div>';
   if(tb>0){ var left=tb-ts; h+='<div class="ldd-k"><i style="background:var(--accent)"></i>예산 남은 돈</div><div class="ldd-v"'+(left<0?' style="color:var(--red)"':'')+'>'+(left<0?'-':'')+fmtMoney(Math.abs(left))+'</div><div class="ldd-s">'+tp+'% 사용</div>'; }
   return h+'</div></div>';
 }
@@ -16063,10 +16071,11 @@ function renderLedgerSpending(){
   const txs=(LD.transactions||[]).filter(function(t){return t.type==='expense'&&String(t.date||'').slice(0,7)===ym;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
   const actual=txs.reduce(function(s,t){return s+(Number(t.amount)||0);},0);
   const prevSame=(LD.transactions||[]).filter(function(t){return t.type==='expense'&&String(t.date||'').slice(0,7)===pym&&Number(String(t.date).slice(8,10))<=today;}).reduce(function(s,t){return s+(Number(t.amount)||0);},0);
+  const svFx=items.filter(function(fi){return ldIsSv(fi.majorCategory);}).reduce(function(s,fi){return s+amt(fi);},0);
   let html='';
   if(document.body.classList.contains('cozy')){
     html+=ldBanner('ledgerSpending','dream/dream-3.jpg','FIXED COSTS · 매달 나가는 돈','-'+fmtMoney(total),
-      ['이번 달 실제 지출 <b>'+fmtMoney(actual)+'</b>','고정+실제 <b>'+fmtMoney((today?total:0)+actual)+'</b>','남은 결제 <b>'+fmtMoney(leftSum)+'</b>','1년이면 <b>'+fmtMoney(total*12)+'</b>'],
+      ['이번 달 실제 지출 <b>'+fmtMoney(actual)+'</b>','고정+실제 <b>'+fmtMoney((today?total:0)+actual)+'</b>','남은 결제 <b>'+fmtMoney(leftSum)+'</b>','1년이면 <b>'+fmtMoney(total*12)+'</b>'].concat(svFx?['그중 저축 · 투자 <b>'+fmtMoney(svFx)+'</b>']:[]),
       '<button onclick="openLedgerFixedForm()">'+CZI.plus+'고정비 등록</button>','');
   }
   html+='<div class="g3 ld-asset-stats" style="margin-bottom:16px">';

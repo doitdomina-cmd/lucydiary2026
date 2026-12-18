@@ -22624,7 +22624,12 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const sent = new Set((Array.isArray(webtoonSubs[wid]) ? webtoonSubs[wid] : []).map(e => e.studio));
             const base = [...submissions].filter(x => x.studio), subs = base.filter(x => all || !sent.has(x.studio)).sort((a, b) => a.studio.localeCompare(b.studio, 'ko'));
             const cur = sel.value;
-            sel.innerHTML = `<option value="">출판사를 선택하세요 (${subs.length}곳)</option>` + subs.map(x => `<option value="${x.id}">${x.studio.replace(/</g, '&lt;')}${x.email ? '' : ' (메일 주소 없음)'}</option>`).join('');
+            const opt = x => `<option value="${x.id}">${x.studio.replace(/</g, '&lt;')}${x.email ? '' : ' (메일 주소 없음)'}</option>`;
+            // 출판사에 체크해 둔 장르에 이 작품 장르가 있는 곳을 먼저, 줄 하나 긋고 나머지
+            const wg = (masterWorks.find(w => w.id === wid) || {}).genre || '';
+            const fits = x => !!wg && (Array.isArray(x.genres) ? x.genres : (x.genre ? [x.genre] : [])).includes(wg);
+            const top = subs.filter(fits), rest = subs.filter(x => !fits(x));
+            sel.innerHTML = `<option value="">출판사를 선택하세요 (${subs.length}곳)</option>` + top.map(opt).join('') + (top.length && rest.length ? '<option disabled value="__sep">──────────────</option>' : '') + rest.map(opt).join('');
             if (subs.some(x => x.id === cur)) sel.value = cur;
             const hid = base.filter(x => sent.has(x.studio)).length, h = document.getElementById('sm-studio-hint');
             if (h) h.textContent = all ? '' : (hid ? `(이미 보낸 ${hid}곳 숨김)` : '');

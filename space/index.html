@@ -2288,6 +2288,8 @@ body.cozy .mint-page .mc-dday{width:var(--mcal-daysz);height:var(--mcal-daysz);b
 body.cozy .mc-card .mcal-wrap>div:first-child{border-bottom:0 !important}
 body.cozy .mint-page .mc-ev.mc-td{background:#EEF6F2}
 
+.ld-start-note{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--al);color:var(--t2);font-size:0.86em;outline:1px dashed var(--border);outline-offset:-3px}
+.ld-start-note b{color:var(--accent)}
 /* 감사 일기 달력 윗줄 */
 .td-hd{display:flex;align-items:center;gap:12px;padding:14px 16px 12px;margin:0 10px;border-bottom:1px dashed var(--cz-mid,var(--border)) !important}
 .td-ic{width:38px;height:38px;flex-shrink:0;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--cz-acc,var(--accent));font-size:17px;outline:1px dashed var(--cz-mid,var(--border));outline-offset:-3px}
@@ -13216,6 +13218,30 @@ let LD = {
   fixedItems: [...defaultLedgerFixedItems],
 };
 
+// ═══════════ 가계부 시작 월: 이 달 전에는 고정지출·자동 납입을 잡지 않는다 (자산 현황은 그대로)
+var LD_FRESH_YM='2027-01';
+function ldStartYm(){ return LD.startYm||''; }
+function ldFxOn(ym){ var s0=ldStartYm(); return !s0||String(ym)>=s0; }
+function ldFxMonths(year){ var n=0; for(var m=1;m<=12;m++) if(ldFxOn(year+'-'+String(m).padStart(2,'0'))) n++; return n; }
+function ldStartMigrate(){
+  if(LD.freshV) return false;
+  LD.freshV=1; LD.startYm=LD_FRESH_YM;
+  var s0=LD.startYm+'-01';
+  LD.transactions=(LD.transactions||[]).filter(function(t){return String(t.date||'')>=s0;});
+  saveLedger(); return true;
+}
+function ldStartNotice(ym){
+  if(ldFxOn(ym)) return '';
+  var a=ldStartYm().split('-');
+  return '<div class="ld-start-note">가계부는 <b>'+a[0]+'년 '+Number(a[1])+'월 1일</b>부터 적어요 · 그 전 달에는 고정 지출이 잡히지 않아요</div>';
+}
+function setLedgerStart(v){
+  if(!/^\d{4}-\d{2}$/.test(v||'')){ LD.startYm=''; saveLedger(); render(); return; }
+  var old=(LD.transactions||[]).filter(function(t){return String(t.date||'')<v+'-01';}).length;
+  if(old&&!confirm(v+' 이전 수입·지출 '+old+'건을 지울까요?\n(취소하면 시작 월만 바꾸고 내역은 남겨요)')){ LD.startYm=v; saveLedger(); render(); return; }
+  if(old) LD.transactions=LD.transactions.filter(function(t){return String(t.date||'')>=v+'-01';});
+  LD.startYm=v; saveLedger(); render(); lsdToast&&lsdToast(v.replace('-','년 ')+'월부터 시작해요');
+}
 function loadLedger(){try{const d=localStorage.getItem(LEDGER_KEY);if(d)LD=Object.assign({},LD,JSON.parse(d));}catch(e){}}
 function saveLedger(){
   try{
@@ -13257,7 +13283,11 @@ function renderLedger(){
   });
   html+='</div></div>';
   setTimeout(function(){var t=document.querySelector('.ld-tab.on');if(t&&t.parentNode.scrollWidth>t.parentNode.clientWidth)t.parentNode.scrollLeft=t.offsetLeft-(t.parentNode.clientWidth-t.offsetWidth)/2;},0); // 폰: 고른 탭이 보이게
+  try{ldStartMigrate();}catch(e){console.error(e);}
   try{ldAutoPay();ldDtAutoPay();}catch(e){console.error(e);} // 지난 납입·상환일 자동 반영 (같은 달은 한 번만)
+  var _vym=ledgerYear+'-'+String(ledgerMonth+1).padStart(2,'0');
+  if(ledgerTab==='dashboard'||ledgerTab==='calendar') html+=ldStartNotice(_vym);
+  else if(ledgerTab==='spending') html+=ldStartNotice(todStr().slice(0,7));
   if(ledgerTab==='dashboard') html+=renderLedgerDashboard();
   else if(ledgerTab==='calendar') html+=renderLedgerCalendar();
   else if(ledgerTab==='savings') html+=ldProductsHtml()+savingsWishGoalsHtml()+renderSavings();
@@ -13305,7 +13335,7 @@ function openMonthlyLedgerReport(){
 
   function collect(targetYm){
     var inc=0,exp=0,cats={};
-    (LD.fixedItems||[]).forEach(function(fi){
+    (ldFxOn(targetYm)?(LD.fixedItems||[]):[]).forEach(function(fi){
       if(fi.amount&&fi.amount!=='req_input'){
         var amt=Number(fi.amount)||0;exp+=amt;
         var major=fi.majorCategory||'고정 지출';
@@ -13429,10 +13459,11 @@ function _yearlyDash(year,asPage){
   (LD.fixedItems||[]).forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input'){
       const amt=Number(fi.amount)||0;
-      totalExp+=amt*12;
+      const fm=ldFxMonths(year); if(!fm) return;
+      totalExp+=amt*fm;
       if(!expCats['고정 지출'])expCats['고정 지출']={total:0,subs:{}};
-      expCats['고정 지출'].total+=amt*12;
-      expCats['고정 지출'].subs[fi.title||'고정']=(expCats['고정 지출'].subs[fi.title||'고정']||0)+amt*12;
+      expCats['고정 지출'].total+=amt*fm;
+      expCats['고정 지출'].subs[fi.title||'고정']=(expCats['고정 지출'].subs[fi.title||'고정']||0)+amt*fm;
     }
   });
   (LD.transactions||[]).forEach(function(tx){
@@ -13521,7 +13552,7 @@ function renderLedgerDashboard(){
   const catMap={};
 
   // 고정 지출 이번달 합산
-  const fixedItems=LD.fixedItems||[];
+  const fixedItems=ldFxOn(ym)?(LD.fixedItems||[]):[];
   fixedItems.forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input'){
       const amt=Number(fi.amount)||0;
@@ -13578,7 +13609,7 @@ function renderLedgerDashboard(){
   const incCatMap={}, expCatMapDetail={};
   const recent=[...(LD.transactions||[])].filter(tx=>tx.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
   // 고정 지출을 expCatMapDetail에 추가
-  (LD.fixedItems||[]).forEach(function(fi){
+  (ldFxOn(ym)?(LD.fixedItems||[]):[]).forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input'){
       const amt=Number(fi.amount)||0;
       const major=fi.majorCategory||'고정 지출';
@@ -13832,7 +13863,7 @@ function renderLedgerCalendar(){
 
   // day map (transactions + fixed items)
   const dayMap={};
-  const fixedItems=LD.fixedItems||[];
+  const fixedItems=ldFxOn(ledgerYear+'-'+String(ledgerMonth+1).padStart(2,'0'))?(LD.fixedItems||[]):[];
   // 고정 지출을 이번 달 날짜에 매핑
   fixedItems.forEach(function(fi){
     const day=fi.day;
@@ -13852,7 +13883,7 @@ function renderLedgerCalendar(){
   const ym=ledgerYear+'-'+String(ledgerMonth+1).padStart(2,'0');
   let calInc=0,calExp=0;
   // 고정 지출 합산
-  (LD.fixedItems||[]).forEach(function(fi){
+  fixedItems.forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input') calExp+=Number(fi.amount)||0;
   });
   (LD.transactions||[]).forEach(function(tx){
@@ -13861,7 +13892,7 @@ function renderLedgerCalendar(){
     else if(tx.type==='expense')calExp+=tx.amount;
   });
   // 고정 지출 합계
-  const fixedTotal=(LD.fixedItems||[]).reduce(function(s,fi){return s+(fi.amount&&fi.amount!=='req_input'?Number(fi.amount)||0:0);},0);
+  const fixedTotal=fixedItems.reduce(function(s,fi){return s+(fi.amount&&fi.amount!=='req_input'?Number(fi.amount)||0:0);},0);
 
   let html='';
   if(document.body.classList.contains('cozy')){
@@ -13960,7 +13991,7 @@ function openLedgerDayModal(ds){
   if(existing)existing.remove();
 
   const txs=((LD.transactions||[]).filter(tx=>tx.date===ds)).sort((a,b)=>a.type.localeCompare(b.type));
-  const fixedItems=(LD.fixedItems||[]).filter(fi=>{
+  const fixedItems=(ldFxOn(ds.slice(0,7))?(LD.fixedItems||[]):[]).filter(fi=>{
     const day=parseInt(ds.slice(8,10));
     return fi.day===day;
   });
@@ -14114,7 +14145,7 @@ function ldMoneyTipsCard(c){
   if(c.curInc>0){var rate=Math.round((c.curInc-c.curExp)/c.curInc*100);
     tips.push(rate>=30?{ic:'♢',tx:'이번 달 저축 여력 '+rate+'% · '+fmtMoney(c.curInc-c.curExp),sub:'남은 돈을 목표 통장으로 옮겨 두면 자산 목표에 바로 반영돼요'}:rate>=0?{ic:'♢',tx:'이번 달 남은 돈은 수입의 '+rate+'%예요',sub:'수입의 30%를 먼저 떼어 두는 걸 목표로 해 봐요'}:{ic:'!',tx:'이번 달 지출이 수입보다 '+fmtMoney(c.curExp-c.curInc)+' 많아요',sub:'고정 지출부터 한 번 점검해 봐요'});}
   // 고정비 비중
-  var fx=(LD.fixedItems||[]).reduce(function(a,f){return a+(f.amount&&f.amount!=='req_input'?Number(f.amount)||0:0);},0);
+  var fx=(ldFxOn(c.ym)?(LD.fixedItems||[]):[]).reduce(function(a,f){return a+(f.amount&&f.amount!=='req_input'?Number(f.amount)||0:0);},0);
   if(fx>0&&c.curInc>0&&fx/c.curInc>0.4) tips.push({ic:'⌁',tx:'고정 지출이 수입의 '+Math.round(fx/c.curInc*100)+'%예요',sub:'구독·통신비처럼 줄일 수 있는 게 있는지 봐요'});
   // 목표 연결
   var gc=ldGoalCalc();
@@ -14194,7 +14225,7 @@ function ldAutoPay(today){
   ldPrList().forEach(function(p){
     if(!p.autoPay||!(p.monthly>0)||!p.autoFrom) return;
     if(!p.autoDone||typeof p.autoDone!=='object') p.autoDone={};
-    var ym=p.autoFrom,guard=0;
+    var ym=p.autoFrom,guard=0; if(ldStartYm()&&ym<ldStartYm()) ym=ldStartYm();
     while(ym<=cur&&guard++<600){
       var pd=ldPayDate(p,ym); if(pd>t) break;
       if(!p.autoDone[ym]){
@@ -14720,7 +14751,7 @@ function ldDtAutoPay(today){
     if(!d.autoPay||!(d.monthly>0)||!d.payDay||!d.autoFrom||d.closed) return;
     if(!d.autoDone||typeof d.autoDone!=='object') d.autoDone={};
     if(!Array.isArray(d.hist)) d.hist=[];
-    var ym=d.autoFrom,g=0;
+    var ym=d.autoFrom,g=0; if(ldStartYm()&&ym<ldStartYm()) ym=ldStartYm();
     while(ym<=cur&&g++<600){
       var pd=ldPayDate(d,ym); if(pd>t) break;
       if(!d.autoDone[ym]){
@@ -15015,7 +15046,7 @@ function renderLedgerSpending(){
   (LD.fixedItems||[]).forEach(function(fi){if(!fi.id)fi.id=gid();}); // 예전 항목도 눌러서 고칠 수 있게
   const items=(LD.fixedItems||[]).slice().sort(function(a,b){return (Number(a.day)||0)-(Number(b.day)||0);});
   const amt=function(fi){return fi.amount&&fi.amount!=='req_input'?Number(fi.amount)||0:0;};
-  const now=new Date(),today=now.getDate(),lastDay=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+  const now=new Date(),today=ldFxOn(todStr().slice(0,7))?now.getDate():0,lastDay=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
   const dayOf=function(fi){return Math.min(Number(fi.day)||1,lastDay);};
   const total=items.reduce(function(s,fi){return s+amt(fi);},0);
   const left=items.filter(function(fi){return dayOf(fi)>=today;});
@@ -15031,13 +15062,13 @@ function renderLedgerSpending(){
   let html='';
   if(document.body.classList.contains('cozy')){
     html+=ldBanner('ledgerSpending','dream/dream-3.jpg','FIXED COSTS · 매달 나가는 돈','-'+fmtMoney(total),
-      ['이번 달 실제 지출 <b>'+fmtMoney(actual)+'</b>','고정+실제 <b>'+fmtMoney(total+actual)+'</b>','남은 결제 <b>'+fmtMoney(leftSum)+'</b>','1년이면 <b>'+fmtMoney(total*12)+'</b>'],
+      ['이번 달 실제 지출 <b>'+fmtMoney(actual)+'</b>','고정+실제 <b>'+fmtMoney((today?total:0)+actual)+'</b>','남은 결제 <b>'+fmtMoney(leftSum)+'</b>','1년이면 <b>'+fmtMoney(total*12)+'</b>'],
       '<button onclick="openLedgerFixedForm()">'+CZI.plus+'고정비 등록</button>','');
   }
   html+='<div class="g3 ld-asset-stats" style="margin-bottom:16px">';
   html+='<div class="stat"><div class="sl">월 고정 지출</div><div class="sv" style="color:var(--red);font-size:1.2em">'+fmtMoney(total)+'</div></div>';
   html+='<div class="stat"><div class="sl">이번 달 실제 지출</div><div class="sv" style="font-size:1.2em;color:var(--accent)">'+fmtMoney(actual)+'</div></div>';
-  html+='<div class="stat"><div class="sl">이번 달 총 지출 (고정+실제)</div><div class="sv" style="font-size:1.2em">'+fmtMoney(total+actual)+'</div></div>';
+  html+='<div class="stat"><div class="sl">이번 달 총 지출 (고정+실제)</div><div class="sv" style="font-size:1.2em">'+fmtMoney((today?total:0)+actual)+'</div></div>';
   html+='</div>';
   const head=function(t,right){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px"><div class="ct">'+t+'</div>'+(right||'')+'</div>';};
   // 실제 지출 카드
@@ -15099,7 +15130,7 @@ function renderLedgerSpending(){
       html+='<div style="flex:1;min-width:0"><div style="font-size:0.88em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+nm(fi)+'</div>';
       const sub=[fi.minorCategory!==(fi.memo||'')?fi.minorCategory:'',fi.account].filter(Boolean).map(esc).join(' · ')+(fi.debtId&&ldDtGet(fi.debtId)?(fi.minorCategory!==(fi.memo||'')||fi.account?' · ':'')+'부채 관리 연결':'');
       if(sub)html+='<div style="font-size:0.74em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div>';
-      html+='</div><span style="font-size:0.72em;padding:2px 6px;border-radius:99px;white-space:nowrap;'+(done?'background:var(--s2);color:var(--t3)">나갔어요':dd===0?'background:var(--red);color:#fff">오늘':'background:var(--al);color:var(--accent)">D-'+dd)+'</span>';
+      html+='</div><span style="font-size:0.72em;padding:2px 6px;border-radius:99px;white-space:nowrap;'+(!today?'background:var(--s2);color:var(--t3)">'+Number(ldStartYm().slice(5))+'월부터':done?'background:var(--s2);color:var(--t3)">나갔어요':dd===0?'background:var(--red);color:#fff">오늘':'background:var(--al);color:var(--accent)">D-'+dd)+'</span>';
       html+='<div style="font-size:0.85em;font-weight:500;white-space:nowrap;min-width:64px;text-align:right">'+(a?'-'+fmtMoney(a):'<span style="color:var(--accent)">금액 미정</span>')+'</div>';
       html+='<button class="bi" onclick="deleteLedgerFixed('+i+')" title="삭제" style="font-size:0.75em;color:var(--t3)">✕</button></div>';
     });
@@ -15345,7 +15376,7 @@ function renderLedgerSettings(){
   html+='<div class="card" style="margin-bottom:0"><div class="ct" style="margin-bottom:14px">🎯 월간 예산 설정</div>';
   const isCzS=document.body.classList.contains('cozy'),ymS=todStr().slice(0,7),spentS={};
   if(isCzS){(LD.transactions||[]).forEach(function(tx){if(tx.type==='expense'&&tx.date.slice(0,7)===ymS)spentS[tx.majorCategory]=(spentS[tx.majorCategory]||0)+tx.amount;});
-    (LD.fixedItems||[]).forEach(function(fi){if(fi.amount&&fi.amount!=='req_input'){var k=fi.majorCategory||'고정 지출';spentS[k]=(spentS[k]||0)+(Number(fi.amount)||0);}});}
+    (ldFxOn(ymS)?(LD.fixedItems||[]):[]).forEach(function(fi){if(fi.amount&&fi.amount!=='req_input'){var k=fi.majorCategory||'고정 지출';spentS[k]=(spentS[k]||0)+(Number(fi.amount)||0);}});}
   Object.keys(cats.expense||{}).filter(c=>!c.includes('저축')&&!c.includes('투자')).forEach(function(cat){
     const b=(LD.budgets||{})[cat]||0;
     html+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">';
@@ -15435,6 +15466,9 @@ function renderLedgerSettings(){
   // 데이터 관리
   html+='<div class="card" style="margin-top:16px;margin-bottom:0">'+
     '<div class="ct" style="margin-bottom:12px">🗄️ 데이터 관리</div>'+
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;font-size:0.88em"><span>가계부 시작 월</span>'+
+      '<input type="month" class="inp" style="width:auto" value="'+esc(ldStartYm())+'" onchange="setLedgerStart(this.value)">'+
+      '<small style="color:var(--t3)">이 달 전에는 고정 지출·자동 납입이 잡히지 않아요 (자산 현황은 그대로)</small></div>'+
     '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
       '<button class="btn bp bsm" onclick="exportLedger()">📤 내보내기</button>'+
       '<label class="btn bg bsm" style="cursor:pointer">📥 가져오기<input type="file" accept=".json" style="display:none" onchange="importLedger(this)"></label>'+

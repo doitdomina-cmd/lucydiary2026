@@ -3709,7 +3709,6 @@ body.menu-font-on .sb .nav,body.menu-font-on .sb .sb-lbl,body.menu-font-on .sb-p
     </div>
     <div class="sb-sec">
       <div class="sb-lbl">Goals</div>
-      <button class="nav" title="My Goals" id="nav-life" onclick="go('life')"><span class="nav-ic" data-color="#8BBF88"></span>My Goals</button>
       <button class="nav" title="프로젝트" id="nav-projects" onclick="go('projects')"><span class="nav-ic" data-color="#F5C490"></span>Projects</button>
       <button class="nav" title="Money" id="nav-money" onclick="ledgerTab='dashboard';go('ledger')"><span class="nav-ic" data-color="#7CB9A8"></span>Money</button>
     </div>
@@ -4336,6 +4335,7 @@ function applyManage(closed){var b=document.getElementById('mg-body'),h=document
 function toggleManage(){var b=document.getElementById('mg-body');var c=!(b&&b.classList.contains('closed'));applyManage(c);try{localStorage.setItem('lucy_mg_closed',c?'1':'0');}catch(e){}}
 (function(){var c=false;try{c=localStorage.getItem('lucy_mg_closed')==='1';}catch(e){}applyManage(c);})();
 function go(p, pid, _fromPopstate){
+  if(p==='life') p='projects'; // My Goals 화면은 없앴어요 — 옛 링크는 프로젝트로
   if(p==='savings'){ledgerTab='savings';p='ledger';}
   if((pid||null)!==activePid){window._pjMgId=null;_pjdYm=null;_gdYm=null;} page=p; activePid=pid||null; if(p!=='projects') pjFilter='';
   if(p==='health'&&S.health) S.health.tab='summary';
@@ -4845,7 +4845,10 @@ function makeWishGoal(){
   var la={id:gid(),name:w.text,emoji:'',icon:'heart',color:(d&&d.ink)||COLORS[0],dday:w.dday||'',wishRef:dreamAreaId+'~'+w.id};
   if(w.photo&&String(w.photo).indexOf('http')===0)la.photo=w.photo;
   if(!S.lifeAreas)S.lifeAreas=[];S.lifeAreas.push(la);
-  save();closeDreamDlg();go('life');
+  // 꿈 하나에 프로젝트 하나를 바로 만들어 연결 (골즈 단계 없이 프로젝트로 이어짐)
+  var np={id:gid(),name:w.text,emoji:'',icon:'',desc:'',dday:w.dday||'',lifeAreaId:la.id,color:la.color,tasks:[],milestones:[],notes:'',routinized:[],links:[]};
+  if(!S.projects)S.projects=[];S.projects.push(np);
+  save();closeDreamDlg();go('projects',np.id);
 }
 function dreamAreaTitle(id){var d=DREAM_AREAS.find(function(x){return x.id===id;});if(!d)return '';var x=dreamData().areas[id];return (x&&x.title)||d.title;}
 function openDreamArea(id){dreamAreaId=id;try{localStorage.setItem('lucy_dream_area',id);}catch(e){}go('dreamArea');var m=document.getElementById('main');if(m)m.scrollTop=0;}
@@ -4890,7 +4893,7 @@ function renderDreamArea(){
       +'<div class="dma-body"><h3>'+esc(w.text)+'</h3>'+(w.desc?'<p>'+esc(w.desc)+'</p>':'')
       +(w.dday?'<div class="dma-date">'+esc(w.dday.replace(/-/g,'. '))+'</div>':'')
       +(function(){try{return mlBoxHtml(mlLinkWish(a.id,w),w.text);}catch(e){return '';}})()
-      +(function(){var la=lifeForWish(a.id,w.id);if(!la)return '';var pc=lifeProgress(la);return '<div class="dma-life"><span>▶ My Goals</span><b>'+pc+'%</b><div class="dma-life-bar"><i style="width:'+pc+'%"></i></div></div>';})()
+      +(function(){var la=lifeForWish(a.id,w.id);if(!la)return '';var pc=lifeProgress(la);return '<div class="dma-life"><span>▶ 프로젝트</span><b>'+pc+'%</b><div class="dma-life-bar"><i style="width:'+pc+'%"></i></div></div>';})()
       +'</div></button>';
   });
   var addK=dreamWishFilter!=='all'?wishKindInfo(dreamWishFilter):null;
@@ -4898,9 +4901,9 @@ function renderDreamArea(){
   h+='</div>';
   if(a.id==='love') h+=memDreamStrip();
   var linked=(S.lifeAreas||[]).filter(function(la){return lifeDreamArea(la)===a.id;});
-  h+='<div class="dma-bar dma-goals-bar"><div><div class="dm-eye">ON MY WAY</div><h2>이 꿈을 향해 가는 중</h2></div><button type="button" class="dma-golife" onclick="go(\'life\')">My Goals →</button></div>';
+  h+='<div class="dma-bar dma-goals-bar"><div><div class="dm-eye">ON MY WAY</div><h2>이 꿈을 향해 가는 중</h2></div><button type="button" class="dma-golife" onclick="go(\'projects\')">프로젝트 →</button></div>';
   if(!linked.length){
-    h+='<div class="dma-goals-empty">아직 목표로 만든 꿈이 없어요.<br>꿈 카드를 열어 <b>▶ 목표로 만들기</b>를 누르면 여기에 모여요.</div>';
+    h+='<div class="dma-goals-empty">아직 프로젝트로 만든 꿈이 없어요.<br>꿈 카드를 열어 <b>▶ 프로젝트로 만들기</b>를 누르면 여기에 모여요.</div>';
   }else{
     h+='<div class="dma-goals">'+linked.map(function(la){
       var projs=(S.projects||[]).filter(function(p){return p.lifeAreaId===la.id;});
@@ -4938,8 +4941,8 @@ function openWishForm(wid){
     +'<div id="wf-svrow" class="wc-f" style="'+(_wishDraft.saveGoal?'':'display:none;')+'"><small>목표 금액 · 만원 단위 (3억 = 30000)</small><input class="wc-in" id="wf-svt" type="number" min="0" step="100" inputmode="numeric" placeholder="예: 30000" value="'+(_wishDraft.saveTarget?Math.round(_wishDraft.saveTarget/10000):'')+'"></div>'
     +'<div class="wf-ml wc-ml">'+mlSelectHtml('wf-money',_wishDraft,false)+'</div>'
     +(w?(function(){var la=lifeForWish(dreamAreaId,w.id);return la
-        ?'<button type="button" class="wc-goal on" onclick="closeDreamDlg();goToArea(\''+la.id+'\')"><b>▶ My Goals에서 진행 중</b><span>'+lifeProgress(la)+'% · 보러 가기 →</span></button>'
-        :'<button type="button" class="wc-goal" onclick="makeWishGoal()"><b>▶ 목표로 만들기</b><span>세부 프로젝트로 쪼개서 이룰 꿈이면 My Goals에 추가해요</span></button>';})():'')
+        ?'<button type="button" class="wc-goal on" onclick="closeDreamDlg();goToArea(\''+la.id+'\')"><b>▶ 프로젝트 진행 중</b><span>'+lifeProgress(la)+'% · 보러 가기 →</span></button>'
+        :'<button type="button" class="wc-goal" onclick="makeWishGoal()"><b>▶ 프로젝트로 만들기</b><span>이 꿈을 이루는 프로젝트를 바로 만들어요</span></button>';})():'')
     +'</div>'
     +'<div class="wc-bar">'+(w?'<button type="button" class="wc-del wf-del" onclick="deleteWish()" title="삭제">삭제</button><label class="wc-big"><input type="checkbox" id="wf-done" '+(w.done?'checked':'')+'><span><i>♡</i>이뤘어요</span></label>':'<span class="wc-sp"></span>')+'<button type="button" class="wc-cancel" onclick="closeDreamDlg()">취소</button><button type="button" class="wc-save" onclick="saveWish()">저장</button></div>');
   wishDraftPhoto();
@@ -8619,7 +8622,11 @@ document.addEventListener('drop', function(e){
 });
 
 function setPjF(id){pjFilter=id;render();}
-function goToArea(areaId){pjFilter=areaId;go('projects');}
+function goToArea(areaId){ // 꿈·목표에서 오는 길: 프로젝트가 하나면 그 프로젝트로 바로, 여러 개면 그 목록으로
+  var ps=(S.projects||[]).filter(function(p){return p.lifeAreaId===areaId;});
+  if(ps.length===1){ go('projects',ps[0].id); return; }
+  go('projects'); pjFilter=areaId; render();
+}
 
 let selPjC=COLORS[0],selPjA='';
 let selEvC=COLORS[0];
@@ -8686,7 +8693,7 @@ function openPjModal(presetAid){
     '<div class="pjm">'+
       '<div class="pjm-top">'+icoBtn(selPjI,'','pjm-ibtn','pj-icons')+'<input class="pjm-name" id="pj-n" placeholder="프로젝트 이름" autocomplete="off"></div>'+icoPicker(selPjI,'pj-icons','pickPjIcon')+
       '<input class="pjm-desc" id="pj-d" placeholder="한 줄 설명 (선택)" autocomplete="off">'+
-      '<div>'+pjmSec('my goal','목표','(드림보드에서 만든 목표를 골라요)')+pjmChips(areas,selPjA,'pja-')+'</div>'+
+      '<div>'+pjmSec('my dream','꿈 연결','(드림보드에서 만든 꿈을 골라요)')+pjmChips(areas,selPjA,'pja-')+'</div>'+
       '<div>'+pjmSec('d-day','디데이','(목표 날짜가 있으면 자동으로 들어와요)')+'<input class="pjm-date" type="date" id="pj-dday" value="'+(initArea&&initArea.dday?initArea.dday:'')+'"></div>'+
       '<div>'+pjmSec('color','색상','(목표를 고르면 목표 색으로)')+pjmSwatches(selPjC,'pj-cops','pickPjC(this,this.dataset.c)')+'</div>'+
     '</div>',
@@ -8801,7 +8808,7 @@ function renderGoalDiary(aid){
   var dl=a.dday?dLeft(a.dday):null,ddTx=a.dday?(dl>0?'D-'+dl.toLocaleString():dl===0?'D-DAY':'D+'+Math.abs(dl)):'';
   var wr=a.wishRef?wishByRef(a.wishRef):null;
   // 왼쪽 장
-  var L='<div class="pjd-top"><span class="pjd-eye">Goal book'+(daId?' · '+esc(dreamAreaTitle(daId)):'')+'</span><span class="pjd-acts"><button type="button" class="pjd-back" onclick="go(\'life\')">‹ My Goals</button><button type="button" class="pjd-edit" onclick="openAreaModal(\''+aid+'\')">✎ 목표 수정</button></span></div>';
+  var L='<div class="pjd-top"><span class="pjd-eye">Project'+(daId?' · '+esc(dreamAreaTitle(daId)):'')+'</span><span class="pjd-acts"><button type="button" class="pjd-back" onclick="go(\'life\')">‹ My Goals</button><button type="button" class="pjd-edit" onclick="openAreaModal(\''+aid+'\')">✎ 목표 수정</button></span></div>';
   var side='<h4 class="gd-cap">GOAL</h4><h1 class="gd-h1">'+esc(a.name)+'</h1><div class="pjd-goal">'+(wr?'<button type="button" onclick="openDreamArea(\''+wr.area+'\')" style="--c:'+esc(a.color||'#7E9B7B')+'">♡ '+esc(wishKindInfo(wishKind(wr.w)).en)+' · '+esc(wr.w.text)+'</button>':(daId?'♡ '+esc(dreamAreaTitle(daId)):''))+(a.dday?' · <b>'+ddTx+'</b>':'')+'</div>';
   try{var _ml=mlBoxHtml(mlLinkArea(a),a.name);if(_ml)side+='<div class="pjd-ml">'+_ml+'</div>';}catch(e){}
   if(!_ml&&pjs.length){var lp=lifeProgress(a);side+='<div class="gd-big"><b>'+lp+'%</b><span>프로젝트 할 일 진행</span></div><div class="pjd-bar"><i style="width:'+lp+'%;background:'+esc(a.color||'#C9A15E')+'"></i></div>';}

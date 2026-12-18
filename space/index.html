@@ -14032,7 +14032,7 @@ function openFxMonth(id,ym){
   ov_.innerHTML='<div style="background:var(--surface);border-radius:20px;width:100%;max-width:380px;padding:22px 24px">'+
     '<div style="font-size:1.05em;font-weight:600;margin-bottom:4px">'+esc(fi.memo||fi.minorCategory||'고정 지출')+'</div>'+
     '<div style="font-size:0.8em;color:var(--t3);margin-bottom:14px">'+Number(ym.slice(5))+'월에만 바뀌어요. 매달 고정 지출은 그대로예요.'+(ov?' (원래 '+(fi.amount&&fi.amount!=='req_input'?fmtMoney(fi.amount):'금액 미정')+')':'')+'</div>'+
-    '<label class="fl">이번 달 금액 (원)</label><input class="inp" id="fxm-a" type="number" inputmode="numeric" value="'+(has?esc(String(a)):'')+'">'+
+    '<label class="fl">이번 달 금액 (원)</label><input class="inp" id="fxm-a" type="text" data-money inputmode="numeric" value="'+(has?ldMoneyFmt(a):'')+'">'+
     '<div style="display:flex;gap:8px;margin-top:16px;align-items:center">'+(ov?'<button class="btn bg" style="color:var(--red)" onclick="saveFxMonth(\''+id+'\',\''+ym+'\',true)">원래대로</button>':'')+
     '<span style="flex:1"></span><button class="btn bg" onclick="document.getElementById(\'ledger-fxm-overlay\').remove()">취소</button><button class="btn bp" onclick="saveFxMonth(\''+id+'\',\''+ym+'\')">저장</button></div></div>';
   document.body.appendChild(ov_); setTimeout(function(){var i=document.getElementById('fxm-a');if(i)i.focus();},50);
@@ -14040,7 +14040,7 @@ function openFxMonth(id,ym){
 function saveFxMonth(id,ym,reset){
   if(!LD.fixedMonthOv) LD.fixedMonthOv={};
   if(reset){ if(LD.fixedMonthOv[ym]){delete LD.fixedMonthOv[ym][id]; if(!Object.keys(LD.fixedMonthOv[ym]).length) delete LD.fixedMonthOv[ym];} }
-  else{ var v=Math.round(Number(document.getElementById('fxm-a').value)); if(!(v>=0)){return;} if(!LD.fixedMonthOv[ym]) LD.fixedMonthOv[ym]={}; LD.fixedMonthOv[ym][id]=v; }
+  else{ var v=Math.round(Number(String(document.getElementById('fxm-a').value).replace(/,/g,''))); if(!(v>=0)){return;} if(!LD.fixedMonthOv[ym]) LD.fixedMonthOv[ym]={}; LD.fixedMonthOv[ym][id]=v; }
   var o=document.getElementById('ledger-fxm-overlay'); if(o) o.remove();
   saveLedger(); render();
 }
@@ -15452,7 +15452,7 @@ function ldRefRegister(key){
   var g=function(i){return document.getElementById(i);};
   g('la-type').value=r.type; updateLedgerAssetCats(r.type);
   var sel=g('la-cat'); if(![].some.call(sel.options,function(o){return o.value===r.cat;})){var o=document.createElement('option');o.textContent=r.cat;sel.appendChild(o);} sel.value=r.cat;
-  g('la-name').value=r.name; g('la-amt').value=r.amount||''; if(r.monthly){g('la-mon').value=r.monthly;}
+  g('la-name').value=r.name; g('la-amt').value=ldMoneyFmt(r.amount||''); if(r.monthly){g('la-mon').value=r.monthly;}
   setTimeout(function(){try{g('la-amt').focus();g('la-amt').select();}catch(e){}},50);
 }
 function ldRefHide(key){ var r=(LD.refItems||[]).find(function(x){return x.key===key;}); if(r){r.done=true;saveLedger();render();} }
@@ -15477,7 +15477,7 @@ function ldAssetToProduct(id){
 // - 월 상환액은 고정지출(LD.fixedItems의 debtId)과 연결돼 가계부 지출에 한 번만 잡히고, 완제하면 고정지출에서 빠져요.
 function ldDtList(){ if(!Array.isArray(LD.debts))LD.debts=[]; return LD.debts; }
 function ldDtGet(id){ return ldDtList().find(function(d){return d.id===id;}); }
-function ldDtN(x){ if(x===''||x==null) return null; x=Number(x); return isFinite(x)?x:null; }
+function ldDtN(x){ if(x===''||x==null) return null; x=Number(String(x).replace(/,/g,'')); return isFinite(x)?x:null; }
 function ldDtK(v){ return v!=null&&v!==''; }
 var LD_DT_UNK='<span class="dt-unk">미등록</span>';
 function ldDtCounts(d){
@@ -15772,7 +15772,7 @@ function openDtPay(id,type,eid){
     '원금·이자를 나눠 적으면 남은 원금에서는 원금 부분만 빠져요. 비워 두면 잔여 원리금만 줄어요'+(ldDtK(d.rate)&&Number(d.rate)===0?' (무이자라 전액 원금으로 봐요)':'')+'.';
   openMo(tl,
     '<div class="dt-f2"><div class="fg"><label class="fl">날짜</label><input class="inp" type="date" id="dp-d" value="'+(e?e.date:todStr())+'"></div>'+
-    '<div class="fg"><label class="fl">'+(type==='payoff'?'완제 금액':'낸 금액')+' (원)</label><input class="inp" type="number" inputmode="numeric" id="dp-a" value="'+(defAmt!==''?defAmt:'')+'" placeholder="원"></div></div>'+
+    '<div class="fg"><label class="fl">'+(type==='payoff'?'완제 금액':'낸 금액')+' (원)</label><input class="inp" type="text" data-money inputmode="numeric" id="dp-a" value="'+ldMoneyFmt(defAmt!==''?defAmt:'')+'" placeholder="원"></div></div>'+
     (type!=='payoff'?'<div class="dt-f2"><div class="fg"><label class="fl">그중 원금 (선택)</label><input class="inp" type="number" inputmode="numeric" id="dp-p" value="'+(e&&ldDtK(e.principal)?e.principal:'')+'" placeholder="모르면 비워 두세요"></div>'+
       '<div class="fg"><label class="fl">그중 이자 (선택)</label><input class="inp" type="number" inputmode="numeric" id="dp-i" value="'+(e&&ldDtK(e.interest)?e.interest:'')+'" placeholder="모르면 비워 두세요"></div></div>':'')+
     '<div class="fg"><label class="fl">메모 (선택)</label><input class="inp" id="dp-n" value="'+(e?esc(e.note||''):'')+'"></div>'+
@@ -16108,7 +16108,7 @@ function openLedgerAssetForm(editId){
     '<div class="fg"><label class="fl">구분</label><select class="sel" id="la-type" onchange="updateLedgerAssetCats(this.value)"><option value="asset">자산</option><option value="liability">부채</option></select></div>'+
     '<div class="fg"><label class="fl">카테고리</label><select class="sel" id="la-cat">'+assetCats.map(c=>'<option>'+c+'</option>').join('')+'</select></div>'+
     '<div class="fg"><label class="fl">이름</label><input class="inp" id="la-name" placeholder="예: 사업용 기업은행"></div>'+
-    '<div class="fg"><label class="fl">금액 (원)</label><input type="number" class="inp" id="la-amt" placeholder="0" step="10000" inputmode="numeric"></div>'+
+    '<div class="fg"><label class="fl">금액 (원)</label><input type="text" data-money class="inp" id="la-amt" placeholder="0" inputmode="numeric"></div>'+
     '<div class="fg"><label class="fl">금리 % (선택)</label><input type="number" class="inp" id="la-rate" placeholder="3.5" step="0.1"></div>'+
     '<div class="fg"><label class="fl">만기일 (선택)</label><input type="date" class="inp" id="la-mat"></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">매달 납입·상환일 (선택)</label>'+ldPayDaySel('la-pday',0)+'</div>'+
@@ -16126,7 +16126,7 @@ function openLedgerAssetForm(editId){
   overlay.innerHTML='<div style="background:var(--surface);border-radius:8px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,.15)">'+inner+'</div>';
   overlay.addEventListener('click',function(e){if(e.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
-  if(ea){var g=function(i){return document.getElementById(i);};g('la-type').value=ea.type;updateLedgerAssetCats(ea.type);g('la-cat').value=ea.category;g('la-name').value=ea.name||'';g('la-amt').value=ea.amount||'';g('la-rate').value=ea.interestRate||'';g('la-mat').value=ea.maturityDate||'';g('la-pday').value=ea.payDay||'';if(ea.payDay>=31){var _c=g('la-pday').parentNode.querySelector('.pd-last input');if(_c){_c.checked=true;g('la-pday').readOnly=true;g('la-pday').style.opacity=.45;}}g('la-mon').value=ea.monthly||'';}
+  if(ea){var g=function(i){return document.getElementById(i);};g('la-type').value=ea.type;updateLedgerAssetCats(ea.type);g('la-cat').value=ea.category;g('la-name').value=ea.name||'';g('la-amt').value=ldMoneyFmt(ea.amount||'');g('la-rate').value=ea.interestRate||'';g('la-mat').value=ea.maturityDate||'';g('la-pday').value=ea.payDay||'';if(ea.payDay>=31){var _c=g('la-pday').parentNode.querySelector('.pd-last input');if(_c){_c.checked=true;g('la-pday').readOnly=true;g('la-pday').style.opacity=.45;}}g('la-mon').value=ea.monthly||'';}
 }
 
 let ledgerFixedEditId=null; // 고정 지출 고치기: 누른 항목 id (새로 등록이면 null)
@@ -16153,7 +16153,7 @@ function openLedgerFixedForm(editId){
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
     '<div><label class="fl">대분류</label><select class="sel" id="lf-major" onchange="changeLedgerFixedMajor(this.value)">'+majors.map(m=>opt(m,m0)).join('')+'</select></div>'+
     '<div><label class="fl">소분류</label><select class="sel" id="lf-minor">'+minors.map(m=>opt(m,ed&&ed.minorCategory)).join('')+'</select></div></div>'+
-    '<div class="fg"><label class="fl">금액 (원) <span style="color:var(--t3);font-size:0.88em">— 비워두면 금액 미정</span></label><input type="number" class="inp" id="lf-amt" placeholder="비워두면 금액 미정" step="1000" value="'+(ed&&ed.amount&&ed.amount!=='req_input'?esc(String(ed.amount)):'')+'" inputmode="numeric"></div>'+
+    '<div class="fg"><label class="fl">금액 (원) <span style="color:var(--t3);font-size:0.88em">— 비워두면 금액 미정</span></label><input type="text" data-money class="inp" id="lf-amt" placeholder="비워두면 금액 미정" value="'+(ed&&ed.amount&&ed.amount!=='req_input'?ldMoneyFmt(ed.amount):'')+'" inputmode="numeric"></div>'+
     '<div class="fg"><label class="fl">메모</label><input class="inp" id="lf-memo" placeholder="예: 오피스텔 월세" value="'+(ed?esc(ed.memo||''):'')+'"></div>'+
     '</div>'+
     '<div style="padding:0 24px 20px;display:flex;gap:8px;justify-content:flex-end">'+
@@ -16187,7 +16187,7 @@ function saveLedgerFixed(){
   const acc=document.getElementById('lf-acc')?document.getElementById('lf-acc').value:'';
   const major=document.getElementById('lf-major')?document.getElementById('lf-major').value:'';
   const minor=document.getElementById('lf-minor')?document.getElementById('lf-minor').value:'';
-  const amtVal=document.getElementById('lf-amt')?document.getElementById('lf-amt').value.trim():'';
+  const amtVal=document.getElementById('lf-amt')?document.getElementById('lf-amt').value.replace(/,/g,'').trim():'';
   const memo=(document.getElementById('lf-memo')?document.getElementById('lf-memo').value.trim():'')||major||'고정 지출';
   if(!day||isNaN(day)||day<1||day>31)return;
   const amount=amtVal?parseInt(amtVal,10):'req_input';
@@ -16215,7 +16215,7 @@ function saveLedgerAsset(){
   const type=document.getElementById('la-type').value;
   const cat=document.getElementById('la-cat').value;
   const name=document.getElementById('la-name').value.trim();
-  const amt=parseInt(document.getElementById('la-amt').value)||0;
+  const amt=parseInt(String(document.getElementById('la-amt').value).replace(/,/g,''))||0;
   const rate=parseFloat(document.getElementById('la-rate').value)||0;
   const mat=document.getElementById('la-mat').value;
   const pday=parseInt(document.getElementById('la-pday').value)||0,mon=parseInt(document.getElementById('la-mon').value)||0;
@@ -16652,7 +16652,7 @@ function openLedgerTxForm(idOrDate){
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
     '<div><label class="fl">대분류</label><select class="sel" id="otx-major" onchange="_ltxMajorChange(this.value)">'+majors.map(m=>'<option '+(m===selMajor?'selected':'')+'>'+m+'</option>').join('')+'</select></div>'+
     '<div><label class="fl">소분류</label><select class="sel" id="otx-minor">'+minors.map(m=>'<option '+(m===(tx&&tx.minorCategory||minors[0])?'selected':'')+'>'+m+'</option>').join('')+'</select></div></div>'+
-    '<div class="fg"><label class="fl">금액 (원)</label><input type="number" class="inp" id="otx-amt" value="'+(tx&&tx.amount||'')+'" step="1000" placeholder="0" inputmode="numeric"></div>'+
+    '<div class="fg"><label class="fl">금액 (원)</label><input type="text" data-money class="inp" id="otx-amt" value="'+ldMoneyFmt(tx&&tx.amount||'')+'" placeholder="0" inputmode="numeric"></div>'+
     '<div class="fg"><label class="fl">메모 (선택)</label><input class="inp" id="otx-memo" value="'+(tx&&tx.memo||'')+'" placeholder="메모"></div>'+
     '</div>'+
     '<div style="padding:0 24px 20px;display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">'+
@@ -16706,7 +16706,7 @@ function openLedgerTxFormTyped(ds, type){
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
     '<div><label class="fl">대분류</label><select class="sel" id="otx-major" onchange="_ltxMajorChange(this.value)">'+majors.map(m=>'<option '+(m===selMajor?'selected':'')+'>'+m+'</option>').join('')+'</select></div>'+
     '<div><label class="fl">소분류</label><select class="sel" id="otx-minor">'+minors.map(m=>'<option>'+m+'</option>').join('')+'</select></div></div>'+
-    '<div class="fg"><label class="fl">금액 (원)</label><input type="number" class="inp" id="otx-amt" step="1000" placeholder="0" inputmode="numeric"></div>'+
+    '<div class="fg"><label class="fl">금액 (원)</label><input type="text" data-money class="inp" id="otx-amt" placeholder="0" inputmode="numeric"></div>'+
     '<div class="fg"><label class="fl">메모 (선택)</label><input class="inp" id="otx-memo" placeholder="메모"></div>'+
     '</div>'+
     '<div style="padding:0 24px 20px;display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">'+
@@ -16764,7 +16764,7 @@ function _ltxSave(editId){
   const acc=document.getElementById('otx-acc').value;
   const major=document.getElementById('otx-major').value;
   const minor=document.getElementById('otx-minor').value;
-  const amt=parseInt(document.getElementById('otx-amt').value)||0;
+  const amt=parseInt(String(document.getElementById('otx-amt').value).replace(/,/g,''))||0;
   const memo=document.getElementById('otx-memo').value;
   if(!date||!amt)return;
   if(!LD.transactions)LD.transactions=[];

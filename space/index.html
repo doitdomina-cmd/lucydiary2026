@@ -1766,6 +1766,13 @@ hr{border:none;border-top:1px solid var(--border);margin:14px 0}
   .mcal-wrap{--mcal-dow:0.46em;--mcal-day:0.5em;--mcal-daysz:12px;--mcal-ev:0.4em;--mcal-evpad:1px 1px;--mcal-badge:0.36em;--mcal-cellh:56px;--mcal-pad:2px 2px}
 }
 .cal-cell:hover{background:var(--s2) !important;}
+.fxg{display:grid;grid-template-columns:64px 1fr auto;gap:16px;align-items:start;padding:12px 0;border-bottom:1px solid var(--border)}.fxg:last-child{border-bottom:0}
+.fxg-d{text-align:center;background:var(--cz-soft,#FBE9E4);color:var(--cz-deep,#B5675A);border-radius:14px;padding:6px 0;font-weight:700;font-size:17px}.fxg-d small{display:block;font-size:10.5px;font-weight:400}
+.fxg.fut .fxg-d{background:#EFEBE9;color:#A39A9E}.fxg.fut .fxg-t{color:#A39A9E}
+.fxg-c{display:flex;flex-wrap:wrap;gap:6px 8px;min-width:0;padding-top:2px}.fxg-c span{background:var(--s2);border-radius:99px;padding:5px 13px;font-size:13.5px;cursor:pointer}.fxg-c span i{font-style:normal;color:var(--t3);font-size:12px;margin-left:7px}.fxg-c span em{font-style:normal;font-size:10.5px;color:var(--accent);margin-left:6px}
+.fxg-t{font-size:16px;font-weight:700;color:var(--red);white-space:nowrap;padding-top:5px}
+@media(max-width:600px){.fxg{grid-template-columns:48px 1fr;gap:10px}.fxg-t{grid-column:2;padding-top:0}.fxg-d{font-size:15px}}
+
 .mini-cal-cell:hover{background:var(--s2) !important;}
 .ei{font-size:2.1429em;margin-bottom:6px}
 
@@ -14958,17 +14965,22 @@ function renderLedgerCalendar(){
   if(fixedItems.length===0){
     html+='<div class="empty">'+(ldFxOn(ym)?'고정 지출은 "지출 현황"에서 등록해요':'가계부는 '+Number(ldStartYm().slice(5))+'월부터 시작이라 그 전에는 고정 지출이 안 보여요')+'</div>';
   } else {
-    fixedItems.forEach(function(fi,i){
-      const needInput=!fi.amount||fi.amount==='req_input';
+    var fxG={},fxO=[];
+    fixedItems.slice().sort(function(x,y){return (Number(x.day)||1)-(Number(y.day)||1);}).forEach(function(fi){
       if(!fi.id)fi.id=gid(); // 예전 항목도 눌러서 고칠 수 있게
-      html+='<div title="눌러서 이번 달만 고치기" onclick="openFxMonth(\''+fi.id+'\',\''+ym+'\')" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">';
-      html+='<div style="min-width:36px;text-align:center;background:var(--s2);border-radius:6px;padding:3px 6px;font-size:0.82em;font-weight:500">'+(fi.day>=31?'말일':fi.day+'일')+'</div>';
-      html+='<div style="flex:1">';
-      html+='<div style="font-size:0.9em">'+fi.memo+'</div>';
-      html+='<div style="font-size:0.78em;color:var(--t3)">'+fi.majorCategory+' · '+fi.minorCategory+'</div></div>';
-      html+='<div style="font-size:0.88em;font-weight:500;color:'+(needInput?'var(--accent)':'var(--text)')+'">'+
-        (fi._ov?'<span style="font-size:0.7em;color:var(--accent);margin-right:6px">이번 달만</span>':'')+(needInput?'<span style="background:var(--al);color:var(--accent);padding:2px 7px;border-radius:99px;font-size:0.9em">금액 미정</span>':'-'+fmtMoney(fi.amount))+'</div>';
-      html+='</div>';
+      var k=Number(fi.day)>=31?31:(Number(fi.day)||1);
+      if(!fxG[k]){fxG[k]=[];fxO.push(k);}
+      fxG[k].push(fi);
+    });
+    fxO.forEach(function(k){
+      var g=fxG[k],sum=0,fut=!ldFxPassed(g[0],ym);
+      g.forEach(function(fi){ if(fi.amount&&fi.amount!=='req_input')sum+=Number(fi.amount)||0; });
+      html+='<div class="fxg'+(fut?' fut':'')+'"><div class="fxg-d">'+(k>=31?'말일':k)+'<small>'+(k>=31?'':'일')+'</small></div><div class="fxg-c">'+
+        g.map(function(fi){
+          var needInput=!fi.amount||fi.amount==='req_input';
+          return '<span title="눌러서 이번 달만 고치기" onclick="openFxMonth(\''+fi.id+'\',\''+ym+'\')">'+esc(fi.memo||fi.title||'고정')+
+            '<i>'+(needInput?'금액 미정':fmtMoney(fi.amount))+'</i>'+(fi._ov?'<em>이번 달만</em>':'')+'</span>';
+        }).join('')+'</div><div class="fxg-t">'+(sum?'-'+fmtMoney(sum):'')+'</div></div>';
     });
   }
   html+='</div>';

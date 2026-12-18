@@ -15,7 +15,14 @@ const nodemailer = require('nodemailer');
 admin.initializeApp();
 const ACC = [defineSecret('NAVER_ACC_1'), defineSecret('NAVER_ACC_2'), defineSecret('NAVER_ACC_3')];
 const MAIL_KEY = defineSecret('MAIL_KEY');
-const account = n => { const v = ACC[Number(n) - 1]; if (!v) return null; const [id, ...pw] = String(v.value()).split('|'); const pass = pw.join('|'); return (!id || !pass || id === 'none') ? null : { user: id.trim().replace(/@naver\.com$/i, ''), pass: pass.trim() }; };
+const account = n => { const v = ACC[Number(n) - 1]; if (!v) return null; const [id, ...pw] = String(v.value()).split('|'); const pass = pw.join('|'); return (!id || !pass || id === 'none') ? null : { user: id.trim(), pass: pass.trim() }; };
+// 아이디가 @gmail.com 이면 구글(앱 비밀번호), 아니면 예전처럼 네이버로 보낸다
+const mailServer = (id, pw) => {
+  const s = String(id).trim();
+  if (/@(gmail|googlemail)\.com$/i.test(s)) return { host: 'smtp.gmail.com', user: s, addr: s, pass: String(pw).replace(/\s+/g, '') }; // 구글은 16자리를 띄어서 보여줌
+  const user = s.replace(/@naver\.com$/i, '');
+  return { host: 'smtp.naver.com', user, addr: `${user}@naver.com`, pass: String(pw) };
+};
 
 const OPTS = { region: 'asia-northeast3', cors: true, secrets: [...ACC, MAIL_KEY], memory: '512MiB', timeoutSeconds: 120, maxInstances: 3 };
 const pdfPath = id => `submission-pdf/${String(id).replace(/[^\w-]/g, '_')}.pdf`;
@@ -52,7 +59,7 @@ exports.sendMail = onRequest(OPTS, async (req, res) => {
   if (!okKey(req)) return res.status(401).json({ ok: false, error: '열쇠가 맞지 않아요.' });
   const { workId, to, subject, html, attachName, accountNo } = req.body || {};
   const au = (req.body || {}).auth; // 앱 설정창에서 보낸 로그인 정보가 있으면 그걸 쓰고, 없으면 서버 비밀 저장소의 계정 사용
-  const acc = (au && au.user && au.pass) ? { user: String(au.user).trim().replace(/@naver\.com$/i, ''), pass: String(au.pass) } : account(accountNo);
+  const acc = (au && au.user && au.pass) ? { user: String(au.user).trim(), pass: String(au.pass) } : account(accountNo);
   if (!acc) return res.status(400).json({ ok: false, error: `계정 ${accountNo || "?"}번의 로그인 정보가 없어요. 투고하기 ⚙에서 이 계정의 아이디·비밀번호를 넣어 주세요.` });
   if (!validMail(to)) return res.status(400).json({ ok: false, error: '받는 사람 메일 주소가 올바르지 않아요.' });
   if (!subject || !String(subject).trim()) return res.status(400).json({ ok: false, error: '메일 제목이 비어 있어요.' });
@@ -65,18 +72,18 @@ exports.sendMail = onRequest(OPTS, async (req, res) => {
     const [buf] = await f.download();
     attachments.push({ filename: String(attachName || 'attachment.pdf').replace(/[\\/:*?"<>|]/g, '_'), content: buf, contentType: 'application/pdf' });
   }
-  const user = acc.user;
-  const transporter = nodemailer.createTransport({ host: 'smtp.naver.com', port: 465, secure: true, auth: { user, pass: acc.pass } });
+  const { host, user, addr, pass } = mailServer(acc.user, acc.pass);
+  const transporter = nodemailer.createTransport({ host, port: 465, secure: true, auth: { user, pass } });
   try {
     const info = await transporter.sendMail({
-      from: `"${String(req.body.fromName || user).replace(/["\r\n]/g, '')}" <${user}@naver.com>`,
+      from: `"${String(req.body.fromName || user).replace(/["\r\n]/g, '')}" <${addr}>`,
       to: String(to).trim(), subject: String(subject), html: String(html),
       text: String(html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]*>/g, ''),
       attachments
     });
-    res.json({ ok: true, id: info.messageId, accepted: info.accepted, from: `${user}@naver.com` });
+    res.json({ ok: true, id: info.messageId, accepted: info.accepted, from: addr });
   } catch (e) {
     console.error('send fail', e && e.message);
-    res.status(502).json({ ok: false, error: '네이버 메일 서버에서 보내지 못했어요: ' + ((e && e.responseCode) ? e.responseCode + ' ' : '') + ((e && e.message) || '').slice(0, 160) });
+    res.status(502).json({ ok: false, error: (host === 'smtp.gmail.com' ? '구글' : '네이버') + ' 메일 서버에서 보내지 못했어요: ' + ((e && e.responseCode) ? e.responseCode + ' ' : '') + ((e && e.message) || '').slice(0, 160) });
   }
 });

@@ -890,6 +890,7 @@ body.page-life .topbar{display:none}
 .pjd-edit:hover{opacity:.88}
 .pjd-pol{background:#fff;padding:10px 10px 38px;box-shadow:0 6px 16px rgba(60,40,20,.14);transform:rotate(-2deg);width:260px;max-width:70%;position:relative;cursor:pointer;margin-left:6px}
 .pjd-tape{position:absolute;top:-11px;left:50%;width:84px;height:22px;background:rgba(230,210,170,.72);transform:translateX(-50%) rotate(3deg)}
+.pjd-rr{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px dotted var(--pjd-bd);font-size:14px}.pjd-rr i{width:8px;height:8px;border-radius:50%;background:var(--pc);flex:none}.pjd-rr b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pjd-rr span{font-size:11px;color:var(--pjd-mute);white-space:nowrap}.pjd-rr em{margin-left:auto;font:700 12px var(--sans);color:var(--pjd-sub);font-style:normal}
 .pjd-cover{height:170px;border-radius:14px;background:center/cover no-repeat var(--pc);cursor:pointer;margin-bottom:18px}
 .pjd-ttl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pjd-ttl h1{font-size:28px;margin:0;font-weight:800;letter-spacing:-.5px;line-height:1.25}
 .pjd-dd{font:700 12px var(--sans);background:#EEE8F7;color:#7d6a9e;padding:4px 10px;border-radius:99px}
@@ -8831,6 +8832,7 @@ function renderGoalDiary(aid){
   L+='<div class="pjd-hero"><div class="pjd-pol" onclick="czPickPhoto(\'area\',\''+aid+'\')" title="사진 바꾸기"><i class="pjd-tape"></i><div class="pjd-ph" style="background-image:url(\''+esc(czAreaPhoto(a)).replace(/'/g,'%27')+'\')"></div><div class="pjd-cap">'+esc(wr?wr.w.text:a.name)+'</div></div><div class="pjd-side">'+side+'</div></div>';
   // 마일스톤 길
   var ms=a.milestones||[];
+  L+=RT;
   L+='<div class="pjd-sec"><h4>ROAD · 마일스톤 <button type="button" class="gd-add" onclick="openGoalMs(\''+aid+'\')">+ 추가</button></h4>';
   if(ms.length){var stops=ms.map(function(m,i){return {t:m.text,d:m.date,done:m.done,i:i};});if(a.dday)stops.push({t:'목표',d:a.dday,goal:1});
     L+='<div class="gd-road">'+stops.map(function(x){return '<div class="gd-st'+(x.done?' on':'')+(x.goal?' goal':'')+'"'+(x.goal?'':' onclick="togGoalMs(\''+aid+'\','+x.i+')" oncontextmenu="event.preventDefault();openGoalMs(\''+aid+'\','+x.i+')"')+' title="'+(x.goal?'':'눌러서 달성 표시 · 길게/오른쪽 클릭으로 고치기')+'"><i>'+(x.done?'✓':x.goal?'★':'')+'</i><b>'+(x.d?x.d.slice(0,4):'')+'</b><span>'+esc(x.t)+'</span>'+(x.goal?'':'<em onclick="event.stopPropagation();openGoalMs(\''+aid+'\','+x.i+')">✎</em>')+'</div>';}).join('')+'</div>';}
@@ -8903,10 +8905,10 @@ function renderPjDiary(p){
   // 노트: 진행 링 + 숫자 / 가계부 / 루틴 / 마일스톤·할 일·숫자 목표
   var st=function(lb,v,u){return '<div class="pjd-st"><em>'+lb+'</em><b>'+v+'<small>'+u+'</small></b></div>';};
   var B='';
-  if(rzs.length){B+='<div class="pjd-sec"><h4>ROUTINES · '+mo+'월</h4>'+rzs.map(function(r){
-    var ev=(S.calEvents||[]).filter(function(e){return e.rzId===r.id&&e.date.slice(0,7)===ym;}),dd=ev.filter(function(e){return S.checks[e.date]&&S.checks[e.date][r.id];}).length;
-    var dots=ev.slice(0,31).map(function(e){var ok=S.checks[e.date]&&S.checks[e.date][r.id];return '<i class="'+(ok?'on':e.date<=td?'miss':'')+'" title="'+e.date+'"></i>';}).join('');
-    return '<div class="pjv-rt"><b>'+esc(r.task||'루틴')+'</b><span>'+pjdRtLabel(r)+(r.time?' · '+esc(r.time):'')+'</span><div class="pjd-dots">'+dots+'</div><em>'+dd+'/'+ev.length+'</em></div>';}).join('')+'</div>';}
+  var RT='';
+  if(rzs.length){RT='<div class="pjd-sec"><h4>ROUTINES</h4>'+rzs.map(function(r){
+    var ev=(S.calEvents||[]).filter(function(e){return e.rzId===r.id&&e.date<=td;}),dd=ev.filter(function(e){return S.checks[e.date]&&S.checks[e.date][r.id];}).length,pc2=ev.length?Math.round(dd/ev.length*100):0;
+    return '<div class="pjd-rr"><i></i><b>'+esc(r.task||'루틴')+'</b><span>'+pjdRtLabel(r)+(r.time?' · '+esc(r.time):'')+'</span><em>'+pc2+'%</em></div>';}).join('')+'</div>';}
   var colL='',colR='';
   var open=tk.filter(function(t){return !t.done;});
   if(open.length)colR+='<div class="pjd-sec"><h4>TO DO</h4>'+open.slice(0,5).map(function(t){var i=tk.indexOf(t);return '<div class="pjd-mi" onclick="togTk(\''+pid+'\','+i+')"><i></i><span>'+esc(t.text)+'</span>'+(t.due?'<em>'+esc(t.due.slice(5).replace('-','.'))+'</em>':'')+'</div>';}).join('')+(open.length>5?'<div class="pjd-more">외 '+(open.length-5)+'개</div>':'')+'</div>';

@@ -7957,9 +7957,20 @@ function mlReadSelect(id){
 }
 
 // ═══════════ PROJECTS ═══════════
+// 프로젝트가 속한 드림 분야 (프로젝트 → 연결된 목표 → 꿈의 분야). 연결 없으면 ''
+function pjDream(p){var la=(S.lifeAreas||[]).find(function(a){return a.id===p.lifeAreaId;});return la?(lifeDreamArea(la)||''):'';}
+function pjDreamList(){
+  var out=[];
+  DREAM_AREAS.forEach(function(d,i){var l=S.projects.filter(function(p){return pjDream(p)===d.id;});if(l.length)out.push({id:d.id,title:dreamAreaTitle(d.id),photo:dreamPhotoUrl(d,i),list:l});});
+  var none=S.projects.filter(function(p){return !pjDream(p);});
+  if(none.length)out.push({id:'none',title:'꿈 연결 없음',photo:'',list:none});
+  return out;
+}
+function pjDreamPc(l){var t=0,d=0;l.forEach(function(p){var tk=p.tasks||[];t+=tk.length;d+=tk.filter(function(x){return x.done;}).length;});return t?Math.round(d/t*100):0;}
 function renderProjects(){
   const areas=S.lifeAreas||[];
-  const filteredAll=pjFilter?S.projects.filter(p=>p.lifeAreaId===pjFilter):S.projects;
+  const dreams=pjDreamList();
+  const filteredAll=pjFilter?S.projects.filter(p=>(pjDream(p)||'none')===pjFilter):S.projects;
   const filtered=filteredAll.filter(p=>!p.completed);
   const doneProjects=filteredAll.filter(p=>p.completed);
   let html='';
@@ -7969,16 +7980,16 @@ function renderProjects(){
       '<span class="pjs-ring" style="--p:'+(pc||0)+'"><span class="pjs-ph"'+(ph?' style="background-image:url(\''+esc(ph).replace(/'/g,'%27')+'\')"':'')+'>'+(ph?'':'✿')+'</span></span>'+
       '<span class="pjs-n">'+esc(label)+'</span>'+(cnt!=null?'<span class="pjs-c">'+cnt+'</span>':'')+'</button>';};
     html+='<div class="pjs"><div class="pjs-row">'+story(pjFilter==='',"setPjF('')",'','전체',0,allN)+
-      areas.map(function(a){return story(pjFilter===a.id,"setPjF('"+a.id+"')",plT(czAreaPhoto(a)),a.name,lifeProgress(a),S.projects.filter(function(p){return p.lifeAreaId===a.id;}).length);}).join('')+
+      dreams.map(function(d){return story(pjFilter===d.id,"setPjF('"+d.id+"')",d.photo?plT(d.photo):'',d.title,pjDreamPc(d.list),d.list.length);}).join('')+
       '<button type="button" class="pjs-item pjs-add" onclick="openPjModal()" title="새 프로젝트"><span class="pjs-ring"><span class="pjs-ph">+</span></span><span class="pjs-n">새 프로젝트</span></button>'+
       '</div></div>';
-    if(pjFilter){var fa=areas.find(function(a){return a.id===pjFilter;});if(fa){var fdl=fa.dday?dLeft(fa.dday):null;html+='<div class="pjs-sel"><b>'+esc(fa.name)+'</b>'+(fdl!==null?'<span>'+(fdl>0?'D-'+fdl:fdl===0?'D-DAY':'D+'+Math.abs(fdl))+'</span>':'')+'<span>진행 '+lifeProgress(fa)+'%</span><button type="button" onclick="goToArea&&go(\'life\')">My Goals →</button></div>';}}
+    if(pjFilter){var fd=dreams.find(function(d){return d.id===pjFilter;});if(fd){html+='<div class="pjs-sel"><b>'+esc(fd.title)+'</b><span>프로젝트 '+fd.list.length+'개</span><span>진행 '+pjDreamPc(fd.list)+'%</span>'+(fd.id!=='none'?'<button type="button" onclick="openDreamArea(\''+fd.id+'\')">드림 보기 →</button>':'')+'</div>';}}
   } else {
   // 상단 필터 탭 (To Do 월 탭과 동일한 인덱스 탭 스타일) — 한 줄 전체를 차지
-  html+='<div class="mtab-wrap pjtab-wrap"><div class="mtab" style="grid-template-columns:repeat('+(areas.length+1)+',minmax(0,1fr))">';
+  html+='<div class="mtab-wrap pjtab-wrap"><div class="mtab" style="grid-template-columns:repeat('+(dreams.length+1)+',minmax(0,1fr))">';
   html+='<div class="mtab-item'+(pjFilter===''?' on':'')+'" onclick="setPjF(\'\')">전체</div>';
-  areas.forEach(function(a){
-    html+='<div class="mtab-item'+(pjFilter===a.id?' on':'')+'" data-aid="'+a.id+'" onclick="setPjF(this.dataset.aid)" title="'+esc(a.name)+'">'+esc(a.name)+'</div>';
+  dreams.forEach(function(d){
+    html+='<div class="mtab-item'+(pjFilter===d.id?' on':'')+'" data-aid="'+d.id+'" onclick="setPjF(this.dataset.aid)" title="'+esc(d.title)+'">'+esc(d.title)+'</div>';
   });
   html+='</div></div>';
   // 새 프로젝트 버튼은 탭 아래 줄로
@@ -8625,7 +8636,7 @@ function setPjF(id){pjFilter=id;render();}
 function goToArea(areaId){ // 꿈·목표에서 오는 길: 프로젝트가 하나면 그 프로젝트로 바로, 여러 개면 그 목록으로
   var ps=(S.projects||[]).filter(function(p){return p.lifeAreaId===areaId;});
   if(ps.length===1){ go('projects',ps[0].id); return; }
-  go('projects'); pjFilter=areaId; render();
+  var la=(S.lifeAreas||[]).find(function(a){return a.id===areaId;}); go('projects'); pjFilter=(la&&lifeDreamArea(la))||'none'; render();
 }
 
 let selPjC=COLORS[0],selPjA='';

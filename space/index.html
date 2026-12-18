@@ -16426,13 +16426,15 @@ function renderLedgerSettings(){
   (function(){
     var ymS=todStr().slice(0,7),spentS={},fxS={},cols=['#9bb89f','#b6a2d3','#c9b076','#b5a89a','#e0907e','#8fb0d6','#d9a3b8'];
     (LD.transactions||[]).forEach(function(tx){if(tx.type==='expense'&&tx.date.slice(0,7)===ymS)spentS[tx.majorCategory]=(spentS[tx.majorCategory]||0)+tx.amount;});
-    ldFxEff(ymS).forEach(function(fi){if(fi.amount&&fi.amount!=='req_input'){var k=fi.majorCategory||'고정 지출';spentS[k]=(spentS[k]||0)+(Number(fi.amount)||0);fxS[k]=(fxS[k]||0)+(Number(fi.amount)||0);}});
+    ldFxEff(ymS).forEach(function(fi){if(fi.amount&&fi.amount!=='req_input'){var k=fi.majorCategory||'고정 지출';spentS[k]=(spentS[k]||0)+(Number(fi.amount)||0);}});
+    // 고정 지출 표시용: 가계부 시작 전 달이어도 등록해 둔 금액은 보여 줌
+    var fxOn=ldFxOn(ymS);(LD.fixedItems||[]).forEach(function(fi){var v=ldFxAmtM(fi,ymS);if(v&&v!=='req_input'){var k=fi.majorCategory||'고정 지출';fxS[k]=(fxS[k]||0)+(Number(v)||0);}});
     var list=Object.keys(cats.expense||{}).filter(function(c){return !c.includes('저축')&&!c.includes('투자');}),tb=0,ts=0;
     list.forEach(function(c){tb+=(LD.budgets||{})[c]||0;ts+=spentS[c]||0;});
     html+='<div class="lbd-sum"><div><small>총 예산</small><b>'+fmtMoney(tb)+'</b></div><div><small>이번 달 쓴 돈</small><b>'+fmtMoney(ts)+'</b></div><div><small>남은 예산</small><b'+(tb-ts<0?' class="ov"':' class="ok"')+'>'+(tb-ts<0?'-':'')+fmtMoney(Math.abs(tb-ts))+'</b></div></div><div class="lbd-g">';
     list.forEach(function(cat,i){
       var b=(LD.budgets||{})[cat]||0,sp=spentS[cat]||0,pc=b?Math.min(100,Math.round(sp/b*100)):0,col=cols[i%cols.length],over=b&&sp>b;
-      html+='<div class="lbd-c"><div class="lbd-t"><i style="background:'+col+'"></i>'+esc(cat)+(fxS[cat]?'<small class="lbd-fx">고정 지출 '+fmtMoney(fxS[cat])+' 포함</small>':'')+'</div>'+
+      html+='<div class="lbd-c"><div class="lbd-t"><i style="background:'+col+'"></i>'+esc(cat)+(fxS[cat]?'<small class="lbd-fx">고정 지출 '+fmtMoney(fxS[cat])+(fxOn?' 포함':' · '+Number(ldStartYm().slice(5))+'월부터')+'</small>':'')+'</div>'+
         '<div class="lbd-a"><input type="text" style="border:0;border-radius:0;background:transparent;box-shadow:none;padding:0" data-money inputmode="numeric" value="'+(b?ldMoneyFmt(b):'')+'" placeholder="0" onchange="setLedgerBudget(\''+String(cat).replace(/'/g,"\\'")+'\',this.value)"><span>원</span></div>'+
         '<div class="lbd-bar"><i><u style="width:'+pc+'%;background:'+(over?'var(--red)':col)+'"></u></i><small>쓴 돈 '+fmtMoney(sp)+' · '+(over?'<b class="ov">'+fmtMoney(sp-b)+' 초과</b>':(b?pc+'%':'예산 없음'))+'</small></div></div>';
     });

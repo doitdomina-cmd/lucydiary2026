@@ -2383,6 +2383,8 @@ body.theme-label.theme-label.theme-label .mt-card{--lbc:#FFFCF4 !important;backg
 .svpg-p{font-size:11.5px;font-weight:700}
 @media(max-width:600px){.svpg{grid-template-columns:repeat(2,minmax(0,1fr))}.svpg-v b{font-size:13.5px}.svpg-v{font-size:10.5px}}
 body.theme-label.theme-label.theme-label .svpg-bar{background:rgba(120,95,70,.15)}body.theme-label.theme-label.theme-label .svpg-bar i{background:var(--accent)}
+.sv-goal-set{display:inline-flex;align-items:center;gap:4px;margin-left:8px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.18);color:#fff;border-radius:99px;padding:3px 9px;font:inherit;font-size:11.5px;cursor:pointer;vertical-align:middle}
+.sv-goal-set .czi{width:12px;height:12px}.sv-goal-set:hover{background:rgba(255,255,255,.3)}
 /* 감사 일기 달력 윗줄 */
 .td-hd{display:flex;align-items:center;gap:12px;padding:14px 16px 12px;margin:0 10px;border-bottom:1px dashed var(--cz-mid,var(--border)) !important}
 .td-ic{width:38px;height:38px;flex-shrink:0;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--cz-acc,var(--accent));font-size:17px;outline:1px dashed var(--cz-mid,var(--border));outline-offset:-3px}
@@ -5902,6 +5904,7 @@ function savingsTotals(){
 // 가계부 > 저축 현황 맨 위: 사진 배너에 전체 저축 합계 (예·적금·보험 + 직접 적립 + 꿈 저축)
 function svTotalHeroHtml(){
   var s=S.savings||{},T=savingsTotals(),sb=czObj('savings','savings'),surl=sb.photo||'dream/dream-2.jpg';
+  if(s.heroGoal>0){ T.goal=s.heroGoal; T.pc=Math.min(100,Math.round(T.cur/T.goal*100)); } // 배너에서만 쓰는 목표 금액
   var dd=s.goalDate?dLeft(s.goalDate):null,rem=Math.max(0,T.goal-T.cur);
   var ym=todStr().slice(0,7),mo=(s.entries||[]).filter(function(e){return e.date&&e.date.slice(0,7)===ym;}).reduce(function(a,e){return a+(e.amount||0);},0)+(T.prMo||0);
   T.wishes.forEach(function(g){(g.w.saveEntries||[]).forEach(function(e){if(e.date&&e.date.slice(0,7)===ym)mo+=e.amount||0;});});
@@ -5912,12 +5915,25 @@ function svTotalHeroHtml(){
   return '<div class="sv-hero" style="background-image:url(\''+esc(surl).replace(/'/g,'%27')+'\')"><div class="sv-hero-in">'+
     '<div class="sv-kick">SAVING · 전체 저축 합계'+(dd!==null?' · '+(dd>0?'D-'+dd:dd===0?'D-DAY':'D+'+Math.abs(dd)):'')+'</div>'+
     '<h1>'+esc(s.goalName||'나의 저축 목표')+'</h1>'+
-    '<div class="sv-amt"><b>'+money(T.cur)+'</b>'+(T.goal?'<span>/ '+money(T.goal)+'</span>':'')+'</div>'+
+    '<div class="sv-amt"><b>'+money(T.cur)+'</b>'+(T.goal?'<span>/ '+(s.heroGoal>0?mlShort(T.goal):money(T.goal))+'</span>':'')+'<button type="button" class="sv-goal-set" onclick="openSvHeroGoal()" title="목표 금액 정하기">'+CZI.pen+(s.heroGoal>0?'':'목표 정하기')+'</button></div>'+
     (T.goal?'<div class="sv-gbar"><i style="width:'+Math.max(T.pc,2)+'%"></i></div>':'')+
-    '<div class="sv-pills">'+(T.goal?'<span class="on">'+T.pc+'% 달성</span><span>남은 금액 '+money(rem)+'</span>':'')+(mo?'<span>이번 달 +'+money(mo)+'</span>':'')+(s.goalDate?'<span>'+esc(s.goalDate.replace(/-/g,'. '))+'까지</span>':'')+'</div>'+
+    '<div class="sv-pills">'+(T.goal?'<span class="on">'+T.pc+'% 달성</span><span>남은 금액 '+(rem>=1e8?mlShort(rem):money(rem))+'</span>':'')+(mo?'<span>이번 달 +'+money(mo)+'</span>':'')+(s.goalDate?'<span>'+esc(s.goalDate.replace(/-/g,'. '))+'까지</span>':'')+'</div>'+
     (parts.length?'<div class="sv-hero-parts">'+parts.map(esc).join(' · ')+'</div>':'')+
     svPjGoalsHtml()+
     '</div><span class="cz-ph-btns"><button type="button" class="cz-ph-btn" onclick="czPickPhoto(\'savings\',\'savings\')" title="사진 바꾸기">'+CZI.cam+'</button>'+(sb.photo?'<button type="button" class="cz-ph-btn" onclick="czResetPhoto(\'savings\',\'savings\')" title="기본 사진으로">'+CZI.reset+'</button>':'')+'</span></div>';
+}
+function openSvHeroGoal(){
+  var s=S.savings||(S.savings={}),T=savingsTotals();
+  openMo('저축 목표 금액',
+    '<div class="fg"><label class="fl">목표 금액 <small style="color:var(--t3)">— 예: 10억, 2억 5천만, 300000000</small></label><input class="inp" id="svhg" value="'+(s.heroGoal>0?mlShort(s.heroGoal).replace(/원$/,''):'')+'" placeholder="예: 10억" oninput="var v=mlKoAmt(this.value)||Math.round(parseFloat(this.value.replace(/,/g,\'\'))||0);document.getElementById(\'svhg-p\').textContent=v>0?(v.toLocaleString(\'ko-KR\')+\'원\'):\'\'"><div id="svhg-p" style="font-size:0.85em;color:var(--t2);margin-top:6px">'+(s.heroGoal>0?s.heroGoal.toLocaleString('ko-KR')+'원':'')+'</div></div>'+
+    '<div style="font-size:0.8em;color:var(--t3)">이 배너에서만 쓰는 목표예요. 비우고 저장하면 상품 만기 예상 합계('+money(T.goal)+')로 돌아가요.</div>',
+    '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="saveSvHeroGoal()">저장</button>');
+  setTimeout(function(){var e=document.getElementById('svhg');if(e)e.focus();},50);
+}
+function saveSvHeroGoal(){
+  var raw=(document.getElementById('svhg').value||'').trim(),v=raw?(mlKoAmt(raw)||Math.round(parseFloat(raw.replace(/,/g,''))||0)):0;
+  if(raw&&!(v>0)){ document.getElementById('svhg').focus(); return; }
+  if(!S.savings) S.savings={}; S.savings.heroGoal=v>0?v:0; save(); closeMo(); render();
 }
 // 배너 안: 가계부 돈과 이어진 프로젝트 목표 카드 (자산 목표·신규 저축·내 집 마련 등)
 function svPjGoalsHtml(){

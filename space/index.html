@@ -1932,6 +1932,7 @@ body.cozy .pb[style*="var(--green)"]{background:#A9C2A6 !important}
 .pr-bar{height:7px;border-radius:99px;background:rgba(0,0,0,.07);overflow:hidden}.pr-bar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
 .pr-pct{display:flex;justify-content:space-between;font-size:0.76em;color:var(--t3)}.pr-pct b{color:var(--accent)}
 .pr-facts{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:0.84em}.pr-facts b{font-weight:500}
+.pr-kinds{display:flex;flex-wrap:wrap;gap:6px}.pr-kc{border:1px solid var(--border);background:var(--surface);color:var(--t2,var(--text));border-radius:99px;padding:7px 13px;font-size:0.84em;cursor:pointer}.pr-kc.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .pr-auto,.pr-chk{display:flex;align-items:center;gap:6px;font-size:0.82em;flex-wrap:wrap}.pr-auto small{color:var(--t3);margin-left:auto}.pr-chk{margin:6px 0}
 .pr-memo{font-size:0.76em;color:var(--t3)}
 .pr-hist summary{cursor:pointer;font-size:0.8em;color:var(--t2)}.pr-hr{display:flex;align-items:center;gap:6px;font-size:0.76em;padding:4px 0;border-top:1px dashed rgba(0,0,0,.08)}
@@ -15144,16 +15145,13 @@ function openPrForm(id){
   var p=id?ldPrGet(id):null,v=function(k,d){return p&&p[k]!=null&&p[k]!==''?esc(String(p[k])):(d||'');};
   var kind=p?p.kind:'installment',o2=function(o){return '<option value="'+o[0]+'"'+(o[0]===kind?' selected':'')+'>'+o[1]+'</option>';};
   openMo(p?'상품 고치기':'저축 상품 추가',
+    '<div class="fg"><label class="fl">종류</label><input type="hidden" id="pr-k" value="'+kind+'"><div class="pr-kinds">'+[['installment','적금'],['deposit','정기예금'],['insurance','저축 보험'],['stock','주식 · ETF'],['pension','연금저축펀드'],['isa','ISA']].map(function(o){return '<button type="button" class="pr-kc'+(o[0]===kind?' on':'')+'" data-k="'+o[0]+'" onclick="prPickKind(\''+o[0]+'\')">'+o[1]+'</button>';}).join('')+'</div></div>'+
     '<div class="fg"><label class="fl">상품 이름</label><input class="inp" id="pr-n" value="'+v('name')+'" placeholder="예: 여행 적금"></div>'+
-    '<div class="fg"><label class="fl">종류</label><select class="sel" id="pr-k" onchange="prKindRows(this.value)">'+
-      '<optgroup label="예·적금">'+[['installment','적금'],['deposit','정기예금']].map(o2).join('')+'</optgroup>'+
-      '<optgroup label="저축 보험">'+[['insurance','저축 보험 (납입원금)']].map(o2).join('')+'</optgroup>'+
-      '<optgroup label="주식 · ETF">'+[['stock','주식 · ETF 계좌'],['pension','연금저축펀드 (연저펀)'],['isa','ISA']].map(o2).join('')+'</optgroup></select></div>'+
     '<div class="fg"><label class="fl"><span id="pr-bl">'+(LD_PR_INV[kind]?'넣은 원금 (원)':'현재 저축액 (원)')+'</span> <small style="color:var(--t3)">— 실제 금액으로 고쳐도 돼요</small></label><input class="inp" type="text" data-money id="pr-b" inputmode="numeric" value="'+ldMoneyFmt(p?ldPrBal(p):'')+'"></div>'+
     '<div id="pr-invrow" style="display:'+(LD_PR_INV[kind]?'':'none')+'"><div class="fg"><label class="fl">지금 평가금액 (원) <small style="color:var(--t3)">— 증권사 앱에 보이는 금액, 가끔 고쳐 주면 돼요</small></label><input class="inp" type="text" data-money id="pr-v" inputmode="numeric" value="'+ldMoneyFmt(p&&p.value?ldPrVal(p):'')+'" placeholder="비우면 원금으로 계산"></div></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">금리 %</label><input class="inp" type="number" step="0.01" id="pr-r" value="'+v('rate')+'"></div>'+
     '<div class="fg"><label class="fl">목표 금액 (선택)</label><input class="inp" type="text" data-money id="pr-t" inputmode="numeric" value="'+ldMoneyFmt(p&&p.target?p.target:'')+'" placeholder="비우면 만기 예상"></div></div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">개설·계약일</label><input class="inp" type="date" id="pr-o" value="'+v('openDate')+'"></div>'+
+    '<div id="pr-dtrow" style="display:'+(LD_PR_INV[kind]?'none':'grid')+';grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">개설·계약일</label><input class="inp" type="date" id="pr-o" value="'+v('openDate')+'"></div>'+
     '<div class="fg"><label class="fl">만기일</label><input class="inp" type="date" id="pr-m" value="'+v('maturityDate')+'"></div></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">월 납입액</label><input class="inp" type="text" data-money id="pr-mo" inputmode="numeric" value="'+ldMoneyFmt(p&&p.monthly?p.monthly:'')+'" placeholder="없으면 비워요"></div>'+
     '<div class="fg"><label class="fl">납입일 (매월)</label>'+ldPayDaySel('pr-d',p?p.payDay:0)+'</div></div>'+
@@ -15163,7 +15161,9 @@ function openPrForm(id){
     '<div class="fg" style="margin-top:8px"><label class="fl">메모</label><input class="inp" id="pr-memo" value="'+v('memo')+'"></div>',
     (p?'<button class="btn bg" style="margin-right:auto;color:var(--red)" onclick="delPr(\''+p.id+'\')">삭제</button>':'')+'<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="savePr(\''+(p?p.id:'')+'\')">저장</button>');
 }
+function prPickKind(k){ var h=document.getElementById('pr-k'); if(h) h.value=k; document.querySelectorAll('.pr-kc').forEach(function(b){b.classList.toggle('on',b.dataset.k===k);}); prKindRows(k); }
 function prKindRows(k){ var g=function(i){return document.getElementById(i);};
+  if(g('pr-dtrow')) g('pr-dtrow').style.display=LD_PR_INV[k]?'none':'grid';
   if(g('pr-insrow')) g('pr-insrow').style.display=k==='insurance'?'':'none';
   if(g('pr-invrow')) g('pr-invrow').style.display=LD_PR_INV[k]?'':'none';
   if(g('pr-bl')) g('pr-bl').textContent=LD_PR_INV[k]?'넣은 원금 (원)':'현재 저축액 (원)'; }
@@ -15174,7 +15174,7 @@ function savePr(id){
   if(!p){ p={id:gid(),hist:[],autoDone:{}}; ldPrList().push(p); }
   var nb=Math.round(num('pr-b')),ob=isNew?0:ldPrBal(p);
   var wasAuto=!!p.autoPay;
-  Object.assign(p,{name:name,kind:g('pr-k').value,rate:num('pr-r'),target:Math.round(num('pr-t')),openDate:g('pr-o').value,maturityDate:g('pr-m').value,
+  Object.assign(p,{name:name,kind:g('pr-k').value,rate:num('pr-r'),target:Math.round(num('pr-t')),openDate:LD_PR_INV[g('pr-k').value]?'':g('pr-o').value,maturityDate:LD_PR_INV[g('pr-k').value]?'':g('pr-m').value,
     monthly:Math.round(num('pr-mo')),payDay:Math.round(num('pr-d'))||0,autoPay:g('pr-a').checked,newSave:true,memo:g('pr-memo').value.trim()});
   if(p.kind==='insurance'){ p.totalCount=Math.round(num('pr-tc'))||0; p.paidCount=Math.round(num('pr-pc'))||0; }
   if(LD_PR_INV[p.kind]){ var nv=Math.round(num('pr-v')),cv=isNew?0:ldPrVal(p); if(!(nv>0)){ p.value=0; p.valueAt=''; } else if(nv!==cv||!p.value){ p.value=nv; p.valueAt=todStr(); } }

@@ -16544,9 +16544,11 @@ async function loadRoyaltyFromFirebase(){
 
     // 선인세: 인세 앱의 작품별 '선인세 입금 내역'(w.advances = [{id,date,amount}])도 그 달 monthlyData 칸에
     // 더해져 있으므로, 그만큼 인세에서 빼서 실제로 들어온 날짜의 별도 수입 항목으로 만든다.
+    // 필명: 인세 앱의 작품별 필명(웹툰 관리·작품 관리의 penName)을 따라 필명별로 나눠 기록
+    const penOf=function(id){return String((((state.webtoonManage||{})[id]||{}).penName)||(((state.workManage||{})[id]||{}).penName)||'').trim();};
     const royalty={};
     Object.keys(monthlyData).forEach(function(ym){
-      const pubTotals={};
+      const pubTotals={},pubMeta={};
       const advItems=[];
       Object.entries(monthlyData[ym]||{}).forEach(function(entry){
         const workId=entry[0];
@@ -16561,15 +16563,17 @@ async function loadRoyaltyFromFirebase(){
           const amt=Number(a.amount)||0;
           if(!amt)return;
           const dd=String(a.date).slice(8,10);
-          advItems.push({publisher:pub,isAdv:true,title:w.title,advKey:workId+'|'+(a.id||a.date),amount:amt,paymentDay:dd?String(Number(dd)):''});
+          advItems.push({publisher:pub,pen:penOf(workId),isAdv:true,title:w.title,advKey:workId+'|'+(a.id||a.date),amount:amt,paymentDay:dd?String(Number(dd)):''});
           amount-=amt;
         });
-        pubTotals[pub]=(pubTotals[pub]||0)+amount;
+        const pen=penOf(workId),key=pub+'\u0001'+pen;
+        pubTotals[key]=(pubTotals[key]||0)+amount;pubMeta[key]={publisher:pub,pen:pen};
       });
       const items=Object.keys(pubTotals)
-        .filter(function(pub){return pubTotals[pub]!==0;})
-        .map(function(pub){
-          return {publisher:pub,amount:pubTotals[pub],paymentDay:(publisherData[pub]||{}).paymentDay||''};
+        .filter(function(key){return pubTotals[key]!==0;})
+        .map(function(key){
+          const m=pubMeta[key];
+          return {publisher:m.publisher,pen:m.pen,amount:pubTotals[key],paymentDay:(publisherData[m.publisher]||{}).paymentDay||''};
         })
         .concat(advItems);
       if(items.length)royalty[ym]=items;
@@ -16619,13 +16623,13 @@ function previewRoyalty(ym){
   const items=royalty[ym];
   const prev=document.getElementById('roy-preview');
   if(!prev)return;
-  let html='<div style="font-size:0.82em;color:var(--t3);margin-bottom:8px">등록될 수입 내역 (출판사별 입금일에 등록 · 선인세는 실제 입금일에 따로 등록)</div>';
+  let html='<div style="font-size:0.82em;color:var(--t3);margin-bottom:8px">등록될 수입 내역 (필명별로 · 출판사 입금일에 등록 · 선인세는 실제 입금일에 따로 등록)</div>';
   let total=0;
   items.forEach(function(item){
     const day=item.paymentDay==='말일'?'말일':item.paymentDay?item.paymentDay+'일':'?';
     html+='<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.88em">';
     const advTag=item.isAdv?' <span style="font-size:0.8em;font-weight:600;color:var(--primary,var(--accent));margin-left:4px">선인세</span><span style="color:var(--t3);font-size:0.85em;margin-left:4px">'+item.title+'</span>':'';
-    html+='<span><span style="color:var(--t3);margin-right:6px">'+day+'</span>'+item.publisher+advTag+'</span>';
+    html+='<span><span style="color:var(--t3);margin-right:6px">'+day+'</span>'+(item.pen?'<b style="font-weight:600">'+item.pen+'</b><span style="color:var(--t3);font-size:0.85em;margin-left:4px">'+item.publisher+'</span>':item.publisher)+advTag+'</span>';
     html+='<span style="font-weight:500">'+new Intl.NumberFormat('ko-KR').format(item.amount)+'원</span>';
     html+='</div>';
     total+=item.amount;
@@ -16658,8 +16662,16 @@ function importRoyaltyMonth(){
     if(!LD.transactions)LD.transactions=[];
 
     // 같은 달 같은 출판사 정산(선인세는 같은 선인세 건)이 있으면 금액/날짜 업데이트, 없으면 새로 추가
+    const rKey=item.publisher+'|'+(item.pen||'');
+    // 예전(필명 나누기 전)에 출판사 합계로 한 건 등록해 둔 정산은 지우고 필명별로 다시 등록
+    if(!item.isAdv){
+      const before=LD.transactions.length;
+      LD.transactions=LD.transactions.filter(function(t){return !(t._royalty&&!t._royaltyAdv&&!t._royaltyKey&&t.date.slice(0,7)===ym&&t.memo&&t.memo.includes(item.publisher));});
+      if(item.pen&&LD.transactions.length<before)updated++;
+    }
     const dupIdx=(LD.transactions).findIndex(function(t){
       if(item.isAdv)return t._royaltyAdv&&t._advKey===item.advKey;
+      if(t._royaltyKey)return t._royaltyKey===rKey&&t.date.slice(0,7)===ym&&!t._royaltyAdv;
       return t.date.slice(0,7)===ym&&t.memo&&t.memo.includes(item.publisher)&&t._royalty&&!t._royaltyAdv;
     });
     if(dupIdx>-1){
@@ -16677,10 +16689,11 @@ function importRoyaltyMonth(){
       date:dateStr,
       account:(LD.accounts&&LD.accounts[0])||'사업용 기업은행',
       majorCategory:'인세 수익',
-      minorCategory:item.publisher,
+      minorCategory:item.pen||item.publisher,
       amount:item.amount,
-      memo:item.isAdv?(item.publisher+' 선인세 · '+item.title):(item.publisher+' '+ym.replace('-','년 ')+'월 정산'),
+      memo:item.isAdv?((item.pen||item.publisher)+' 선인세 · '+item.title):((item.pen?item.pen+' · ':'')+item.publisher+' '+ym.replace('-','년 ')+'월 정산'),
       _royalty:true,
+      _royaltyKey:item.isAdv?undefined:rKey,
       _royaltyAdv:item.isAdv?true:undefined,
       _advKey:item.isAdv?item.advKey:undefined
     });
@@ -16692,8 +16705,9 @@ function importRoyaltyMonth(){
   if(!LD.categories.income)LD.categories.income={'인세 수익':[],'기타 수익':['외주/강연','이자/투자','기타']};
   if(!LD.categories.income['인세 수익'])LD.categories.income['인세 수익']=[];
   items.forEach(function(item){
-    if(!LD.categories.income['인세 수익'].includes(item.publisher)){
-      LD.categories.income['인세 수익'].push(item.publisher);
+    var cn=item.pen||item.publisher;
+    if(!LD.categories.income['인세 수익'].includes(cn)){
+      LD.categories.income['인세 수익'].push(cn);
     }
   });
 

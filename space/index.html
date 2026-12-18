@@ -15136,6 +15136,23 @@ function ldPrTarget(p){
   if(!ldPrIns(p)&&p.monthly>0&&p.maturityDate) return {v:ldPrBal(p)+ldPrLeftPays(p)*p.monthly,auto:true};
   return null;
 }
+// 예상 만기액(세후): 예·적금만. 이자소득세 15.4% 떼고, 단리 기준 대략 계산
+function ldPrMatAmt(p){
+  if(ldPrGroup(p)!=='dep'||!(p.rate>0)||!p.maturityDate) return null;
+  var r=p.rate/100,mat=p.maturityDate,t=todStr(),open=p.openDate||'',bal=ldPrBal(p),gross=0,P=bal;
+  var days=function(a,b){return Math.max(0,Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5));};
+  if(p.kind==='installment'&&p.monthly>0){
+    P=bal+ldPrLeftPays(p)*p.monthly;
+    var tot=open?days(open,mat):0;
+    if(ldPrWk(p)){ var w=tot?Math.max(1,Math.round(tot/7)):Math.max(1,Math.round(P/p.monthly)); gross=P*r*(w+1)/104; }
+    else { var n=open?Math.max(1,ldMonthsBetween(open,mat)):Math.max(1,Math.round(P/p.monthly)); gross=P*r*(n+1)/24; }
+  } else {
+    if(mat<=t&&!open) return null;
+    gross=bal*r*days(open&&open<t?open:t,mat)/365;
+  }
+  var netInt=Math.round(gross*(1-0.154));
+  return {principal:P,gross:Math.round(gross),netInt:netInt,net:Math.round(P+netInt)};
+}
 function ldPrLeftTxt(date){
   if(!date) return '-';
   var d=dLeft(date); if(d<0) return '만기 지남';
@@ -15980,7 +15997,7 @@ function ldPrCardHtml(p,i){
     '<div class="lc-panel'+(op?' on':'')+'" id="lcp-'+k+'">'+
       '<div class="lc-rows">'+(inv?row('평가금액 기준일',p.valueAt?p.valueAt.replace(/-/g,'.'):'아직 안 적음'):row('금리',p.rate?p.rate+'%':'-'))+row(ins?'계약일':'개설일',p.openDate?p.openDate.replace(/-/g,'.'):'-')+
         (ins?'':row('만기일',p.maturityDate?p.maturityDate.replace(/-/g,'.'):'-'))+row('납입일',p.monthly?ldPrPayDayLabel(p):'-')+
-        (tg?row(tg.auto?(ins?'총 납입 예정 원금':'만기 예상 원금'):'목표 금액',fmtMoney(tg.v)):'')+'</div>'+
+        (tg?row(tg.auto?(ins?'총 납입 예정 원금':'만기 예상 원금'):'목표 금액',fmtMoney(tg.v)):'')+(function(){var mt=ldPrMatAmt(p);return mt?row('예상 만기액 (세후)',fmtMoney(mt.net)+' <small style="color:var(--t3);font-weight:400">이자 +'+fmtMoney(mt.netInt)+'</small>'):'';})()+'</div>'+
       (p.monthly>0?'<label class="pr-auto lc-auto"><input type="checkbox"'+(p.autoPay?' checked':'')+' onchange="togglePrAuto(\''+p.id+'\',this.checked)"> 자동 납입 기록'+
         '<small>'+(st==='mat'?'만기 지나 멈춤 · 원금은 그대로':st==='done'?'납입 완료 · 멈춤':act?'납입일이 지나면 예정 납입액으로 쌓여요':p.autoPay?'':'꺼짐')+'</small></label>':'')+
       (p.memo?'<div class="pr-memo">'+esc(p.memo)+'</div>':'')+

@@ -16162,7 +16162,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
 
             works.forEach(w => {
                 const totalProfit = getCumulativeWorkData(w.id).totalProfit;
-                const showWebtoonBadge = w.hasWebtoon;
+                const showWebtoonBadge = isWebtoonized(w);
                 const dateDisplay = getPendingLabel(w);
                 const genreColor = getGenreColor(w.genre);
 
@@ -20030,6 +20030,15 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         // 웹툰 관리 목록·작품 선택 목록·월별 정산 표에서는 빠진다. 제목 뒤에 ' (계파)'를 붙여서
         // 나중에 같은 제목으로 다시 등록해도 다른 작품으로 따로 관리된다.
         const CONTRACT_BROKEN_SUFFIX = ' (계파)';
+        // 원작이 '웹툰화'됐는지: 작품 등록에 같은 제목의 웹툰이 지금 있고(계약 파기 아님) 있을 때만.
+        // (원작에 남는 hasWebtoon 표시는 웹툰을 파기·삭제해도 안 지워져서 보지 않는다)
+        function isWebtoonized(w) {
+            if (!w) return false;
+            const isWt = x => x.genre && x.genre.includes('웹툰');
+            if (isWt(w)) return false;
+            const key = t => String(t || '').trim().replace(/\s*\(계파\)$/, '');
+            return masterWorks.some(x => x.id !== w.id && isWt(x) && !x.contractBroken && key(x.title) === key(w.title));
+        }
         function toggleWebtoonContractBroken(cb) {
             const w = masterWorks.find(x => x.id === currentWebtoonManageWorkId);
             if (!w) { cb.checked = false; return; }
@@ -20354,7 +20363,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             ].join('');
             const bodyBg = (workManageCardSettings.differentiatePublished && published) ? workManageCardSettings.publishedColor : 'transparent';
             return `<div onclick="openWorkManageModal('${w.id}')" data-gtone="${gmTone(w.genre)}" data-gv="${gvKey(w.genre)}" data-gi="${Math.max(0, genreList.findIndex(g => g.name === w.genre))}" data-genre="${String(w.genre || '').replace(/"/g, '')}" class="gq rounded-xl border border-slate-200 p-4 cursor-pointer relative">
-                    <div class="gq-head"><h4 title="${esc(w.title)}">${esc(w.title)}</h4>${w.hasWebtoon ? '<i class="gq-wt" title="웹툰화 됨">W</i>' : ''}</div>
+                    <div class="gq-head"><h4 title="${esc(w.title)}">${esc(w.title)}</h4>${isWebtoonized(w) ? '<i class="gq-wt" title="웹툰화 됨">W</i>' : ''}</div>
                     <div class="gq-who">${info.penName ? `<span class="gq-pen">${esc(info.penName)}</span>` : '<span></span>'}${dday}</div>
                     <div class="gq-body" style="background-color:${bodyBg}">
                         <div class="gq-road">${road}</div>
@@ -20395,7 +20404,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                             ${penName}
                             <div class="text-[13px] whitespace-nowrap shrink-0">${launchInline}${workManageDateDisplayHTML(w)}</div>
                         </div>`;
-            const webtoonBadge = w.hasWebtoon ? `<span class="w-[18px] h-[18px] rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0" style="background-color:rgba(236,72,153,0.75)" title="웹툰화 됨">W</span>` : '';
+            const webtoonBadge = isWebtoonized(w) ? `<span class="w-[18px] h-[18px] rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0" style="background-color:rgba(236,72,153,0.75)" title="웹툰화 됨">W</span>` : '';
             let headerBlock;
             if (barStyle === 'full') {
                 headerBlock = `<div class="mb-1 pb-1.5 -mx-4 -mt-4 px-4 pt-4 rounded-t-xl" style="background-color:${penRowBg}">
@@ -22258,11 +22267,9 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         function openWebtoonSubWorkPicker() {
             const alreadyIds = Object.keys(webtoonSubs);
             const genreOrder = ['BL 장편', '현로 장편', '현로 초단', 'BL 초단'];
-            const filtered = masterWorks.filter(w => !alreadyIds.includes(w.id) && !(w.genre && w.genre.includes('웹툰')) && !w.hasWebtoon);
-            filtered.sort((a, b) => {
-                const ai = genreOrder.indexOf(a.genre), bi = genreOrder.indexOf(b.genre);
-                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
-            });
+            const filtered = masterWorks.filter(w => !alreadyIds.includes(w.id) && !(w.genre && w.genre.includes('웹툰')) && !isWebtoonized(w));
+            // 출간일 순 (이른 것부터). 출간일이 없는 작품은 맨 뒤
+            filtered.sort((a, b) => (a.publishDate || '9999').localeCompare(b.publishDate || '9999') || String(a.title || '').localeCompare(String(b.title || ''), 'ko'));
             if (!filtered.length) { alert('추가할 수 있는 작품이 없습니다.\n(이미 모든 작품이 추가되었거나 등록된 작품이 없어요.)'); return; }
 
             const genres = ['전체', ...genreOrder.filter(g => filtered.some(w => w.genre === g))];
@@ -22274,19 +22281,22 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 .map(w => `<option value="${w.id}">[${w.genre || '기타'}] ${w.title}</option>`).join('');
 
             const tabsHtml = allGenres.map((g, i) => 
-                `<button onclick="wsub_filterGenre('${g}')" id="wsub-tab-${i}" class="wsub-genre-tab px-3 py-1 rounded-lg text-xs font-bold transition-all ${i===0?'text-white':'text-slate-500 bg-slate-100 hover:bg-slate-200'}" ${i===0?`style="background:var(--primary)"`:''}>${g}</button>`
+                `<button onclick="wsub_filterGenre('${g}')" data-genre="${g}" id="wsub-tab-${i}" class="wsub-genre-tab px-3 py-1 rounded-lg text-xs font-bold transition-all ${i===0?'text-white':'text-slate-500 bg-slate-100 hover:bg-slate-200'}" ${i===0?`style="background:var(--primary)"`:''}>${g} <span class="ml-0.5">${g === '전체' ? filtered.length : filtered.filter(w => (w.genre || '기타') === g).length}</span></button>`
             ).join('');
 
             const div = document.createElement('div');
             div.id = 'wsub-picker-overlay';
             div.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:9999;display:flex;align-items:center;justify-content:center;';
-            div.innerHTML = `<div style="background:white;border-radius:1rem;padding:1.5rem;width:380px;box-shadow:0 20px 60px rgba(0,0,0,0.2)">
-                <p class="font-bold text-slate-700 mb-3 flex items-center gap-2"><i class="fa-solid fa-book text-fuchsia-500"></i> 작품 선택</p>
+            div.innerHTML = `<div class="modal-content bg-white rounded-2xl shadow-2xl" style="width:min(600px, 94vw);max-width:94vw;padding:1.5rem 1.75rem;transform:none;">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-slate-700 text-lg flex items-center gap-2"><i class="fa-solid fa-book text-fuchsia-500"></i> 작품 선택</h3>
+                    <button onclick="document.getElementById('wsub-picker-overlay').remove()" class="text-slate-400 hover:text-slate-600 px-1" title="닫기"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
                 <div class="flex flex-wrap gap-1.5 mb-3">${tabsHtml}</div>
-                <select id="wsub-work-picker" class="w-full p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none"><option value="">선택하세요</option>${renderOpts('전체')}</select>
-                <div class="flex gap-2 mt-4">
-                    <button onclick="document.getElementById('wsub-picker-overlay').remove()" class="flex-1 py-2.5 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 text-sm">취소</button>
-                    <button onclick="confirmWebtoonSubWork()" class="flex-1 py-2.5 rounded-xl font-bold text-white text-sm" style="background:var(--primary)">추가</button>
+                <select id="wsub-work-picker" class="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 text-sm outline-none"><option value="">선택하세요</option>${renderOpts('전체')}</select>
+                <div class="flex justify-end gap-2 mt-5">
+                    <button onclick="document.getElementById('wsub-picker-overlay').remove()" class="px-5 py-2.5 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 text-sm">취소</button>
+                    <button onclick="confirmWebtoonSubWork()" class="px-7 py-2.5 rounded-xl font-bold text-white text-sm" style="background:var(--primary)">추가</button>
                 </div>
             </div>`;
             document.body.appendChild(div);
@@ -22298,7 +22308,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     btn.classList.remove('text-white');
                     btn.classList.add('text-slate-500', 'bg-slate-100');
                 });
-                const active = [...document.querySelectorAll('.wsub-genre-tab')].find(b => b.textContent.trim() === genre);
+                const active = [...document.querySelectorAll('.wsub-genre-tab')].find(b => b.dataset.genre === genre);
                 if (active) { active.style.background = primary; active.classList.add('text-white'); active.classList.remove('text-slate-500', 'bg-slate-100'); }
                 const sel = document.getElementById('wsub-work-picker');
                 sel.innerHTML = `<option value="">선택하세요</option>${renderOpts(genre)}`;
@@ -22614,7 +22624,12 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const sent = new Set((Array.isArray(webtoonSubs[wid]) ? webtoonSubs[wid] : []).map(e => e.studio));
             const base = [...submissions].filter(x => x.studio), subs = base.filter(x => all || !sent.has(x.studio)).sort((a, b) => a.studio.localeCompare(b.studio, 'ko'));
             const cur = sel.value;
-            sel.innerHTML = `<option value="">출판사를 선택하세요 (${subs.length}곳)</option>` + subs.map(x => `<option value="${x.id}">${x.studio.replace(/</g, '&lt;')}${x.email ? '' : ' (메일 주소 없음)'}</option>`).join('');
+            const opt = x => `<option value="${x.id}">${x.studio.replace(/</g, '&lt;')}${x.email ? '' : ' (메일 주소 없음)'}</option>`;
+            // 출판사에 체크해 둔 장르에 이 작품 장르가 있는 곳을 먼저, 줄 하나 긋고 나머지
+            const wg = (masterWorks.find(w => w.id === wid) || {}).genre || '';
+            const fits = x => !!wg && (Array.isArray(x.genres) ? x.genres : (x.genre ? [x.genre] : [])).includes(wg);
+            const top = subs.filter(fits), rest = subs.filter(x => !fits(x));
+            sel.innerHTML = `<option value="">출판사를 선택하세요 (${subs.length}곳)</option>` + top.map(opt).join('') + (top.length && rest.length ? '<option disabled value="__sep">──────────────</option>' : '') + rest.map(opt).join('');
             if (subs.some(x => x.id === cur)) sel.value = cur;
             const hid = base.filter(x => sent.has(x.studio)).length, h = document.getElementById('sm-studio-hint');
             if (h) h.textContent = all ? '' : (hid ? `(이미 보낸 ${hid}곳 숨김)` : '');

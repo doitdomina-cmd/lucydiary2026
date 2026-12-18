@@ -7345,8 +7345,34 @@ function openAreaModal(id){
       '<select class="sel" id="ar-wish"><option value="">연결 안 함</option>'+DREAM_AREAS.map(function(d){var x=dreamData().areas[d.id];var ws=(x&&x.wants)||[];return '<optgroup label="'+esc(dreamAreaTitle(d.id))+'"><option value="area:'+d.id+'"'+(a&&!a.wishRef&&a.dreamArea===d.id?' selected':'')+'>✿ '+esc(dreamAreaTitle(d.id))+' (꿈 카드 전체)</option>'+ws.map(function(w){var r=d.id+'~'+w.id;return '<option value="'+r+'"'+(a&&a.wishRef===r?' selected':'')+'>'+wishKindInfo(wishKind(w)).en+' · '+esc(w.text)+'</option>';}).join('')+'</optgroup>';}).join('')+'</select></div>'+
     mlSelectHtml('ar-money',a,false)+
     '<div class="fg"><label class="fl">색상</label><div class="cops">'+areaColorHtml+'</div></div>'+
-    projHtml,
+    projHtml+(a?areaMergeHtml(a):''),
     '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="saveArea(\''+( id||'')+'\')">저장</button>');
+}
+// 목표 합치기: 이 목표의 프로젝트를 다른 목표로 옮기고, 이 목표는 그 목표의 마일스톤(이름·디데이)으로 남긴다
+function areaMergeHtml(a){
+  var others=(S.lifeAreas||[]).filter(function(x){return x.id!==a.id;});if(!others.length)return '';
+  var grp=DREAM_AREAS.map(function(d){var g=others.filter(function(x){return lifeDreamArea(x)===d.id;});return g.length?'<optgroup label="'+esc(dreamAreaTitle(d.id))+'">'+g.map(function(x){return '<option value="'+x.id+'"'+(lifeDreamArea(x)===lifeDreamArea(a)?'':'')+'>'+esc(x.name)+'</option>';}).join('')+'</optgroup>':'';}).join('');
+  var rest=others.filter(function(x){return !DREAM_AREAS.some(function(d){return d.id===lifeDreamArea(x);});});
+  if(rest.length)grp+='<optgroup label="기타">'+rest.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('')+'</optgroup>';
+  return '<div class="fg ar-merge"><label class="fl">⇢ 다른 목표에 합치기 <span style="font-size:0.8em;color:var(--t3);font-weight:400">(프로젝트는 옮기고, 이 목표는 그 목표의 마일스톤으로 남아요)</span></label>'+
+    '<div style="display:flex;gap:6px"><select class="sel" id="ar-merge" style="flex:1"><option value="">합칠 목표 고르기</option>'+grp+'</select><button type="button" class="btn bg bsm" onclick="mergeArea(\''+a.id+'\',document.getElementById(\'ar-merge\').value)">합치기</button></div></div>';
+}
+function mergeArea(fromId,toId){
+  var A=S.lifeAreas||[],f=A.find(function(x){return x.id===fromId;}),t=A.find(function(x){return x.id===toId;});if(!f||!t)return;
+  var n=(S.projects||[]).filter(function(p){return p.lifeAreaId===fromId;}).length;
+  if(!confirm('「'+f.name+'」을(를) 「'+t.name+'」에 합칠까요?\n\n· 프로젝트 '+n+'개가 옮겨가요\n· 「'+f.name+'」은(는) 마일스톤'+(f.dday?' ('+f.dday.replace(/-/g,'.')+')':'')+'으로 남아요\n· 「'+f.name+'」 목표 카드는 없어져요'))return;
+  S.projects=S.projects.map(function(p){return p.lifeAreaId===fromId?Object.assign({},p,{lifeAreaId:toId}):p;});
+  if(!t.milestones)t.milestones=[];
+  t.milestones.push({id:gid(),text:f.name,date:f.dday||'',done:false});
+  (f.milestones||[]).forEach(function(m){t.milestones.push(m);});
+  t.milestones.sort(function(x,y){return String(x.date||'9').localeCompare(String(y.date||'9'));});
+  if(!t.dday&&f.dday)t.dday=f.dday;
+  if(!t.money&&f.money)t.money=f.money;
+  if(!t.wishRef&&f.wishRef)t.wishRef=f.wishRef;
+  S.lifeAreas=A.filter(function(x){return x.id!==fromId;});
+  if(pjFilter===fromId)pjFilter=toId;
+  save();closeMo();render();
+  try{lsdToast('「'+t.name+'」에 합쳤어요');}catch(e){}
 }
 
 // 영역 수정창 안의 세부 목록(프로젝트) 목록 HTML

@@ -15691,12 +15691,13 @@ function ldDtLinkFixed(d){
     f={id:gid(),day:d.payDay,type:'expense',account:'',majorCategory:maj,minorCategory:d.name,amount:d.monthly,memo:d.name+' 상환',debtId:d.id};
     LD.fixedItems.push(f);
   }
-  if(f){ if(d.monthly>0) f.amount=d.monthly; if(d.payDay) f.day=d.payDay; if(!f.id) f.id=gid(); d.fixedId=f.id; LD.fixedItems.sort(function(a,b){return a.day-b.day;}); }
+  if(f){ if(d.monthly>0) f.amount=d.monthly; if(d.payDay) f.day=d.payDay; if(d.account!=null) f.account=d.account; if(!f.id) f.id=gid(); d.fixedId=f.id; LD.fixedItems.sort(function(a,b){return a.day-b.day;}); }
 }
 // 고정지출 쪽에서 금액·날짜를 고치면 부채에도 반영
 function ldDtFromFixed(f){
   var d=f&&f.debtId?ldDtGet(f.debtId):null; if(!d) return;
   if(f.amount&&f.amount!=='req_input') d.monthly=Number(f.amount)||d.monthly;
+  if(f.account) d.account=f.account;
   if(f.day&&f.day!==d.payDay){ d.payDay=f.day; if(d.autoPay&&!d.autoFrom) d.autoFrom=ldPrAutoStartYm(d); }
 }
 // ── 자동 반영: 상환일이 지나면 그 달 회차를 '예정 상환'으로 한 번만 기록 ──
@@ -15860,6 +15861,7 @@ function openDtForm(id){
     '<div class="dt-f2">'+inp('dt-m','월 상환액 (원)','monthly')+'<div class="fg"><label class="fl">매월 상환일</label>'+ldPayDaySel('dt-pd',d?d.payDay:0,'모르면 비워 두세요')+'</div>'+'</div>'+
     '<div class="dt-f3">'+inp('dt-tc','전체 회차','totalCount')+inp('dt-pc','완료 회차','paidCount')+inp('dt-lc','남은 회차','leftCount')+'</div>'+
     inp('dt-pb','앱 등록 전까지 낸 누적 상환액 (원)','paidBefore')+
+    '<div class="fg"><label class="fl">출금 계좌 · 결제 수단 <small style="color:var(--t3)">— 매월 상환이 나가는 곳</small></label><select class="sel" id="dt-acc"><option value="">선택 안 함</option>'+(function(){var cur=(d&&d.account)||(d&&ldDtFixed(d)?ldDtFixed(d).account:'')||'',l=(LD.accounts||defaultLedgerAccounts).slice();if(cur&&l.indexOf(cur)<0)l.push(cur);return l.map(function(a){return '<option value="'+esc(a)+'"'+(a===cur?' selected':'')+'>'+esc(a)+'</option>';}).join('');})()+'</select></div>'+
     '<div class="fg"><label class="fl">메모</label><input class="inp" id="dt-me" value="'+v('memo')+'"></div>'+
     '<label class="pr-chk"><input type="checkbox" id="dt-a"'+(!d||d.autoPay?' checked':'')+'> 상환일이 지나면 자동 반영 (예정 상환으로 기록)</label>'+
     '<label class="pr-chk"><input type="checkbox" id="dt-fx"'+(!d||!d.noFixed?' checked':'')+'> 월 상환액을 고정지출과 연결</label>',
@@ -15874,7 +15876,7 @@ function saveDt(id){
   var pd=n('dt-pd'); if(pd!=null&&(pd<1||pd>31)) pd=null;
   var rate=ldDtN(g('dt-r'));
   Object.assign(d,{name:name,cat:g('dt-c'),principal0:n('dt-p0'),balance:n('dt-b'),schedLeft:n('dt-s'),rate:rate,startDate:g('dt-sd'),maturityDate:g('dt-md'),
-    monthly:n('dt-m')||0,payDay:pd,totalCount:n('dt-tc'),paidCount:n('dt-pc'),leftCount:n('dt-lc'),paidBefore:n('dt-pb'),memo:g('dt-me'),
+    monthly:n('dt-m')||0,payDay:pd,totalCount:n('dt-tc'),paidCount:n('dt-pc'),leftCount:n('dt-lc'),paidBefore:n('dt-pb'),memo:g('dt-me'),account:document.getElementById('dt-acc').value,
     autoPay:document.getElementById('dt-a').checked,noFixed:!document.getElementById('dt-fx').checked});
   if(d.autoPay&&d.payDay&&!d.autoFrom) d.autoFrom=ldPrAutoStartYm(d);
   if(isNew) ldDtList().push(d);

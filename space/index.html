@@ -2406,22 +2406,27 @@ body.cozy .tb-date{font-family:inherit;font-size:12px;color:var(--cz-deep);backg
 }
 
 
-.md.rp-spread{max-width:1100px;background:#EDE3F3;overflow:hidden;border-radius:22px}
+.md.rp-spread{max-width:1380px;background:#EDE3F3;overflow-y:auto;border-radius:22px}
 .md.rp-spread .mh,.md.rp-spread .mf{display:none}.md.rp-spread .mb{padding:0}
-.rp2{display:grid;grid-template-columns:1fr 1fr;position:relative;min-height:min(700px,88vh)}
-.rp2-pg{padding:42px 44px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.rp2{display:grid;grid-template-columns:1fr 1fr;position:relative;min-height:min(820px,90vh)}
+.rp2-pg{padding:48px 54px;display:flex;flex-direction:column;gap:16px;min-width:0}
 .rp2-l{background:repeating-linear-gradient(#FFFDF9 0 31px,#EFE6F5 31px 32px)}
 .rp2-r{background-color:#FFFDF9;background-image:linear-gradient(#EFE6F5 1px,transparent 1px),linear-gradient(90deg,#EFE6F5 1px,transparent 1px);background-size:26px 26px}
 .rp2-ring{position:absolute;left:50%;top:0;bottom:0;width:36px;margin-left:-18px;z-index:3;display:flex;flex-direction:column;justify-content:space-around;padding:20px 0;align-items:center;pointer-events:none}
 .rp2-ring i{width:34px;height:12px;border-radius:9px;background:linear-gradient(#bbb,#fff,#999);box-shadow:0 2px 4px rgba(0,0,0,.25)}
 .rp2-x{position:absolute;right:16px;top:12px;z-index:4;border:0;background:none;font-size:18px;color:#a99;cursor:pointer}
-.rp2-h{margin:0;font-size:26px;font-weight:500;letter-spacing:-.8px;color:#3E3538}.rp2-h small{display:block;font-size:10.5px;letter-spacing:2.5px;color:#B49BC8;margin-bottom:6px;font-weight:400}
+.rp2-h{margin:0;font-size:30px;font-weight:500;letter-spacing:-.8px;color:#3E3538}.rp2-h small{display:block;font-size:10.5px;letter-spacing:2.5px;color:#B49BC8;margin-bottom:6px;font-weight:400}
 .rp2-hero{background:#fff;border:2px dashed #D7C3E6;border-radius:18px;padding:20px;transform:rotate(-.8deg)}
-.rp2-hero small{font-size:12px;color:#a88;display:block}.rp2-big{font-size:38px;letter-spacing:-1.2px;color:var(--cz-deep);margin:6px 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rp2-hero small{font-size:12px;color:#a88;display:block}.rp2-big{font-size:44px;letter-spacing:-1.2px;color:var(--cz-deep);margin:6px 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rp2-pill{display:inline-block;background:#F3E8FA;border-radius:99px;padding:4px 12px;font-size:12.5px;color:#7A6A6E}
 .rp2-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .rp2-mini{background:#fff;border:1px solid #F1E8E3;border-radius:16px;padding:15px;min-width:0}
 .rp2-card{background:rgba(255,255,255,.88);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+
+.rp2-ig{padding:2px 0 8px;border-bottom:1px dashed #E7DDF0}.rp2-ig:last-child{border-bottom:0;padding-bottom:0}
+.rp2-igh{display:flex;justify-content:space-between;font-size:14.5px;color:#3E3538}.rp2-igh b{font-weight:600}.rp2-igh span{font-weight:700;color:#3F7A55}
+.rp2-is{margin:6px 0 0 6px}.rp2-ish{display:flex;justify-content:space-between;font-size:13px;color:#6E6468}
+.rp2-ii{display:flex;justify-content:space-between;font-size:12.5px;color:#8F8589;padding:2px 0 0 14px}
 .rp2-note{font-size:13px;color:#8a7f7a;line-height:1.7}
 .rp2 .rp-goal{background:#fff}
 .rp2 .rp-sec{margin:0}
@@ -14530,7 +14535,29 @@ function openMonthlyLedgerReport(){
         '<div class="rp-gbar"><i style="width:'+sp2+'%"></i><b>'+sp2+'%</b></div>'+
         '<div class="rp-gf"><span>'+money(S.savings.current||0)+' / '+money(S.savings.goal)+'</span><span>이번 달 +'+money(msv)+'</span></div></div>';
     }
-    var right='<div class="rp-sec"><h4>카테고리별 지출</h4><span>전월 대비</span></div>';
+    var incG={};
+    (LD.transactions||[]).forEach(function(tx){
+      if(tx.type!=='income'||tx.date.slice(0,7)!==ym)return;
+      var M=tx.majorCategory||'기타',m=tx.minorCategory||'기타';
+      if(!incG[M])incG[M]={t:0,subs:{}};
+      if(!incG[M].subs[m])incG[M].subs[m]={t:0,items:{}};
+      var nm=String(tx.memo||'').replace(/\s*\d{4}년\s*\d{1,2}월\s*정산\s*$/,'').trim()||'(메모 없음)';
+      incG[M].t+=tx.amount;incG[M].subs[m].t+=tx.amount;incG[M].subs[m].items[nm]=(incG[M].subs[m].items[nm]||0)+tx.amount;
+    });
+    var incKeys=Object.keys(incG).sort(function(a,b){return incG[b].t-incG[a].t;});
+    var incHtml='<div class="rp-sec"><h4>수입 상세</h4><span>분류 · 출판사별</span></div>';
+    incHtml+=incKeys.length?'<div class="rp2-card">'+incKeys.map(function(M){
+      var g=incG[M];
+      return '<div class="rp2-ig"><div class="rp2-igh"><b>'+esc(M)+'</b><span>'+fmtMoney(g.t)+'</span></div>'+
+        Object.keys(g.subs).sort(function(a,b){return g.subs[b].t-g.subs[a].t;}).map(function(m){
+          var sb=g.subs[m];
+          return '<div class="rp2-is"><div class="rp2-ish"><span>'+esc(m)+'</span><span>'+fmtMoney(sb.t)+'</span></div>'+
+            Object.keys(sb.items).sort(function(a,b){return sb.items[b]-sb.items[a];}).map(function(n){
+              return '<div class="rp2-ii"><span>'+esc(n)+'</span><span>'+fmtMoney(sb.items[n])+'</span></div>';
+            }).join('')+'</div>';
+        }).join('')+'</div>';
+    }).join('')+'</div>':'<div class="rp2-card" style="color:#A39A9E;font-size:13px">이번 달 수입 기록이 없어요</div>';
+    var right=incHtml+'<div class="rp-sec"><h4>카테고리별 지출</h4><span>전월 대비</span></div>';
     right+=rows.length?'<div class="rp2-card">'+rows.map(function(c,i){
       var cv=cur.cats[c]||0,pv=prev.cats[c]||0;
       return '<div class="rp-row"><div class="rp-rt"><span class="rp-rn">'+esc(c)+'</span><span class="rp-rv">'+fmtMoney(cv)+'</span><span class="rp-rd">'+diffTag(cv,pv)+'</span></div><div class="rp-bar"><i style="width:'+Math.round(cv/mx*100)+'%;background:'+PAL[i%PAL.length]+'"></i></div></div>';

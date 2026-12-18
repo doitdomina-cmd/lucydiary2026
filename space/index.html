@@ -14166,8 +14166,16 @@ function saveLedger(){
 let ledgerYear=new Date().getFullYear(), ledgerMonth=new Date().getMonth();
 let ledgerShowTxForm=false, ledgerEditTx=null, ledgerTxDate='', ledgerShowDayModal=false, ledgerDayModalDate='';
 
+// 가계부 카테고리 '저축/투자' 소분류에 저축 상품 종류(적금·정기예금·…)가 늘 들어 있게 맞춤
+var LD_PR_KIND_CATS=['적금','정기예금','저축 보험','주식 · ETF','연금저축펀드','ISA','기타 투자'];
+function ldSvMajor(){var ex=((LD.categories||{}).expense)||{};return Object.keys(ex).find(function(k){return k.indexOf('저축')>=0&&k.indexOf('투자')>=0;})||Object.keys(ex).find(function(k){return k.indexOf('저축')>=0;})||'저축/투자';}
+function ldSyncPrCats(){
+  try{ if(!LD.categories)LD.categories=JSON.parse(JSON.stringify(defaultLedgerCategories)); if(!LD.categories.expense)LD.categories.expense={};
+    var mj=ldSvMajor(),arr=LD.categories.expense[mj]||(LD.categories.expense[mj]=[]),miss=LD_PR_KIND_CATS.filter(function(c){return arr.indexOf(c)<0;});
+    if(miss.length){ LD.categories.expense[mj]=miss.concat(arr); saveLedger(); } }catch(e){}
+}
 function renderLedger(){
-  loadLedger();
+  loadLedger();ldSyncPrCats();
   const tabs=[
     {id:'dashboard',label:'대시보드',ic:'📊'},
     {id:'calendar',label:'가계부',ic:'📅'},
@@ -16025,7 +16033,7 @@ function ldPrCardHtml(p,i){
 }
 
 // ═══════════ 지출 현황: 등록한 고정 지출을 한눈에 (이번 달 결제 일정 · 분류별 · 결제 수단별) ═══════════
-// 저축현황에서 자동 납입 켠 상품 → 지출 현황(고정 지출)에 '저축 · 투자'로 같이 보여 주기 (따로 저장하지 않음)
+// 저축현황에서 자동 납입 켠 상품 → 지출 현황(고정 지출)에 '저축/투자'로 같이 보여 주기 (따로 저장하지 않음)
 // 같은 이름의 고정 지출을 직접 적어 둔 게 있으면 두 번 세지 않게 건너뜀
 function ldPrFixedVirtual(){
   var out=[],t=todStr(),ym=t.slice(0,7),y=+ym.slice(0,4),m=+ym.slice(5,7),L=ldLastDay(y,m),norm=function(x){return String(x||'').replace(/\s/g,'').toLowerCase();};
@@ -16034,7 +16042,7 @@ function ldPrFixedVirtual(){
     if(!ldPrAutoActive(p)||have[norm(p.name)]) return;
     var day=Number(p.payDay)||1,wk=ldPrWk(p);
     if(wk){ var dw=Number(p.payDow)||0,td=+t.slice(8,10),nx=0,last=0; for(var d=1;d<=L;d++){ if(new Date(y,m-1,d).getDay()===dw){ last=d; if(!nx&&d>=td) nx=d; } } day=nx||last||1; }
-    out.push({id:'pr~'+p.id,_pr:p.id,_wk:wk,day:day,amount:ldPrMonthAmt(p,ym),majorCategory:'저축 · 투자',minorCategory:ldPrKindLabel(p)+(wk?' · 매주 '+LD_DOW[Number(p.payDow)||0]+'요일':''),memo:p.name,account:''});
+    out.push({id:'pr~'+p.id,_pr:p.id,_wk:wk,day:day,amount:ldPrMonthAmt(p,ym),majorCategory:ldSvMajor(),minorCategory:ldPrKindLabel(p)+(wk?' · 매주 '+LD_DOW[Number(p.payDow)||0]+'요일':''),memo:p.name,account:''});
   });}catch(e){}
   return out;
 }

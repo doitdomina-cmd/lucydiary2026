@@ -15149,13 +15149,13 @@ function openPrForm(id){
       '<optgroup label="예·적금">'+[['installment','적금'],['deposit','정기예금']].map(o2).join('')+'</optgroup>'+
       '<optgroup label="저축 보험">'+[['insurance','저축 보험 (납입원금)']].map(o2).join('')+'</optgroup>'+
       '<optgroup label="주식 · ETF">'+[['stock','주식 · ETF 계좌'],['pension','연금저축펀드 (연저펀)'],['isa','ISA']].map(o2).join('')+'</optgroup></select></div>'+
-    '<div class="fg"><label class="fl"><span id="pr-bl">'+(LD_PR_INV[kind]?'넣은 원금 (원)':'현재 저축액 (원)')+'</span> <small style="color:var(--t3)">— 실제 금액으로 고쳐도 돼요</small></label><input class="inp" type="number" id="pr-b" inputmode="numeric" value="'+(p?ldPrBal(p):'')+'"></div>'+
-    '<div id="pr-invrow" style="display:'+(LD_PR_INV[kind]?'':'none')+'"><div class="fg"><label class="fl">지금 평가금액 (원) <small style="color:var(--t3)">— 증권사 앱에 보이는 금액, 가끔 고쳐 주면 돼요</small></label><input class="inp" type="number" id="pr-v" inputmode="numeric" value="'+(p&&p.value?ldPrVal(p):'')+'" placeholder="비우면 원금으로 계산"></div></div>'+
+    '<div class="fg"><label class="fl"><span id="pr-bl">'+(LD_PR_INV[kind]?'넣은 원금 (원)':'현재 저축액 (원)')+'</span> <small style="color:var(--t3)">— 실제 금액으로 고쳐도 돼요</small></label><input class="inp" type="text" data-money id="pr-b" inputmode="numeric" value="'+ldMoneyFmt(p?ldPrBal(p):'')+'"></div>'+
+    '<div id="pr-invrow" style="display:'+(LD_PR_INV[kind]?'':'none')+'"><div class="fg"><label class="fl">지금 평가금액 (원) <small style="color:var(--t3)">— 증권사 앱에 보이는 금액, 가끔 고쳐 주면 돼요</small></label><input class="inp" type="text" data-money id="pr-v" inputmode="numeric" value="'+ldMoneyFmt(p&&p.value?ldPrVal(p):'')+'" placeholder="비우면 원금으로 계산"></div></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">금리 %</label><input class="inp" type="number" step="0.01" id="pr-r" value="'+v('rate')+'"></div>'+
-    '<div class="fg"><label class="fl">목표 금액 (선택)</label><input class="inp" type="number" id="pr-t" inputmode="numeric" value="'+(p&&p.target?p.target:'')+'" placeholder="비우면 만기 예상"></div></div>'+
+    '<div class="fg"><label class="fl">목표 금액 (선택)</label><input class="inp" type="text" data-money id="pr-t" inputmode="numeric" value="'+ldMoneyFmt(p&&p.target?p.target:'')+'" placeholder="비우면 만기 예상"></div></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">개설·계약일</label><input class="inp" type="date" id="pr-o" value="'+v('openDate')+'"></div>'+
     '<div class="fg"><label class="fl">만기일</label><input class="inp" type="date" id="pr-m" value="'+v('maturityDate')+'"></div></div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">월 납입액</label><input class="inp" type="number" id="pr-mo" inputmode="numeric" value="'+(p&&p.monthly?p.monthly:'')+'" placeholder="없으면 비워요"></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">월 납입액</label><input class="inp" type="text" data-money id="pr-mo" inputmode="numeric" value="'+ldMoneyFmt(p&&p.monthly?p.monthly:'')+'" placeholder="없으면 비워요"></div>'+
     '<div class="fg"><label class="fl">납입일 (매월)</label>'+ldPayDaySel('pr-d',p?p.payDay:0)+'</div></div>'+
     '<div id="pr-insrow" style="display:'+(kind==='insurance'?'':'none')+'"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">총 납입 횟수</label><input class="inp" type="number" id="pr-tc" value="'+v('totalCount')+'" placeholder="예: 84"></div>'+
     '<div class="fg"><label class="fl">지금까지 낸 횟수</label><input class="inp" type="number" id="pr-pc" value="'+v('paidCount')+'"></div></div></div>'+
@@ -15168,7 +15168,7 @@ function prKindRows(k){ var g=function(i){return document.getElementById(i);};
   if(g('pr-invrow')) g('pr-invrow').style.display=LD_PR_INV[k]?'':'none';
   if(g('pr-bl')) g('pr-bl').textContent=LD_PR_INV[k]?'넣은 원금 (원)':'현재 저축액 (원)'; }
 function savePr(id){
-  var g=function(i){return document.getElementById(i);},num=function(i){var x=parseFloat(g(i).value);return isNaN(x)?0:x;};
+  var g=function(i){return document.getElementById(i);},num=function(i){var x=parseFloat(String(g(i).value).replace(/,/g,''));return isNaN(x)?0:x;};
   var name=g('pr-n').value.trim(); if(!name){g('pr-n').focus();return;}
   var p=id?ldPrGet(id):null,isNew=!p;
   if(!p){ p={id:gid(),hist:[],autoDone:{}}; ldPrList().push(p); }
@@ -15184,11 +15184,15 @@ function savePr(id){
   saveLedger(); ldAutoPay(); closeMo(); render();
 }
 function delPr(id){ var p=ldPrGet(id); if(!p||!confirm('‘'+p.name+'’ 상품과 납입 기록을 지울까요?\n(자산현황에서도 같이 빠져요)'))return; LD.products=ldPrList().filter(function(x){return x.id!==id;}); saveLedger(); closeMo(); render(); }
+function ldMoneyFmt(v){ var n=String(v==null?'':v).replace(/[^\d]/g,''); return n?n.replace(/\B(?=(\d{3})+(?!\d))/g,','):''; }
+document.addEventListener('input',function(e){ var t=e.target; if(!t||!t.hasAttribute||!t.hasAttribute('data-money')) return;
+  var pos=t.selectionStart,digitsLeft=t.value.slice(0,pos).replace(/[^\d]/g,'').length,f=ldMoneyFmt(t.value);
+  t.value=f; var np=0,c=0; while(np<f.length&&c<digitsLeft){ if(/\d/.test(f[np])) c++; np++; } try{t.setSelectionRange(np,np);}catch(_){} });
 function openPrMove(id,kind){ // kind: 'add' 금액 추가 · 'out' 인출·지출
   var p=ldPrGet(id); if(!p) return;
   var out=kind==='out';
   openMo((out?'인출 · 지출 기록':'금액 추가')+' · '+esc(p.name),
-    '<div class="fg"><label class="fl">금액 (원)</label><input class="inp" type="number" id="pm-a" inputmode="numeric" placeholder="예: 500000"></div>'+
+    '<div class="fg"><label class="fl">금액 (원)</label><input class="inp" type="text" data-money id="pm-a" inputmode="numeric" placeholder="예: 500,000"></div>'+
     '<div class="fg"><label class="fl">날짜</label><input class="inp" type="date" id="pm-d" value="'+todStr()+'"></div>'+
     '<div class="fg"><label class="fl">메모 (선택)</label><input class="inp" id="pm-n" placeholder="'+(out?'예: 종합소득세 납부':'예: 추가 납입')+'"></div>'+
     (out?'<div style="font-size:0.8em;color:var(--t3)">실제로 돈을 빼거나 쓴 경우만 적어요. 잔액·총자산에서 그만큼 줄어요.</div>':
@@ -15196,7 +15200,7 @@ function openPrMove(id,kind){ // kind: 'add' 금액 추가 · 'out' 인출·지�
     '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="savePrMove(\''+id+'\',\''+kind+'\')">저장</button>');
 }
 function savePrMove(id,kind){
-  var p=ldPrGet(id),a=Math.round(parseFloat(document.getElementById('pm-a').value)||0); if(!p||!(a>0)){document.getElementById('pm-a').focus();return;}
+  var p=ldPrGet(id),a=Math.round(parseFloat(String(document.getElementById('pm-a').value).replace(/,/g,''))||0); if(!p||!(a>0)){document.getElementById('pm-a').focus();return;}
   var out=kind==='out',x=document.getElementById('pm-x');
   if(!Array.isArray(p.hist)) p.hist=[];
   p.hist.push({id:gid(),date:document.getElementById('pm-d').value||todStr(),amount:out?-a:a,type:out?'withdraw':'add',note:document.getElementById('pm-n').value.trim(),xfer:!!(x&&x.checked)});

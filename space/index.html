@@ -16114,6 +16114,7 @@ function renderLedgerSpending(){
       html+='<div style="flex:1;min-width:0"><div style="font-size:0.88em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+nm(fi)+'</div>';
       const sub=[fi.minorCategory!==(fi.memo||'')?fi.minorCategory:'',fi.account].filter(Boolean).map(esc).join(' · ')+(fi.debtId&&ldDtGet(fi.debtId)?(fi.minorCategory!==(fi.memo||'')||fi.account?' · ':'')+'부채 관리 연결':'');
       if(sub)html+='<div style="font-size:0.74em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+sub+'</div>';
+      if(fi.note)html+='<div style="font-size:0.74em;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(fi.note)+'">✎ '+esc(fi.note)+'</div>';
       html+='</div><span style="font-size:0.72em;padding:2px 6px;border-radius:99px;white-space:nowrap;'+(!today?'background:var(--s2);color:var(--t3)">'+Number(ldStartYm().slice(5))+'월부터':done?'background:var(--s2);color:var(--t3)">나갔어요':dd===0?'background:var(--red);color:#fff">오늘':'background:var(--al);color:var(--accent)">D-'+dd)+'</span>';
       html+='<div style="font-size:0.85em;font-weight:500;white-space:nowrap;min-width:64px;text-align:right">'+(a?'-'+fmtMoney(a):'<span style="color:var(--accent)">금액 미정</span>')+'</div>';
       html+='<button class="bi" onclick="deleteLedgerFixed('+i+')" title="삭제" style="font-size:0.75em;color:var(--t3)">✕</button></div>';
@@ -16261,6 +16262,7 @@ function openLedgerFixedForm(editId){
     '<div><label class="fl">소분류</label><select class="sel" id="lf-minor">'+minors.map(m=>opt(m,ed&&ed.minorCategory)).join('')+'</select></div></div>'+
     '<div class="fg"><label class="fl">금액 (원) <span style="color:var(--t3);font-size:0.88em">— 비워두면 금액 미정</span></label><input type="text" data-money class="inp" id="lf-amt" placeholder="비워두면 금액 미정" value="'+(ed&&ed.amount&&ed.amount!=='req_input'?ldMoneyFmt(ed.amount):'')+'" inputmode="numeric"></div>'+
     '<div class="fg"><label class="fl">이름</label><input class="inp" id="lf-memo" value="'+(ed?esc(ed.memo||''):'')+'"></div>'+
+    '<div class="fg"><label class="fl">메모</label><textarea class="inp" id="lf-note" rows="2" style="resize:vertical">'+(ed?esc(ed.note||''):'')+'</textarea></div>'+
     '</div>'+
     '<div style="padding:0 24px 20px;display:flex;gap:8px;justify-content:flex-end">'+
     (ed?'<button class="btn bg" style="margin-right:auto;color:var(--red)" onclick="deleteLedgerFixed('+(LD.fixedItems||[]).indexOf(ed)+')">삭제</button>':'')+
@@ -16295,12 +16297,13 @@ function saveLedgerFixed(){
   const minor=document.getElementById('lf-minor')?document.getElementById('lf-minor').value:'';
   const amtVal=document.getElementById('lf-amt')?document.getElementById('lf-amt').value.replace(/,/g,'').trim():'';
   const memo=(document.getElementById('lf-memo')?document.getElementById('lf-memo').value.trim():'')||major||'고정 지출';
+  const note=document.getElementById('lf-note')?document.getElementById('lf-note').value.trim():'';
   if(!day||isNaN(day)||day<1||day>31)return;
   const amount=amtVal?parseInt(amtVal,10):'req_input';
   if(!LD.fixedItems)LD.fixedItems=[];
   const cur=ledgerFixedEditId?LD.fixedItems.find(function(f){return f.id===ledgerFixedEditId;}):null;
-  if(cur){Object.assign(cur,{day,account:acc,majorCategory:major,minorCategory:minor,amount,memo});try{ldDtFromFixed(cur);}catch(e){}}
-  else LD.fixedItems.push({id:gid(),day,type:'expense',account:acc,majorCategory:major,minorCategory:minor,amount,memo});
+  if(cur){Object.assign(cur,{day,account:acc,majorCategory:major,minorCategory:minor,amount,memo,note});try{ldDtFromFixed(cur);}catch(e){}}
+  else LD.fixedItems.push({id:gid(),day,type:'expense',account:acc,majorCategory:major,minorCategory:minor,amount,memo,note});
   ledgerFixedEditId=null;
   LD.fixedItems.sort((a,b)=>a.day-b.day);
   saveLedger();

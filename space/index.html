@@ -5788,7 +5788,7 @@ function savingsTotals(){
   try{ if(typeof LD!=='undefined'&&LD&&(LD.products||[]).length){ ldAutoPay(); var T=ldPrTotals(),ym=todStr().slice(0,7),tg=0;
     LD.products.forEach(function(p){var t=ldPrTarget(p);tg+=t&&t.v>0?Math.max(t.v,ldPrBal(p)):ldPrBal(p);});
     ldPrDeposits(function(p,h){if(String(h.date).slice(0,7)===ym)prMo+=h.amount||0;});
-    pr={n:LD.products.length,all:T.all,dep:T.dep,ins:T.ins,target:tg}; cur+=T.all; goal+=tg; } }catch(e){}
+    pr={n:LD.products.length,all:T.all,dep:T.dep,ins:T.ins,target:tg}; if(!(sv.current>0)) goal-=sv.goal||0; cur+=T.all; goal+=tg; } }catch(e){}
   return {cur:cur,goal:goal,pc:goal?Math.min(100,Math.round(cur/goal*100)):0,wishes:gs,pr:pr,prMo:prMo};
 }
 function todaySavingsCard(){
@@ -7164,7 +7164,21 @@ function mlAuto(name){
   if(/저축|적금/.test(n)&&mlKoAmt(n)) return {src:'savings',auto:true};
   return null;
 }
-function mlLinkOf(o){ if(!o||o.money==='none') return null; if(o.money&&o.money.src) return o.money; return mlAuto(o.name||o.text); }
+function mlLinkOf(o){
+  if(!o||o.money==='none') return null; if(o.money&&o.money.src) return o.money;
+  var nm=o.name||o.text,a=mlAuto(nm);
+  // 이름으로 자산 목표를 찾으면 그 목표의 원본 ID로 묶어 둠 (나중에 목표 금액을 바꿔도 같은 목표를 계속 가리키게)
+  if(a&&a.src==='asset'){ var g=mlFindGoal(nm); if(g){ o.money={src:'asset',goalId:g.id}; mlSaveSoon(); return o.money; } }
+  return a;
+}
+function mlFindGoal(name){
+  try{ var gl=ldGoalsList(),amt=mlKoAmt(name),yr=(String(name||'').match(/20\d\d/)||[])[0],g=null;
+    if(yr&&amt) g=gl.find(function(x){return String(x.date||'').slice(0,4)===yr&&x.amount===amt;});
+    if(!g&&yr) g=gl.find(function(x){return String(x.date||'').slice(0,4)===yr;});
+    if(!g&&amt) g=gl.find(function(x){return x.amount===amt;});
+    return g||null; }catch(e){ return null; }
+}
+var _mlSaveT=null;function mlSaveSoon(){ clearTimeout(_mlSaveT); _mlSaveT=setTimeout(function(){try{save();}catch(e){}},800); }
 // 연결은 한 줄로 이어져요: 프로젝트 → 목표(영역) → 꿈 카드. 금액·목표는 가계부에만 저장되고 여기선 가리키기만 해요.
 function mlLinkArea(a){
   if(!a||a.money==='none') return null; var l=mlLinkOf(a); if(l) return l;

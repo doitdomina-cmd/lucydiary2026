@@ -2010,7 +2010,10 @@ i.tg{background:#E9DCCB}i.ac{background:var(--accent)}i.bar{background:#EADBCB}i
 .ml-s{color:var(--t3);font-size:0.94em}.ml-s em{display:block;font-style:normal;font-size:0.92em;margin-top:2px}
 .ml-card{margin-bottom:16px}.wf-ml{margin:8px 0 2px}.wf-ml .fl{font-size:0.82em}.dma-body .ml-box{margin:8px 0 0}.ml-big{margin:0;background:transparent;padding:0;font-size:0.95em}.ml-big .ml-h{font-size:1.05em}.ml-big .ml-bar{height:8px}
 /* 부채·금융상품 카드: 흰 카드 · 아이콘 · 큰 금액 · 2×2 요약 · 알약 버튼 */
-.lc-card .lc-mo{color:#7d6a9e}.lc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:16px;align-items:stretch}
+.lc-card .lc-mo{color:#7d6a9e}.ald-tot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}.ald-tot span{font-size:.82em;color:var(--t2);background:var(--s2);border-radius:99px;padding:5px 12px}.ald-tot b{color:var(--text);font-weight:700;margin-left:3px}.ald-tot b.neg{color:var(--red)}
+.ald-sum{font-style:normal;font-weight:700;font-size:1.05em;color:var(--text);margin-left:8px;background:var(--s2);border-radius:99px;padding:1px 9px}.ald-sum.neg{color:var(--red)}
+.ald-pl{font-size:.62em;font-weight:600;margin-left:4px}.ald-pl.neg{color:var(--red)}.ald-pl.pos{color:#3E8E5E}
+.lc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:16px;align-items:stretch}
 .lc-grid>.lc-card{display:flex;flex-direction:column}.lc-grid>.lc-card>.lc-pg{margin-top:auto}
 .lc-grid:has(.lc-panel.on){align-items:start}
 .lc-card{background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:20px 20px 16px;min-width:0;transition:box-shadow .3s}
@@ -16143,7 +16146,7 @@ function ldFxToggle(el){
 }
 
 // 자산 내역: 간단 카드. 저축 상품은 종류(적금·정기예금·보험·ISA·연저펀·주식)별로 한 카드에 합침
-var LD_ASC={installment:['적금','#fbe9d6'],deposit:['정기예금','#dcefe4'],insurance:['저축 보험','#ebe2f5'],stock:['주식 · ETF','#dfeaf8'],pension:['연금저축펀드','#dfeaf8'],isa:['ISA','#dfeaf8'],etc:['기타 투자','#dfeaf8']};
+var LD_ASC={installment:['적금','#f6efcf'],deposit:['정기예금','#dcefe4'],insurance:['저축 보험','#ebe2f5'],stock:['주식 · ETF','#dfeaf8'],pension:['연금저축펀드','#f8e0e0'],isa:['ISA','#fbe9d6'],etc:['기타 투자','#ece4da']};
 function ldAssetCardsHtml(assets){
   var plain=function(n){return String(n).replace(/<small[\s\S]*?<\/small>/g,'').replace(/<[^>]*>/g,'').replace(/\s*\(저축현황\)|\s*\(자동\)/g,'').trim();};
   var own=[],grp={},order=[],debts=[];
@@ -16156,11 +16159,15 @@ function ldAssetCardsHtml(assets){
   });
   var kOrd=['installment','deposit','insurance','isa','pension','stock','etc','goal']; order.sort(function(x,y){return kOrd.indexOf(x)-kOrd.indexOf(y);});
   var card=function(bg,name,tag,sub,amt,red,click){return '<div class="ald-c" style="background:'+bg+'" onclick="'+click+'"><div class="ald-n"><span>'+name+'</span>'+tag+'</div><div class="ald-s">'+sub+'</div><div class="ald-a"'+(red?' style="color:var(--red)"':'')+'>'+amt+'</div></div>';};
-  var h='<div class="card ald"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><div class="ct">자산 내역</div><button class="btn bp bsm" onclick="openLedgerAssetForm()">+ 추가</button></div>';
+  var sOwn=own.reduce(function(t,a){return t+(a.amount||0);},0),sSv=order.reduce(function(t,k){return t+grp[k].sum;},0),sDebt=debts.reduce(function(t,a){return t+(a.amount||0);},0),sAll=sOwn+sSv;
+  var h='<div class="card ald"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px"><div class="ct">자산 내역</div>'+
+    '<div class="ald-tot"><span>총 자산 <b>'+fmtMoney(sAll)+'</b></span>'+(sDebt?'<span>부채 <b class="neg">'+fmtMoney(sDebt)+'</b></span><span>순자산 <b>'+fmtMoney(sAll-sDebt)+'</b></span>':'')+'<button class="btn bp bsm" onclick="openLedgerAssetForm()">+ 추가</button></div></div>';
+  var sumTag=function(v,neg){return '<em class="ald-sum'+(neg?' neg':'')+'">'+fmtMoney(v)+'</em>';};
+  var invTx=function(k){if(!LD_PR_INV[k])return '';var P=0,V=0;ldPrList().forEach(function(p){if((p.kind||'installment')===k){P+=ldPrBal(p);V+=ldPrVal(p);}});if(!P||V===P)return '';var d=V-P;return ' <b class="ald-pl '+(d<0?'neg':'pos')+'">'+(d>0?'+':'')+(d/P*100).toFixed(1)+'%</b>';};
   if(!assets.length) return h+'<div class="empty">자산을 추가해 보세요</div></div>';
-  if(own.length){h+='<div class="ald-h">내가 넣은 자산</div><div class="ald-g">'+own.map(function(a){return card('var(--s2)',esc(a.name),'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.maturityDate?' · 만기 '+a.maturityDate:''),fmtMoney(a.amount),false,'openLedgerAssetForm(\''+a.id+'\')');}).join('')+'</div>';}
-  if(order.length){h+='<div class="ald-h">저축현황에서 가져온 자산 <small>종류별로 합쳤어요</small></div><div class="ald-g">'+order.map(function(k){var g=grp[k],m=LD_ASC[k]||['저축 목표','#f3efe9'];return card(m[1],m[0],g.names.length>1?'<small>'+g.names.length+'개</small>':'',esc(g.names.join(' · ')),fmtMoney(g.sum),false,"ledgerTab='savings';render()");}).join('')+'</div>';}
-  if(debts.length){h+='<div class="ald-h">부채</div><div class="ald-g">'+debts.map(function(a){var nm=esc(plain(a.name)),click=a._dt?'ldDtFocus(\''+a._dtId+'\')':'openLedgerAssetForm(\''+a.id+'\')';return card('#f8e6e3',nm,a._dt?'':'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.interestRate?' · '+a.interestRate+'%':''),fmtMoney(a.amount),true,click);}).join('')+'</div>';}
+  if(own.length){h+='<div class="ald-h">내가 넣은 자산'+sumTag(sOwn)+'</div><div class="ald-g">'+own.map(function(a){return card('var(--s2)',esc(a.name),'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.maturityDate?' · 만기 '+a.maturityDate:''),fmtMoney(a.amount),false,'openLedgerAssetForm(\''+a.id+'\')');}).join('')+'</div>';}
+  if(order.length){h+='<div class="ald-h">저축현황에서 가져온 자산 <small>종류별로 합쳤어요</small>'+sumTag(sSv)+'</div><div class="ald-g">'+order.map(function(k){var g=grp[k],m=LD_ASC[k]||['저축 목표','#f3efe9'];return card(m[1],m[0],g.names.length>1?'<small>'+g.names.length+'개</small>':'',esc(g.names.join(' · ')),fmtMoney(g.sum)+invTx(k),false,"ledgerTab='savings';render()");}).join('')+'</div>';}
+  if(debts.length){h+='<div class="ald-h">부채'+sumTag(sDebt,1)+'</div><div class="ald-g">'+debts.map(function(a){var nm=esc(plain(a.name)),click=a._dt?'ldDtFocus(\''+a._dtId+'\')':'openLedgerAssetForm(\''+a.id+'\')';return card('#f8e6e3',nm,a._dt?'':'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.interestRate?' · '+a.interestRate+'%':''),fmtMoney(a.amount),true,click);}).join('')+'</div>';}
   return h+'</div>';
 }
 

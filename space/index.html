@@ -14198,6 +14198,7 @@ function saveFxMonth(id,ym,reset){
   var o=document.getElementById('ledger-fxm-overlay'); if(o) o.remove();
   saveLedger(); render();
 }
+function ldFxPassed(fi,ym){ var y=+ym.slice(0,4),m=+ym.slice(5,7),L=new Date(y,m,0).getDate(),d=Math.min(Number(fi.day)||1,L); return ym+'-'+String(d).padStart(2,'0')<=todStr(); }
 function ldFxMonths(year){ var n=0; for(var m=1;m<=12;m++) if(ldFxOn(year+'-'+String(m).padStart(2,'0'))) n++; return n; }
 function ldStartMigrate(){
   if(LD.freshV) return false;
@@ -14324,7 +14325,7 @@ function openMonthlyLedgerReport(){
   function collect(targetYm){
     var inc=0,exp=0,cats={};
     ldFxEff(targetYm).forEach(function(fi){
-      if(fi.amount&&fi.amount!=='req_input'){
+      if(fi.amount&&fi.amount!=='req_input'&&ldFxPassed(fi,targetYm)){
         var amt=Number(fi.amount)||0;exp+=amt;
         var major=fi.majorCategory||'고정 지출';
         cats[major]=(cats[major]||0)+amt;
@@ -14552,7 +14553,7 @@ function renderLedgerDashboard(){
   // 고정 지출 이번달 합산
   const fixedItems=ldFxEff(ym);
   fixedItems.forEach(function(fi){
-    if(fi.amount&&fi.amount!=='req_input'){
+    if(fi.amount&&fi.amount!=='req_input'&&ldFxPassed(fi,ym)){
       const amt=Number(fi.amount)||0;
       if(ldIsSv(fi.majorCategory)){curSv+=amt;return;}
       curExp+=amt;
@@ -14611,7 +14612,7 @@ function renderLedgerDashboard(){
   const recent=[...(LD.transactions||[])].filter(tx=>tx.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
   // 고정 지출을 expCatMapDetail에 추가
   ldFxEff(ym).forEach(function(fi){
-    if(fi.amount&&fi.amount!=='req_input'&&!ldIsSv(fi.majorCategory)){
+    if(fi.amount&&fi.amount!=='req_input'&&!ldIsSv(fi.majorCategory)&&ldFxPassed(fi,ym)){
       const amt=Number(fi.amount)||0;
       const major=fi.majorCategory||'고정 지출';
       const sub=fi.minorCategory||fi.title||'고정';

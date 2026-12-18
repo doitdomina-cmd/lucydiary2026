@@ -15136,7 +15136,6 @@ function openPrForm(id){
     '<div id="pr-insrow" style="display:'+(kind==='insurance'?'':'none')+'"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="fg"><label class="fl">총 납입 횟수</label><input class="inp" type="number" id="pr-tc" value="'+v('totalCount')+'" placeholder="예: 84"></div>'+
     '<div class="fg"><label class="fl">지금까지 낸 횟수</label><input class="inp" type="number" id="pr-pc" value="'+v('paidCount')+'"></div></div></div>'+
     '<label class="pr-chk"><input type="checkbox" id="pr-a"'+(p?(p.autoPay?' checked':''):' checked')+'> 납입일이 지나면 예정 납입액을 자동으로 쌓기</label>'+
-    '<label class="pr-chk"><input type="checkbox" id="pr-ns"'+(p?(p.newSave!==false?' checked':''):' checked')+'> 연간 신규 저축 실적에 넣기</label>'+
     '<div class="fg" style="margin-top:8px"><label class="fl">메모</label><input class="inp" id="pr-memo" value="'+v('memo')+'"></div>',
     (p?'<button class="btn bg" style="margin-right:auto;color:var(--red)" onclick="delPr(\''+p.id+'\')">삭제</button>':'')+'<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="savePr(\''+(p?p.id:'')+'\')">저장</button>');
 }
@@ -15152,7 +15151,7 @@ function savePr(id){
   var nb=Math.round(num('pr-b')),ob=isNew?0:ldPrBal(p);
   var wasAuto=!!p.autoPay;
   Object.assign(p,{name:name,kind:g('pr-k').value,rate:num('pr-r'),target:Math.round(num('pr-t')),openDate:g('pr-o').value,maturityDate:g('pr-m').value,
-    monthly:Math.round(num('pr-mo')),payDay:Math.round(num('pr-d'))||0,autoPay:g('pr-a').checked,newSave:g('pr-ns').checked,memo:g('pr-memo').value.trim()});
+    monthly:Math.round(num('pr-mo')),payDay:Math.round(num('pr-d'))||0,autoPay:g('pr-a').checked,newSave:true,memo:g('pr-memo').value.trim()});
   if(p.kind==='insurance'){ p.totalCount=Math.round(num('pr-tc'))||0; p.paidCount=Math.round(num('pr-pc'))||0; }
   if(LD_PR_INV[p.kind]){ var nv=Math.round(num('pr-v')),cv=isNew?0:ldPrVal(p); if(!(nv>0)){ p.value=0; p.valueAt=''; } else if(nv!==cv||!p.value){ p.value=nv; p.valueAt=todStr(); } }
   if(!Array.isArray(p.hist)) p.hist=[];
@@ -15201,7 +15200,7 @@ function ldPrDeposits(fn){
   ldPrList().forEach(function(p){ (p.hist||[]).forEach(function(h){ if((h.type==='auto'||h.type==='add')&&h.amount>0) fn(p,h); }); });
 }
 function ldNewSaveMonth(year){ // {MM: 금액}
-  var m={}; ldPrDeposits(function(p,h){ if(p.newSave===false||h.xfer) return; if(String(h.date).slice(0,4)!==String(year)) return; var k=h.date.slice(5,7); m[k]=(m[k]||0)+h.amount; }); return m;
+  var m={}; ldPrDeposits(function(p,h){ if(h.xfer) return; if(String(h.date).slice(0,4)!==String(year)) return; var k=h.date.slice(5,7); m[k]=(m[k]||0)+h.amount; }); return m;
 }
 
 // ── 저축현황 화면 (상품 카드) ──
@@ -15327,7 +15326,7 @@ function delAssetGoalN(id){ if(!confirm('이 목표를 지울까요?'))return; L
 // 납입 기록(자동·추가)이 날짜의 연도에 알아서 올라간다. 목표는 해마다 따로, 정하고 싶을 때만 정한다 (LD.nsGoals[연도]). 예전 목표(LD.newSave)는 그 연도의 목표로 이어 쓴다
 var nsYear=0;
 function ldNsGoal(Y){ return (LD.nsGoals&&LD.nsGoals[Y])||((LD.newSave&&LD.newSave.year===Y)?LD.newSave:null); }
-function ldNewSaveCount(year){ var n=0; ldPrDeposits(function(p,h){ if(p.newSave===false||h.xfer) return; if(String(h.date).slice(0,4)===String(year)) n++; }); return n; }
+function ldNewSaveCount(year){ var n=0; ldPrDeposits(function(p,h){ if(h.xfer) return; if(String(h.date).slice(0,4)===String(year)) n++; }); return n; }
 function nsMove(d){ nsYear+=d; render(); }
 function ldNewSaveCardHtml(s){
   var t=todStr(),curY=+t.slice(0,4),curM=+t.slice(5,7);
@@ -15872,7 +15871,7 @@ function ldPrCardHtml(p,i){
     '<div class="lc-panel'+(op?' on':'')+'" id="lcp-'+k+'">'+
       '<div class="lc-rows">'+(inv?row('평가금액 기준일',p.valueAt?p.valueAt.replace(/-/g,'.'):'아직 안 적음'):row('금리',p.rate?p.rate+'%':'-'))+row(ins?'계약일':'개설일',p.openDate?p.openDate.replace(/-/g,'.'):'-')+
         (ins?'':row('만기일',p.maturityDate?p.maturityDate.replace(/-/g,'.'):'-'))+row('납입일',p.monthly?ldPrPayDayLabel(p):'-')+
-        (tg?row(tg.auto?(ins?'총 납입 예정 원금':'만기 예상 원금'):'목표 금액',fmtMoney(tg.v)):'')+row('신규 저축 실적',p.newSave===false?'빼고 계산':'포함')+'</div>'+
+        (tg?row(tg.auto?(ins?'총 납입 예정 원금':'만기 예상 원금'):'목표 금액',fmtMoney(tg.v)):'')+'</div>'+
       (p.monthly>0?'<label class="pr-auto lc-auto"><input type="checkbox"'+(p.autoPay?' checked':'')+' onchange="togglePrAuto(\''+p.id+'\',this.checked)"> 자동 납입 기록'+
         '<small>'+(st==='mat'?'만기 지나 멈춤 · 원금은 그대로':st==='done'?'납입 완료 · 멈춤':act?'납입일이 지나면 예정 납입액으로 쌓여요':p.autoPay?'':'꺼짐')+'</small></label>':'')+
       (p.memo?'<div class="pr-memo">'+esc(p.memo)+'</div>':'')+

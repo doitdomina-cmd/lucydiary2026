@@ -3911,6 +3911,69 @@ async function phHydrate(root){
   PH.done=true; return n;
 }
 
+
+// ═══════════ 사진 가볍게 ═══════════
+// ① 큰 사진(base64 글자)을 화면 코드에 통째로 넣지 않고, 한 번만 변환한 짧은 주소(blob:)로 바꿔 쓴다 → 다시 그릴 때마다 수 MB를 읽고 풀지 않는다
+// ② 작은 카드(폴라로이드·꿈 카드·목록 사진)에는 작은 사진(긴 변 800px)을 따로 만들어 쓴다. 이 기기 보관소에 저장해 두어 다음부터는 바로 쓴다
+var PL = { blob:new Map(), thumb:new Map(), pre:{}, pend:new Set(), queue:[], busy:false };
+var PL_DATA_RE = /data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/g;
+function plBlob(d){
+  var u = PL.blob.get(d); if(u) return u;
+  try{
+    var i = d.indexOf(','), mime = d.slice(5, d.indexOf(';')), bin = atob(d.slice(i+1)), n = bin.length, a = new Uint8Array(n);
+    for(var k=0;k<n;k++) a[k] = bin.charCodeAt(k);
+    u = URL.createObjectURL(new Blob([a],{type:mime}));
+    PL.blob.set(d,u); return u;
+  }catch(e){ return d; }
+}
+// 화면 코드(HTML 글자) 속 큰 사진 글자를 짧은 주소로 바꾼다
+function plLite(html){
+  if(typeof html!=='string' || html.indexOf('data:image/')<0) return html;
+  return html.replace(PL_DATA_RE, function(m){ return m.length<2048 ? m : plBlob(m); });
+}
+function plIsBig(d){ return typeof d==='string' && d.length>2048 && d.indexOf('data:image/')===0 && d.indexOf('#fs:')<0; }
+// 작은 카드용 사진: 만들어 둔 게 있으면 그것, 없으면 원본을 쓰고 뒤에서 만들어 바꿔 끼운다
+function plT(d){
+  if(!plIsBig(d)) return d;
+  var t = PL.thumb.get(d); if(t) return t;
+  var id = phReg(d), td = PL.pre['t'+id];
+  if(td){ t = plBlob(td); PL.thumb.set(d,t); return t; }
+  if(!PL.pend.has(d)){ PL.pend.add(d); PL.queue.push(d); plPump(); }
+  return d;
+}
+function plPump(){
+  if(PL.busy || !PL.queue.length) return;
+  PL.busy = true;
+  var run = function(){ var d = PL.queue.shift(); plMakeThumb(d).then(function(){ PL.busy=false; plPump(); }); };
+  (window.requestIdleCallback ? requestIdleCallback(run,{timeout:1500}) : setTimeout(run,60));
+}
+async function plMakeThumb(d){
+  try{
+    var id = phReg(d), tid = 't'+id, td = PL.pre[tid];
+    if(!td){
+      var blob = await fetch(plBlob(d)).then(function(r){ return r.blob(); });
+      var bmp = await createImageBitmap(blob);
+      var sc = Math.min(1, 800/Math.max(bmp.width,bmp.height));
+      var cv = document.createElement('canvas'); cv.width = Math.max(1,Math.round(bmp.width*sc)); cv.height = Math.max(1,Math.round(bmp.height*sc));
+      cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height); if(bmp.close) bmp.close();
+      td = cv.toDataURL('image/webp',0.78);
+      if(td.indexOf('data:image/webp')!==0) td = cv.toDataURL('image/jpeg',0.8);
+      PL.pre[tid] = td;
+      phTx('p','readwrite',function(os){ return os.put({id:tid,d:td,at:Date.now()}); });
+    }
+    var tu = plBlob(td); PL.thumb.set(d,tu);
+    // 화면에 이미 그려진 큰 사진을 작은 사진으로 바꿔 끼운다 (다시 그리지 않고 그 자리에서)
+    var full = PL.blob.get(d);
+    if(full) document.querySelectorAll('[style*="'+full+'"]').forEach(function(el){ if(el.style.backgroundImage.indexOf(full)>=0) el.style.backgroundImage = 'url("'+tu+'")'; });
+  }catch(e){ console.warn('작은 사진 만들기 실패',e); }
+}
+// 이 기기 보관소에 만들어 둔 작은 사진을 한꺼번에 불러온다 (첫 화면 전에)
+function plPreload(){
+  return phTx('p','readonly',function(os){ return os.getAll(IDBKeyRange.bound('t','u',false,true)); }).then(function(arr){
+    (arr||[]).forEach(function(r){ if(r&&r.id&&r.d) PL.pre[r.id]=r.d; });
+  }).catch(function(){});
+}
+
 // 클라우드에 마지막으로 쓴 서랍 내용 — 바뀐 서랍만 다시 쓰기 위한 기준
 var _cloudBase = {}, _cloudBaseUid = '';
 async function saveToCloud(data) {
@@ -4564,7 +4627,7 @@ function renderDreamAll(){
     rows.forEach(function(r){
       var w=r.w,dd=wishDday(w),ep=w.photo?null:dmEmptyPh(w.id);
       h+='<button type="button" class="dma-card'+(w.done?' done':'')+'" onclick="dreamOpenWish(\''+a.id+'\',\''+w.id+'\')">'
-        +'<div class="dma-ph" style="'+(w.photo?'background-image:url(\''+dmEsc(w.photo).replace(/'/g,'%27')+'\')':'background-color:'+ep.bg+';color:'+ep.ink)+'">'+(w.photo?'':'<span class="dma-ph-empty">'+ep.svg+'</span>')
+        +'<div class="dma-ph" style="'+(w.photo?'background-image:url(\''+dmEsc(plT(w.photo)).replace(/'/g,'%27')+'\')':'background-color:'+ep.bg+';color:'+ep.ink)+'">'+(w.photo?'':'<span class="dma-ph-empty">'+ep.svg+'</span>')
         +(dd?'<span class="dma-dd">'+dd+'</span>':'')+(w.done?'<span class="dma-done">이뤘어요 ✓</span>':'')+'<span class="dma-kind k-'+wishKind(w)+'">'+wishKindInfo(wishKind(w)).en+'</span></div>'
         +'<div class="dma-body"><h3>'+dmEsc(w.text)+'</h3>'+(w.desc?'<p>'+dmEsc(w.desc)+'</p>':'')+(w.dday?'<div class="dma-date">'+dmEsc(w.dday.replace(/-/g,'. '))+'</div>':'')+'</div></button>';
     });
@@ -4581,7 +4644,7 @@ function renderDream(){
     var rv=!!_dmReorder;
     return '<'+(rv?'div':'button type="button"')+' class="dm-card'+(rv?' dm-rv':'')+'"'+(rv?' draggable="true" data-id="'+a.id+'" ondragstart="dreamDragStart(event,\''+a.id+'\')" ondragover="event.preventDefault()" ondrop="dreamDrop(event,\''+a.id+'\')"':' onclick="openDreamArea(\''+a.id+'\')"')+' style="--tg-bg:'+a.bg+';--tg-ink:'+a.ink+'">'
       +(rv?'<div class="dm-mv"><button type="button" onclick="dreamMove(\''+a.id+'\',-1)" title="앞으로"'+(i===0?' disabled':'')+'>‹</button><button type="button" onclick="dreamMove(\''+a.id+'\',1)" title="뒤로"'+(i===DREAM_AREAS.length-1?' disabled':'')+'>›</button></div>':'')
-      +'<div class="dm-photo" style="background-image:url(\''+dmEsc(photo).replace(/'/g,'%27')+'\');background-position:'+(x.photoPos||'center')+'"><span class="dm-num">'+dreamNum(i)+'</span><span class="dm-heart">'+DM_IC.heart+'</span></div>'
+      +'<div class="dm-photo" style="background-image:url(\''+dmEsc(plT(photo)).replace(/'/g,'%27')+'\');background-position:'+(x.photoPos||'center')+'"><span class="dm-num">'+dreamNum(i)+'</span><span class="dm-heart">'+DM_IC.heart+'</span></div>'
       +'<div class="dm-body"><div class="dm-kick">'+dmEsc(x.en||a.en)+'</div><h2>'+dmEsc(x.title||a.title)+'</h2><p class="dm-dream">'+dmEsc(x.dream)+'</p>'
       +'<div class="dm-foot"><span class="dm-tag">'+dmEsc(x.tag||a.tag)+'</span><span class="dm-cnt">'+(n?('이룸 '+dn+' / '+n):'꿈 펼쳐보기')+'</span></div></div></'+(_dmReorder?'div':'button')+'>';
   }).join('')+(_dmReorder?'':'<button type="button" class="dm-card dm-add" onclick="openDreamAreaNew()"><span>＋</span>분야 추가하기</button>');
@@ -4778,7 +4841,7 @@ function renderDreamArea(){
   W.forEach(function(w){
     var dd=wishDday(w);
     h+='<button type="button" class="dma-card'+(w.done?' done':'')+'" onclick="openWishForm(\''+w.id+'\')">'
-      +(function(){var ep=w.photo?null:dmEmptyPh(w.id);return '<div class="dma-ph" style="'+(w.photo?'background-image:url(\''+esc(w.photo).replace(/'/g,'%27')+'\')':'background-color:'+ep.bg+';color:'+ep.ink)+'">'+(w.photo?'':'<span class="dma-ph-empty">'+ep.svg+'</span>');})()
+      +(function(){var ep=w.photo?null:dmEmptyPh(w.id);return '<div class="dma-ph" style="'+(w.photo?'background-image:url(\''+esc(plT(w.photo)).replace(/'/g,'%27')+'\')':'background-color:'+ep.bg+';color:'+ep.ink)+'">'+(w.photo?'':'<span class="dma-ph-empty">'+ep.svg+'</span>');})()
       +(dd?'<span class="dma-dd">'+dd+'</span>':'')+(w.done?'<span class="dma-done">이뤘어요 ✓</span>':'')+'<span class="dma-kind k-'+wishKind(w)+'">'+wishKindInfo(wishKind(w)).en+'</span></div>'
       +'<div class="dma-body"><h3>'+esc(w.text)+'</h3>'+(w.desc?'<p>'+esc(w.desc)+'</p>':'')
       +(w.dday?'<div class="dma-date">'+esc(w.dday.replace(/-/g,'. '))+'</div>':'')
@@ -4800,7 +4863,7 @@ function renderDreamArea(){
       var tot=0,dn2=0;projs.forEach(function(p){var tk=p.tasks||[];tot+=tk.length;dn2+=tk.filter(function(t){return t.done;}).length;});
       var pc=tot?Math.round(dn2/tot*100):0,dl=la.dday?dLeft(la.dday):null;
       return '<div class="dma-goal" onclick="goToArea(\''+la.id+'\')" style="--gc:'+esc(la.color||'#E07656')+'">'+
-        '<div class="dma-goal-ph" style="background-image:url(\''+esc(czAreaPhoto(la)).replace(/'/g,'%27')+'\')"></div>'+
+        '<div class="dma-goal-ph" style="background-image:url(\''+esc(plT(czAreaPhoto(la))).replace(/'/g,'%27')+'\')"></div>'+
         '<div class="dma-goal-t"><div class="dma-goal-n">'+esc(la.name)+(dl!==null?'<span>'+(dl>0?'D-'+dl:dl===0?'D-DAY':'D+'+Math.abs(dl))+'</span>':'')+'</div>'+
         '<div class="dma-goal-bar"><i style="width:'+pc+'%"></i></div>'+
         '<div class="dma-goal-m">'+(projs.length?projs.slice(0,3).map(function(p){return esc(p.name);}).join(' · ')+(projs.length>3?' 외 '+(projs.length-3):''):'프로젝트 없음')+'<b>'+pc+'%</b></div></div></div>';
@@ -5496,6 +5559,7 @@ function render(){
   // 현재 페이지를 body class로 반영 (페이지별 레이아웃 예외 처리용)
   document.body.className=document.body.className.replace(/\bpage-\S+/g,'').trim()+' page-'+page+((page==='projects'&&activePid)?' pj-detail':'');
   const div=document.createElement('div');
+  (function(){var d0=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');Object.defineProperty(div,'innerHTML',{configurable:true,get:function(){return d0.get.call(this);},set:function(v){d0.set.call(this,plLite(v));}});})();
   div.className='pc'+(page==='timeline'||page==='oneyear'||page==='yearmonth'?' pc-wide':'');
   if(page==='dream') div.innerHTML=dmTabs()+renderDream();
   else if(page==='routinecal') div.innerHTML=jrTabs()+'<div class="mem">'+rcView()+'</div>';
@@ -6367,7 +6431,7 @@ function czWishPhoto(a){var r=a&&a.wishRef?wishByRef(a.wishRef):null;return (r&&
 function czAreaPhoto(a){return (a&&a.photo)||czWishPhoto(a)||czPick(a&&a.name,a&&a.id);}
 function czProjectPhoto(p,area){return (p&&p.photo)||(area&&(area.photo||czWishPhoto(area)))||czPick((p&&p.name||'')+' '+(area&&area.name||''),p&&p.id);}
 function czPhotoHtml(kind,obj,url){
-  return '<div class="cz-ph" style="background-image:url(\''+esc(url).replace(/'/g,'%27')+'\')">'
+  return '<div class="cz-ph" style="background-image:url(\''+esc(plT(url)).replace(/'/g,'%27')+'\')">'
     +'<span class="cz-ph-btns"><button type="button" class="cz-ph-btn" onclick="event.stopPropagation();czPickPhoto(\''+kind+'\',\''+obj.id+'\')" title="사진 바꾸기">'+CZI.cam+'</button>'
     +(obj.photo?'<button type="button" class="cz-ph-btn" onclick="event.stopPropagation();czResetPhoto(\''+kind+'\',\''+obj.id+'\')" title="기본 사진으로">'+CZI.reset+'</button>':'')+'</span></div>';
 }
@@ -8698,7 +8762,7 @@ function renderGoalDiary(aid){
   L+='<div class="pjd-sec"><h4>CONTENTS · 프로젝트 '+pjs.length+'</h4>'+pjs.map(function(p){
     var tk=p.tasks||[],dn=tk.filter(function(t){return t.done;}).length,pc=tk.length?Math.round(dn/tk.length*100):0,n=gdRecs(p,ym).filter(function(r){return !r.ms;}).length,rz=(p.routinized||[]).length,pdl=p.dday?dLeft(p.dday):null;
     var sub=[rz?'루틴 '+rz:'',mo+'월 기록 '+n,(p.milestones||[]).length?'마일스톤 '+(p.milestones.filter(function(m){return m.done;}).length)+'/'+p.milestones.length:'',pdl!==null?(pdl>0?'D-'+pdl:pdl===0?'D-DAY':'D+'+Math.abs(pdl)):'',p.completed?'완료':''].filter(Boolean).join(' · ');
-    return '<button type="button" class="gd-it" onclick="go(\'projects\',\''+p.id+'\')"><span class="gd-th" style="background-image:url(\''+esc(czProjectPhoto(p,a)).replace(/'/g,'%27')+'\')"></span><span class="gd-tx"><b>'+esc(p.name)+'</b><span>'+sub+'</span><span class="gd-bar"><i style="width:'+pc+'%;background:'+esc(p.color||'#C9A15E')+'"></i></span></span><span class="gd-pc">'+(tk.length?pc+'%':'')+'<em>열기 ›</em></span></button>';}).join('')+
+    return '<button type="button" class="gd-it" onclick="go(\'projects\',\''+p.id+'\')"><span class="gd-th" style="background-image:url(\''+esc(plT(czProjectPhoto(p,a))).replace(/'/g,'%27')+'\')"></span><span class="gd-tx"><b>'+esc(p.name)+'</b><span>'+sub+'</span><span class="gd-bar"><i style="width:'+pc+'%;background:'+esc(p.color||'#C9A15E')+'"></i></span></span><span class="gd-pc">'+(tk.length?pc+'%':'')+'<em>열기 ›</em></span></button>';}).join('')+
     '<button type="button" class="gd-addp" onclick="openPjModal(\''+aid+'\')">+ 프로젝트 추가</button></div>';
   // 오른쪽 장: 이 목표 프로젝트들의 기록
   var recs=[];pjs.forEach(function(p){recs=recs.concat(gdRecs(p,ym));});
@@ -16733,7 +16797,7 @@ function initApp(){
   migrateCondHistoryToRecords();
   loadLedger();
   // 사진 되돌리기: 화면에 바로 보이는 골즈·프로젝트·드림보드 사진 먼저 → 한 번 그리고 → 나머지(일기·추억 등)
-  PH.ready = phHydrate({d:S.dream,l:S.lifeAreas,p:S.projects,z:S.todayZonePhotos}).then(function(n){ if(n){ try{ render(); }catch(e){} } return phHydrate(S); }).then(function(n){ if(n){ try{ render(); }catch(e){} } return n; });
+  PH.ready = plPreload().then(function(){ return phHydrate({d:S.dream,l:S.lifeAreas,p:S.projects,z:S.todayZonePhotos}); }).then(function(n){ if(n){ try{ render(); }catch(e){} } return phHydrate(S); }).then(function(n){ if(n){ try{ render(); }catch(e){} } return n; });
   cleanupStaleDiaryPhotos();
   if(!S.lifeThemeOnce){ S.lifeThemeOnce=1; S.theme='life'; save(); } // 새 모양(Lucy's life)으로 한 번 바꿔 둠 · 설정에서 예전 테마로 돌아갈 수 있음
   S.theme=devTheme(); applyTheme(S.theme);  // 이 기기에서 고른 테마 (없으면 견출지)

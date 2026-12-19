@@ -14018,6 +14018,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         let _savePendingSilent = null;
         let _ownSaveMtime = 0;   // 이 창이 마지막으로 쓴 데이터 파일의 수정 시각 (내 저장이 '파일이 바뀜' 신호로 되돌아온 것을 가려냄)
         function save(silent = false) {
+            try { syncWebtoonFlags(); } catch (e) {}
             if (saveTimeout) clearTimeout(saveTimeout);
             _savePendingSilent = silent;
             saveTimeout = setTimeout(() => runSave(silent), 300);
@@ -20038,6 +20039,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (isWt(w)) return false;
             const key = t => String(t || '').trim().replace(/\s*\(계파\)$/, '');
             return masterWorks.some(x => x.id !== w.id && isWt(x) && !x.contractBroken && key(x.title) === key(w.title));
+        }
+        // 저장 파일의 원작 '웹툰화' 체크(hasWebtoon)도 화면 기준과 똑같이 맞춘다 (파기·삭제하면 풀리고, 파기를 취소하면 다시 켜짐)
+        function syncWebtoonFlags() {
+            (masterWorks || []).forEach(w => {
+                if (!w || (w.genre && w.genre.includes('웹툰'))) return;
+                if (isWebtoonized(w)) w.hasWebtoon = true;
+                else if (w.hasWebtoon) delete w.hasWebtoon;
+            });
         }
         function toggleWebtoonContractBroken(cb) {
             const w = masterWorks.find(x => x.id === currentWebtoonManageWorkId);

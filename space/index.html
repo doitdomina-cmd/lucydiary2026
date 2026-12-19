@@ -4549,6 +4549,8 @@ function routinesForDate(ds){
       if(r.startDate && ds<r.startDate) return false;
       if(r.until && ds>r.until) return false;
     }
+    // 상시 루틴: 일정에 안 잡힘(루틴 카드에서 눌러 담은 날만)
+    if(r.isFree) return false;
     // 매월 루틴: 선택한 날짜(또는 말일)에만 표시
     if(r.isMonthly){
       const mdays = r.monthDays || [];
@@ -7013,7 +7015,7 @@ function renderRoutinePage(){
   const monthlyRoutines=S.routines.filter(r=>r.isMonthly);
 
   function renderRoutineRow(r,i){
-    const dayLabels=r.isMonthly?('매월 '+(r.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일'):((!r.days||r.days.length===0)?'매일':r.days.map(d=>DOW_KO[DOWS.indexOf(d)]).join('·'));
+    const dayLabels=r.isMonthly?('매월 '+(r.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일'):(r.isFree?'상시':(!r.days||r.days.length===0)?'매일':r.days.map(d=>DOW_KO[DOWS.indexOf(d)]).join('·'));
     const isCur=!!r.time&&r.time<=nowT&&(i===S.routines.length-1||!S.routines[i+1].time||S.routines[i+1].time>nowT);
     return '<div class="ci" style="'+(isCur?'border-left:2px solid var(--accent);padding-left:8px;background:var(--al);border-radius:0 6px 6px 0':'')+'">'+
       '<div style="flex:1">'+
@@ -7079,7 +7081,7 @@ function renderRoutineCozy(){
 
 function previewDow(dowIdx){
   const dowKey=DOWS[dowIdx];
-  const matched=S.routines.filter(r=>!r.isMonthly&&(!r.days||r.days.length===0||r.days.includes(dowKey)));
+  const matched=S.routines.filter(r=>!r.isMonthly&&!r.isFree&&(!r.days||r.days.length===0||r.days.includes(dowKey)));
   let html='';
   if(matched.length===0){html='<div class="empty" style="padding:12px">이 요일 루틴이 없어요</div>';}
   else{
@@ -9187,7 +9189,7 @@ function renderPjDetail(pid){
   CB.routine=function(){
     return '<div class="card" style="margin-bottom:0"><div class="ch"><div class="ct"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>루틴화 일정</div><button class="btn bg bsm" onclick="openRzModal(\''+pid+'\')">+ 추가</button></div>'+
     ((p.routinized||[]).length===0?'<div class="empty">루틴화할 항목을 추가해요</div>':(p.routinized||[]).map((r,i)=>{
-      return '<div class="row-hov" style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)"><div style="width:8px;height:8px;border-radius:50%;background:'+p.color+';flex-shrink:0;margin-top:5px"></div><div style="flex:1;min-width:0"><div style="font-size:0.9286em;font-weight:500">'+r.task+'</div><div style="font-size:0.7857em;color:var(--t3);margin-top:2px">'+(r.isMonthly?'매월 '+(r.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일':((!r.days||r.days.length===0)?'매일':'매주 '+(r.days||[]).map(d=>DOW_KO[DOWS.indexOf(d)]).join('·')))+(r.until?' ~ '+r.until:'')+(r.time?' · '+r.time:'')+(r.saveAmount>0?' · 💰'+money(r.saveAmount):'')+'</div>'+(document.body.classList.contains('cozy')?(function(){var td=todStr(),evs=(S.calEvents||[]).filter(function(e){return e.rzId===r.id;}),past=evs.filter(function(e){return e.date<=td;}),d=past.filter(function(e){return S.checks[e.date]&&S.checks[e.date][r.id];}).length,pp=past.length?Math.round(d/past.length*100):0;return '<div class="pj-rzbar"><div><i style="width:'+pp+'%;background:'+p.color+'"></i></div><span>'+(past.length?d+' / '+past.length+'회 · '+pp+'%':'시작 전')+'</span></div>';})():'')+'</div><div class="hov-btns" style="display:flex;gap:2px;flex-shrink:0"><button class="bi" onclick="openRzEditModal(\''+pid+'\','+i+')" style="font-size:0.8571em">✎</button><button class="bi" onclick="delRz(\''+pid+'\','+i+')" style="font-size:0.8571em;color:var(--red)">✕</button></div></div>';
+      return '<div class="row-hov" style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)"><div style="width:8px;height:8px;border-radius:50%;background:'+p.color+';flex-shrink:0;margin-top:5px"></div><div style="flex:1;min-width:0"><div style="font-size:0.9286em;font-weight:500">'+r.task+'</div><div style="font-size:0.7857em;color:var(--t3);margin-top:2px">'+(r.isMonthly?'매월 '+(r.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일':(r.isFree?'상시':(!r.days||r.days.length===0)?'매일':'매주 '+(r.days||[]).map(d=>DOW_KO[DOWS.indexOf(d)]).join('·')))+(r.until?' ~ '+r.until:'')+(r.time?' · '+r.time:'')+(r.saveAmount>0?' · 💰'+money(r.saveAmount):'')+'</div>'+(document.body.classList.contains('cozy')?(function(){var td=todStr(),evs=(S.calEvents||[]).filter(function(e){return e.rzId===r.id;}),past=evs.filter(function(e){return e.date<=td;}),d=past.filter(function(e){return S.checks[e.date]&&S.checks[e.date][r.id];}).length,pp=past.length?Math.round(d/past.length*100):0;return '<div class="pj-rzbar"><div><i style="width:'+pp+'%;background:'+p.color+'"></i></div><span>'+(past.length?d+' / '+past.length+'회 · '+pp+'%':'시작 전')+'</span></div>';})():'')+'</div><div class="hov-btns" style="display:flex;gap:2px;flex-shrink:0"><button class="bi" onclick="openRzEditModal(\''+pid+'\','+i+')" style="font-size:0.8571em">✎</button><button class="bi" onclick="delRz(\''+pid+'\','+i+')" style="font-size:0.8571em;color:var(--red)">✕</button></div></div>';
     }).join(''))+'</div>';
   };
 
@@ -9547,7 +9549,9 @@ function openRzModal(pid){
         '<button type="button" class="daybtn" id="rz-mode-day" data-on="0" onclick="setRzMode(\'day\')" style="padding:4px 16px">매일</button>'+
         '<button type="button" class="daybtn" id="rz-mode-week" data-on="1" onclick="setRzMode(\'week\')" style="background:var(--accent);color:#fff;border-color:var(--accent);padding:4px 16px">매주</button>'+
         '<button type="button" class="daybtn" id="rz-mode-month" data-on="0" onclick="setRzMode(\'month\')" style="padding:4px 16px">매월</button>'+
+        '<button type="button" class="daybtn" id="rz-mode-free" data-on="0" onclick="setRzMode(\'free\')" style="padding:4px 16px">상시</button>'+
       '</div>'+
+      '<div id="rz-free-ui" style="display:none;font-size:0.8em;color:var(--t3);margin-bottom:6px">정해진 요일 없이 루틴 카드로만 떠 있어요. 카드를 눌러 한 날만 기록하고, 캘린더에는 안 잡혀요.</div>'+
       '<div id="rz-week-ui">'+
         '<div style="font-size:0.8em;color:var(--t3);margin-bottom:6px">요일 선택 (복수 가능)</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
@@ -9563,11 +9567,11 @@ function openRzModal(pid){
       '</div>'+
     '</div>'+
     '<div class="fg" style="display:flex;gap:10px">'+
-      '<div style="flex:1"><label class="fl">시작일 <span style="color:var(--t3);font-weight:400">(이 날부터)</span></label>'+
-        '<input type="date" class="inp" id="rz-start" value="'+dateStr(new Date())+'">'+
+      '<div style="flex:1"><label class="fl">시작일 <span style="color:var(--t3);font-weight:400">(선택)</span></label>'+
+        '<input type="date" class="inp" id="rz-start" value="">'+
       '</div>'+
-      '<div style="flex:1"><label class="fl">등록 마감일 <span style="color:var(--t3);font-weight:400">(이 날까지)</span></label>'+
-        '<input type="date" class="inp" id="rz-until" value="'+ddayVal+'">'+
+      '<div style="flex:1"><label class="fl">등록 마감일 <span style="color:var(--t3);font-weight:400">(선택)</span></label>'+
+        '<input type="date" class="inp" id="rz-until" value="">'+
       '</div>'+
     '</div>'+
     '<div class="fg" style="display:flex;gap:10px">'+
@@ -9581,11 +9585,16 @@ function setRzMode(mode){
   var dBtn=document.getElementById('rz-mode-day');
   var wBtn=document.getElementById('rz-mode-week');
   var mBtn=document.getElementById('rz-mode-month');
+  var fBtn=document.getElementById('rz-mode-free');
   var wUi=document.getElementById('rz-week-ui');
   var mUi=document.getElementById('rz-month-ui');
-  [dBtn,wBtn,mBtn].forEach(function(b){b.dataset.on='0';b.style.background='';b.style.color='';b.style.borderColor='';});
-  wUi.style.display='none';mUi.style.display='none';
-  if(mode==='day'){
+  var fUi=document.getElementById('rz-free-ui');
+  [dBtn,wBtn,mBtn,fBtn].forEach(function(b){b.dataset.on='0';b.style.background='';b.style.color='';b.style.borderColor='';});
+  wUi.style.display='none';mUi.style.display='none';fUi.style.display='none';
+  if(mode==='free'){
+    fBtn.dataset.on='1';fBtn.style.cssText+='background:var(--accent);color:#fff;border-color:var(--accent)';
+    fUi.style.display='';
+  } else if(mode==='day'){
     dBtn.dataset.on='1';dBtn.style.cssText+='background:var(--accent);color:#fff;border-color:var(--accent)';
   } else if(mode==='week'){
     wBtn.dataset.on='1';wBtn.style.cssText+='background:var(--accent);color:#fff;border-color:var(--accent)';
@@ -9614,13 +9623,14 @@ function saveRz(pid){
   const startVal=startEl&&startEl.value?startEl.value:dateStr(new Date());
   const isMonthly=(document.getElementById('rz-mode-month')&&document.getElementById('rz-mode-month').dataset.on==='1');
   const isDaily=(document.getElementById('rz-mode-day')&&document.getElementById('rz-mode-day').dataset.on==='1');
+  const isFree=(document.getElementById('rz-mode-free')&&document.getElementById('rz-mode-free').dataset.on==='1');
 
   if(!task){alert('할 일 이름을 입력해주세요');return;}
-  if(!until){alert('등록 마감일을 선택해주세요');return;}
-  if(startVal>until){alert('시작일이 마감일보다 늦을 수 없어요');return;}
+  if(until&&startVal>until){alert('시작일이 마감일보다 늦을 수 없어요');return;}
 
   let days=[], monthDays=[];
-  if(isMonthly){
+  if(isFree){
+  } else if(isMonthly){
     monthDays=Array.from(document.querySelectorAll('#rz-mdays [data-md]')).filter(el=>el.dataset.on==='1').map(el=>el.dataset.md==='last'?'last':parseInt(el.dataset.md));
     if(!monthDays.length){alert('날짜를 선택해주세요');return;}
   } else if(!isDaily){
@@ -9629,15 +9639,17 @@ function saveRz(pid){
   }
 
   const p=S.projects.find(x=>x.id===pid);if(!p.routinized)p.routinized=[];
-  const entry={id:gid(),task,days:isMonthly?[]:days,monthDays:isMonthly?monthDays:[],isMonthly:!!isMonthly,time,duration:dur,projectId:pid,until,startDate:startVal,saveAmount:saveAmt};
+  const entry={id:gid(),task,days:isMonthly?[]:days,monthDays:isMonthly?monthDays:[],isMonthly:!!isMonthly,isFree:!!isFree,time,duration:dur,projectId:pid,until,startDate:(document.getElementById('rz-start').value||''),saveAmount:saveAmt};
   p.routinized.push(entry);
-  S.routines.push({id:entry.id,time:time||'',task,detail:p.name+' 루틴화',days:isMonthly?[]:days,monthDays:isMonthly?monthDays:[],isMonthly:!!isMonthly,isRz:true,rzProjectId:pid,saveAmount:saveAmt,startDate:startVal,until});
+  S.routines.push({id:entry.id,time:time||'',task,detail:p.name+' 루틴화',days:isMonthly?[]:days,monthDays:isMonthly?monthDays:[],isMonthly:!!isMonthly,isFree:!!isFree,isRz:true,rzProjectId:pid,saveAmount:saveAmt,startDate:entry.startDate,until});
   S.routines.sort((a,b)=>a.time.localeCompare(b.time));
 
   // 캘린더 등록: 시작일 ~ 마감일까지
-  const untilDate=new Date(until+'T00:00:00');
   const now=new Date(startVal+'T00:00:00'); now.setHours(0,0,0,0);
-  if(isMonthly){
+  const untilDate=until?new Date(until+'T00:00:00'):new Date(now.getTime()+365*86400000);
+  if(isFree){
+    // 상시: 캘린더에 일정을 만들지 않음
+  } else if(isMonthly){
     // 매월: 오늘~마감일 사이에 해당 일자(말일 포함)가 있으면 등록
     const hasLast=monthDays.includes('last');
     let cur=new Date(now);
@@ -9668,17 +9680,20 @@ function openRzEditModal(pid, idx){
   const p=S.projects.find(x=>x.id===pid); if(!p) return;
   const r=p.routinized[idx]; if(!r) return;
   const isMonthly=!!r.isMonthly;
-  const isDaily=!isMonthly&&(!r.days||r.days.length===0);
+  const isFree=!!r.isFree;
+  const isDaily=!isMonthly&&!isFree&&(!r.days||r.days.length===0);
   const md=r.monthDays||[];
   openMo('루틴화 수정',
     '<div class="fg"><label class="fl">할 일 이름</label><input class="inp" id="rze-t" value="'+(r.task||'')+'" placeholder="예: 콜로소 강의 1화 듣기"></div>'+
     '<div class="fg"><label class="fl">반복 유형</label>'+
       '<div style="display:flex;gap:8px;margin-bottom:10px">'+
         '<button type="button" class="daybtn" id="rze-mode-day" data-on="'+(isDaily?'1':'0')+'" onclick="setRzeMode(\'day\')" style="'+(isDaily?'background:var(--accent);color:#fff;border-color:var(--accent);':'')+'padding:4px 16px">매일</button>'+
-        '<button type="button" class="daybtn" id="rze-mode-week" data-on="'+((!isMonthly&&!isDaily)?'1':'0')+'" onclick="setRzeMode(\'week\')" style="'+((!isMonthly&&!isDaily)?'background:var(--accent);color:#fff;border-color:var(--accent);':'')+'padding:4px 16px">매주</button>'+
+        '<button type="button" class="daybtn" id="rze-mode-week" data-on="'+((!isMonthly&&!isDaily&&!isFree)?'1':'0')+'" onclick="setRzeMode(\'week\')" style="'+((!isMonthly&&!isDaily&&!isFree)?'background:var(--accent);color:#fff;border-color:var(--accent);':'')+'padding:4px 16px">매주</button>'+
         '<button type="button" class="daybtn" id="rze-mode-month" data-on="'+(isMonthly?'1':'0')+'" onclick="setRzeMode(\'month\')" style="'+(isMonthly?'background:var(--accent);color:#fff;border-color:var(--accent);':'')+'padding:4px 16px">매월</button>'+
+        '<button type="button" class="daybtn" id="rze-mode-free" data-on="'+(isFree?'1':'0')+'" onclick="setRzeMode(\'free\')" style="'+(isFree?'background:var(--accent);color:#fff;border-color:var(--accent);':'')+'padding:4px 16px">상시</button>'+
       '</div>'+
-      '<div id="rze-week-ui" style="display:'+((!isMonthly&&!isDaily)?'block':'none')+'">'+
+      '<div id="rze-free-ui" style="display:'+(isFree?'block':'none')+';font-size:0.8em;color:var(--t3);margin-bottom:6px">정해진 요일 없이 루틴 카드로만 떠 있어요. 카드를 눌러 한 날만 기록하고, 캘린더에는 안 잡혀요.</div>'+
+      '<div id="rze-week-ui" style="display:'+((!isMonthly&&!isDaily&&!isFree)?'block':'none')+'">'+
         '<div style="font-size:0.8em;color:var(--t3);margin-bottom:6px">요일 선택 (복수 가능)</div>'+
         '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
         DOWS.map(function(k,i){
@@ -9697,7 +9712,7 @@ function openRzEditModal(pid, idx){
     '</div>'+
     '<div class="fg" style="display:flex;gap:10px">'+
       '<div style="flex:1"><label class="fl">시작일 <span style="color:var(--t3);font-weight:400">(이 날부터)</span></label>'+
-        '<input type="date" class="inp" id="rze-start" value="'+(r.startDate||dateStr(new Date()))+'"></div>'+
+        '<input type="date" class="inp" id="rze-start" value="'+(r.startDate||'')+'"></div>'+
       '<div style="flex:1"><label class="fl">등록 마감일 <span style="color:var(--t3);font-weight:400">(이 날까지)</span></label>'+
         '<input type="date" class="inp" id="rze-until" value="'+(r.until||'')+'"></div>'+
     '</div>'+
@@ -9711,10 +9726,14 @@ function openRzEditModal(pid, idx){
 }
 function setRzeMode(mode){
   var dBtn=document.getElementById('rze-mode-day'),wBtn=document.getElementById('rze-mode-week'),mBtn=document.getElementById('rze-mode-month');
-  var wUi=document.getElementById('rze-week-ui'),mUi=document.getElementById('rze-month-ui');
-  [dBtn,wBtn,mBtn].forEach(function(b){b.dataset.on='0';b.style.cssText='padding:4px 16px';});
-  wUi.style.display='none';mUi.style.display='none';
-  if(mode==='day'){
+  var wUi=document.getElementById('rze-week-ui'),mUi=document.getElementById('rze-month-ui'),fUi=document.getElementById('rze-free-ui'),fBtn=document.getElementById('rze-mode-free');
+  [dBtn,wBtn,mBtn,fBtn].forEach(function(b){b.dataset.on='0';b.style.cssText='padding:4px 16px';});
+  wUi.style.display='none';mUi.style.display='none';fUi.style.display='none';
+  if(mode==='free'){
+    fBtn.dataset.on='1';
+    fBtn.style.cssText='padding:4px 16px;background:var(--accent);color:#fff;border-color:var(--accent)';
+    fUi.style.display='block';
+  } else if(mode==='day'){
     dBtn.dataset.on='1';
     dBtn.style.cssText='padding:4px 16px;background:var(--accent);color:#fff;border-color:var(--accent)';
   } else if(mode==='week'){
@@ -9742,13 +9761,14 @@ function saveRzEdit(pid, idx){
   const startVal=startEl&&startEl.value?startEl.value:dateStr(new Date());
   const isMonthly=(document.getElementById('rze-mode-month')&&document.getElementById('rze-mode-month').dataset.on==='1');
   const isDaily=(document.getElementById('rze-mode-day')&&document.getElementById('rze-mode-day').dataset.on==='1');
+  const isFree=(document.getElementById('rze-mode-free')&&document.getElementById('rze-mode-free').dataset.on==='1');
 
   if(!task){alert('할 일 이름을 입력해주세요');return;}
-  if(!until){alert('등록 마감일을 선택해주세요');return;}
-  if(startVal>until){alert('시작일이 마감일보다 늦을 수 없어요');return;}
+  if(until&&startVal>until){alert('시작일이 마감일보다 늦을 수 없어요');return;}
 
   let days=[], monthDays=[];
-  if(isMonthly){
+  if(isFree){
+  } else if(isMonthly){
     monthDays=Array.from(document.querySelectorAll('#rze-mdays [data-md]')).filter(el=>el.dataset.on==='1').map(el=>el.dataset.md==='last'?'last':parseInt(el.dataset.md));
     if(!monthDays.length){alert('날짜를 선택해주세요');return;}
   } else if(!isDaily){
@@ -9759,7 +9779,7 @@ function saveRzEdit(pid, idx){
   const p=S.projects.find(x=>x.id===pid); if(!p) return;
   const old=p.routinized[idx];
   S.calEvents=S.calEvents.filter(e=>e.rzId!==old.id);
-  p.routinized[idx]=Object.assign({},old,{task,days:isMonthly?[]:days,monthDays:isMonthly?monthDays:[],isMonthly:!!isMonthly,time,duration:dur,until,startDate:startVal,saveAmount:saveAmt});
+  p.routinized[idx]=Object.assign({},old,{task,days:isMonthly?[]:days,monthDays:isMonthly?monthDays:[],isMonthly:!!isMonthly,isFree:!!isFree,time,duration:dur,until,startDate:(document.getElementById('rze-start').value||''),saveAmount:saveAmt});
 
   // 이미 적립된 저축 내역 금액 재정산
   if(S.savings&&S.savings.entries){
@@ -9776,9 +9796,11 @@ function saveRzEdit(pid, idx){
   }
 
   // 캘린더 재등록: 시작일 ~ 마감일
-  const untilDate=new Date(until+'T00:00:00');
   let cur=new Date(startVal+'T00:00:00'); cur.setHours(0,0,0,0);
-  if(isMonthly){
+  const untilDate=until?new Date(until+'T00:00:00'):new Date(cur.getTime()+365*86400000);
+  if(isFree){
+    // 상시: 캘린더에 일정을 만들지 않음
+  } else if(isMonthly){
     const hasLast=monthDays.includes('last');
     while(cur<=untilDate){
       const lastDayOfMonth=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
@@ -10187,6 +10209,7 @@ function renderOverview(){
 
   function rzLabel(rz){
     if(rz.isMonthly) return '매월 '+(rz.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일';
+    if(rz.isFree) return '상시';
     if(!rz.days||rz.days.length===0) return '매일';
     return '매주 '+rz.days.map(function(d){return DOW_KO[DOWS.indexOf(d)];}).join('·');
   }
@@ -10306,6 +10329,7 @@ function renderOverviewCozy(){
   function ddL(d){return d>0?'D-'+d:d===0?'D-DAY':'D+'+Math.abs(d);}
   function rzLabel(rz){
     if(rz.isMonthly) return '매월 '+(rz.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일';
+    if(rz.isFree) return '상시';
     if(!rz.days||rz.days.length===0) return '매일';
     return '매주 '+rz.days.map(function(d){return DOW_KO[DOWS.indexOf(d)];}).join('·');
   }
@@ -10366,6 +10390,7 @@ function printOverview(){
 
   function rzLabel(rz){
     if(rz.isMonthly) return '매월 '+(rz.monthDays||[]).map(function(d){return d==='last'?'말':d;}).join('·')+'일';
+    if(rz.isFree) return '상시';
     if(!rz.days||rz.days.length===0) return '매일';
     return '매주 '+rz.days.map(function(d){return DOW_KO[DOWS.indexOf(d)];}).join('·');
   }
@@ -14219,6 +14244,7 @@ function syncRzToRoutines(){
           days: entry.days||[],
           monthDays: entry.monthDays||[],
           isMonthly: !!entry.isMonthly,
+          isFree: !!entry.isFree,
           saveAmount: entry.saveAmount||0,
           startDate: entry.startDate||'',
           until: entry.until||'',
@@ -14235,6 +14261,7 @@ function syncRzToRoutines(){
             r.days=entry.days||[];
             r.monthDays=entry.monthDays||[];
             r.isMonthly=!!entry.isMonthly;
+            r.isFree=!!entry.isFree;
             r.saveAmount=entry.saveAmount||0;
             r.startDate=entry.startDate||'';
             r.until=entry.until||'';

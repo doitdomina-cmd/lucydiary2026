@@ -9096,6 +9096,7 @@ function renderPjDiary(p){
   var pid=p.id,ym=_pjdYm||todStr().slice(0,7),y=+ym.slice(0,4),mo=+ym.slice(5),td=todStr();
   var EN=['January','February','March','April','May','June','July','August','September','October','November','December'],WD=['일','월','화','수','목','금','토'];
   var area=(S.lifeAreas||[]).find(function(a){return a.id===p.lifeAreaId;}),da=area&&DREAM_AREAS.find(function(d){return d.id===area.dreamArea;});
+  var cvD=p.cardVis||{};
   var tk=p.tasks||[],ms=p.milestones||[],dn=tk.filter(function(t){return t.done;}).length;
   var rzs=p.routinized||[],rDone=0,rPast=0;
   rzs.forEach(function(r){(S.calEvents||[]).filter(function(e){return e.rzId===r.id&&e.date<=td;}).forEach(function(e){rPast++;if(S.checks[e.date]&&S.checks[e.date][r.id])rDone++;});});
@@ -9131,10 +9132,10 @@ function renderPjDiary(p){
     return '<div class="pjv-rt"><b>'+esc(r.task||'루틴')+'</b><span>'+pjdRtLabel(r)+(r.time?' · '+esc(r.time):'')+'</span><div class="pjd-dots">'+dots+'</div><em>'+dd+'/'+ev.length+'</em></div>';}).join('')+'</div>';}
   var secRt=B;B=Bhead;
   var colL='',colR='',colN='';
-  if(ms.length)colL+='<div class="pjd-sec"><h4>MILESTONES</h4>'+ms.map(function(m,i){return '<div class="pjd-mi'+(m.done?' d':'')+'" onclick="togMs(\''+pid+'\','+i+')"><i>'+(m.done?'✓':'')+'</i><span>'+esc(m.text)+'</span>'+(m.date?'<em>'+esc(m.date.slice(2).replace(/-/g,'.'))+'</em>':'')+'</div>';}).join('')+'</div>';
+  if(ms.length&&cvD.milestone!==false)colL+='<div class="pjd-sec"><h4>MILESTONES</h4>'+ms.map(function(m,i){return '<div class="pjd-mi'+(m.done?' d':'')+'" onclick="togMs(\''+pid+'\','+i+')"><i>'+(m.done?'✓':'')+'</i><span>'+esc(m.text)+'</span>'+(m.date?'<em>'+esc(m.date.slice(2).replace(/-/g,'.'))+'</em>':'')+'</div>';}).join('')+'</div>';
   var open=tk.filter(function(t){return !t.done;});
   if(open.length)colR+='<div class="pjd-sec"><h4>TO DO</h4>'+open.slice(0,5).map(function(t){var i=tk.indexOf(t);return '<div class="pjd-mi" onclick="togTk(\''+pid+'\','+i+')"><i></i><span>'+esc(t.text)+'</span>'+(t.due?'<em>'+esc(t.due.slice(5).replace('-','.'))+'</em>':'')+'</div>';}).join('')+(open.length>5?'<div class="pjd-more">외 '+(open.length-5)+'개</div>':'')+'</div>';
-  if(p.metric){try{var m=p.metric,cur=pjMetricCur(m),s0=Number(m.start),tg=Number(m.target),pc=(cur==null||isNaN(s0)||isNaN(tg)||tg===s0)?0:Math.max(0,Math.min(100,Math.round((cur-s0)/(tg-s0)*100)));
+  if(p.metric&&cvD.metric!==false){try{var m=p.metric,cur=pjMetricCur(m),s0=Number(m.start),tg=Number(m.target),pc=(cur==null||isNaN(s0)||isNaN(tg)||tg===s0)?0:Math.max(0,Math.min(100,Math.round((cur-s0)/(tg-s0)*100)));
     colN+='<div class="pjd-sec"><h4>NUMBERS</h4><div class="pjd-num"><b>'+esc(m.name||'숫자 목표')+'</b><span>'+(cur==null?'-':cur)+' → '+esc(String(m.target))+' '+esc(m.unit||'')+'</span></div><div class="pjd-bar"><i style="width:'+pc+'%;background:var(--pc)"></i></div></div>';}catch(e){}}
   B+=colN+colL+secRt+colR;
   // 오른쪽 장
@@ -9144,8 +9145,16 @@ function renderPjDiary(p){
   else R+=order.map(function(ds){var d=new Date(ds+'T00:00:00');return '<div class="pjd-ent"><div class="pjd-dt"><b>'+ds.slice(8)+'</b><span>'+WD[d.getDay()]+'</span></div><div class="pjd-tx">'+(function(L){var pl=L.filter(function(r){return !r.ms&&r.tag&&!r.tx&&!r.ph.length;});return pl.length?'<div class="pjd-line pjd-chk">'+pl.map(function(r){return '<span class="pjd-tg">✓ '+esc(r.tag)+'</span>';}).join('')+'</div>':'';})(byDay[ds])+byDay[ds].filter(function(r){return r.ms||!r.tag||r.tx||r.ph.length;}).map(function(r){
       if(r.ms)return '<div class="pjd-line pjd-msl">★ 마일스톤 달성 · '+esc(r.ms)+'</div>';
       return '<div class="pjd-line">'+(r.tag?'<span class="pjd-tg">'+esc(r.tag)+'</span>':'')+(r.tx?esc(r.tx):'')+r.ph.slice(0,3).map(function(x){return '<a class="pjd-mini" href="'+esc(x.src)+'" target="_blank" rel="noopener" onclick="return '+x.on+'" style="background-image:url(\''+esc(x.src).replace(/'/g,'%27')+'\')"></a>';}).join('')+'</div>';}).join('')+'</div></div>';}).join('');
+  // 숨기지 않은 카드는 오른쪽 장에도 (내용이 있을 때만)
+  var ex='';
+  if(String(p.notes||'').trim()) ex+='<div class="pjd-sec"><h4>NOTE</h4><div style="white-space:pre-wrap;font-size:0.92em;line-height:1.7">'+esc(p.notes)+'</div></div>';
+  var dls=(S.deadlines||[]).filter(function(d){return d.projectId===pid;}).sort(function(a,b){return (a.date||'').localeCompare(b.date||'');});
+  if(dls.length&&cvD.deadline!==false) ex+='<div class="pjd-sec"><h4>DEADLINES</h4>'+dls.map(function(d){return '<div class="pjd-mi"><i></i><span>'+esc(d.title||'')+'</span>'+(d.date?'<em style="margin-left:auto;font-size:0.85em;opacity:.7">'+esc(d.date.slice(2).replace(/-/g,'.'))+'</em>':'')+'</div>';}).join('')+'</div>';
+  if((p.links||[]).length&&cvD.link!==false) ex+='<div class="pjd-sec"><h4>LINKS</h4>'+p.links.map(function(l){return '<div class="pjd-mi"><i></i><span><a href="'+esc(l.url||'#')+'" target="_blank" rel="noopener">'+esc((l.emoji||'')+' '+(l.label||l.url||''))+'</a></span></div>';}).join('')+'</div>';
+  if((p.materials||[]).length&&cvD.material!==false) ex+='<div class="pjd-sec"><h4>MATERIALS</h4>'+p.materials.map(function(m){var pc=m.total>0?Math.min(100,Math.round((m.current||0)/m.total*100)):0;return '<div class="pjd-mi"><i></i><span>'+esc(m.title||'')+'</span>'+(m.total>0?'<em style="margin-left:auto;font-size:0.85em;opacity:.7">'+pc+'%</em>':'')+'</div>';}).join('')+'</div>';
+  R+=ex;
   var rv=(p.reviews||{})[ym]||{},hasRv=rv.good||rv.bad||rv.next;
-  R+='<div class="pjd-rv" onclick="openPjdReview(\''+pid+'\',\''+ym+'\')" title="눌러서 쓰기·고치기"><h5>'+mo+'월 회고 <span>✎</span></h5>'+(hasRv?(rv.good?'<div>✿ '+esc(rv.good)+'</div>':'')+(rv.bad?'<div>☁ '+esc(rv.bad)+'</div>':'')+(rv.next?'<div>→ '+esc(rv.next)+'</div>':''):'<div class="pjd-rv-e">이 달을 돌아보며 한 줄 남겨요</div>')+'</div>';
+  if(cvD.review!==false)R+='<div class="pjd-rv" onclick="openPjdReview(\''+pid+'\',\''+ym+'\')" title="눌러서 쓰기·고치기"><h5>'+mo+'월 회고 <span>✎</span></h5>'+(hasRv?(rv.good?'<div>✿ '+esc(rv.good)+'</div>':'')+(rv.bad?'<div>☁ '+esc(rv.bad)+'</div>':'')+(rv.next?'<div>→ '+esc(rv.next)+'</div>':''):'<div class="pjd-rv-e">이 달을 돌아보며 한 줄 남겨요</div>')+'</div>';
   return '<div class="pjd-book pjv2" style="--pc:'+esc(p.color||'#8FA98A')+'"><div class="pjd-pg">'+H+'<div class="pjv-bd">'+B+'</div></div><div class="pjd-pg pjd-r">'+R+'</div></div>';
 }
 

@@ -8293,12 +8293,23 @@ function pjTaskWeek(pid,i,on){var p=S.projects.find(function(x){return x.id===pi
 function pjTaskToToday(pid,i){var p=S.projects.find(function(x){return x.id===pid;});if(!p||!p.tasks[i])return;var t=todStr();if(!S.todoList)S.todoList={};if(!S.todoList[t])S.todoList[t]=[];if(!S.todoList[t].some(function(d){return d.text===p.tasks[i].text;}))S.todoList[t].push({id:gid(),text:p.tasks[i].text,done:false});save();render();}
 
 // 숫자 목표
+// 가계부 인세 수입(웹소설+웹툰) 그 해 거래 목록
+function pjRoyaltyTx(m){
+  var y=String(m.year||todStr().slice(0,4));
+  return ((typeof LD!=='undefined'&&LD.transactions)||[]).filter(function(t){
+    if(t.type!=='income'||!String(t.date||'').startsWith(y+'-'))return false;
+    var mj=String(t.majorCategory||''),mn=String(t.minorCategory||'');
+    return mj.indexOf('인세')>=0||/웹소설|웹툰/.test(mn);
+  }).sort(function(a,b){return a.date.localeCompare(b.date);});
+}
 function pjMetricCur(m){
+  if(m.source==='royalty')return Math.round(pjRoyaltyTx(m).reduce(function(a,t){return a+(Number(t.amount)||0);},0)/10000);
   if(m.source==='savings')return (S.savings&&S.savings.current||0)/10000;
   if(m.source==='weight'){var ib=((S.health&&S.health.inbody)||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});var l=ib[ib.length-1];return l?Number(l.weight):null;}
   var e=(m.entries||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});return e.length?Number(e[e.length-1].val):(m.start!=null?Number(m.start):null);
 }
 function pjMetricSeries(m){
+  if(m.source==='royalty'){var acc=0,arr=[];pjRoyaltyTx(m).forEach(function(t){acc+=Number(t.amount)||0;arr.push({date:t.date,val:Math.round(acc/10000)});});return arr;}
   if(m.source==='weight')return ((S.health&&S.health.inbody)||[]).filter(function(x){return x.weight;}).map(function(x){return {date:x.date,val:Number(x.weight)};}).sort(function(a,b){return a.date.localeCompare(b.date);});
   if(m.source==='savings'){var acc=0,arr=[];((S.savings&&S.savings.entries)||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);}).forEach(function(e){acc+=e.amount;arr.push({date:e.date,val:acc/10000});});return arr;}
   return (m.entries||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
@@ -8317,20 +8328,21 @@ function pjMetricCard(p){
   h+='<div class="pjx-m"><div><div class="pjx-ml">'+esc(m.label||'목표')+'</div><div class="pjx-mv">'+(cur==null?'-':(Math.round(cur*10)/10).toLocaleString())+'<small>'+u+'</small></div><div class="pjx-ms">시작 '+st.toLocaleString()+u+' → 목표 '+tg.toLocaleString()+u+'</div></div><div class="pjx-mp">'+pc+'%</div></div>'+
     '<div class="pjx-bar"><i style="width:'+pc+'%"></i></div>'+svg;
   if(!m.source||m.source==='manual') h+='<div class="pjx-add"><input class="inp" type="number" step="any" id="pjm-v-'+p.id+'" placeholder="오늘 값 입력 ('+u+')"><button class="btn bp bsm" onclick="addPjMetric(\''+p.id+'\')">기록</button></div>';
-  else h+='<div class="pjx-note">'+(m.source==='savings'?'저축 관리 금액(만원)이 자동으로 들어와요':'건강 관리 인바디 체중이 자동으로 들어와요')+'</div>';
+  else h+='<div class="pjx-note">'+(m.source==='royalty'?'가계부 '+esc(String(m.year||''))+'년 인세 수입(웹소설+웹툰, 만원)이 자동으로 들어와요':m.source==='savings'?'저축 관리 금액(만원)이 자동으로 들어와요':'건강 관리 인바디 체중이 자동으로 들어와요')+'</div>';
   return h+'</div>';
 }
 function openPjMetric(pid){
   var p=S.projects.find(function(x){return x.id===pid;});if(!p)return;var m=p.metric||{source:'manual'};
   openMo('숫자 목표',
-    '<div class="fg"><label class="fl">값 가져오기</label><select class="sel" id="pjm-src"><option value="manual"'+(m.source==='manual'||!m.source?' selected':'')+'>직접 기록</option><option value="weight"'+(m.source==='weight'?' selected':'')+'>건강 관리 · 인바디 체중</option><option value="savings"'+(m.source==='savings'?' selected':'')+'>저축 관리 · 현재 저축(만원)</option></select></div>'+
+    '<div class="fg"><label class="fl">값 가져오기</label><select class="sel" id="pjm-src"><option value="manual"'+(m.source==='manual'||!m.source?' selected':'')+'>직접 기록</option><option value="weight"'+(m.source==='weight'?' selected':'')+'>건강 관리 · 인바디 체중</option><option value="savings"'+(m.source==='savings'?' selected':'')+'>저축 관리 · 현재 저축(만원)</option><option value="royalty"'+(m.source==='royalty'?' selected':'')+'>가계부 · 인세 수입 웹소설+웹툰 (디데이 연도 합계, 만원)</option></select></div>'+
     '<div class="fg"><label class="fl">이름</label><input class="inp" id="pjm-l" value="'+esc(m.label||'')+'" placeholder="예: 몸무게, 읽은 책, 자산"></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr 80px;gap:8px"><div class="fg"><label class="fl">시작</label><input class="inp" type="number" step="any" id="pjm-s" value="'+(m.start!=null?m.start:'')+'"></div><div class="fg"><label class="fl">목표</label><input class="inp" type="number" step="any" id="pjm-t" value="'+(m.target!=null?m.target:'')+'"></div><div class="fg"><label class="fl">단위</label><input class="inp" id="pjm-u" value="'+esc(m.unit||'')+'" placeholder="kg"></div></div>',
     (p.metric?'<button class="btn bg" style="margin-right:auto;color:var(--red)" onclick="delPjMetric(\''+pid+'\')">삭제</button>':'')+'<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="savePjMetric(\''+pid+'\')">저장</button>');
 }
 function savePjMetric(pid){var p=S.projects.find(function(x){return x.id===pid;});if(!p)return;var src=document.getElementById('pjm-src').value,s0=parseFloat(document.getElementById('pjm-s').value),tg=parseFloat(document.getElementById('pjm-t').value);
   if(isNaN(tg)){document.getElementById('pjm-t').focus();return;}
-  var m=p.metric||{entries:[]};m.source=src;m.label=document.getElementById('pjm-l').value.trim();m.unit=document.getElementById('pjm-u').value.trim()||(src==='weight'?'kg':src==='savings'?'만원':'');m.target=tg;
+  var m=p.metric||{entries:[]};m.source=src;m.label=document.getElementById('pjm-l').value.trim();m.unit=document.getElementById('pjm-u').value.trim()||(src==='weight'?'kg':(src==='savings'||src==='royalty')?'만원':'');m.target=tg;
+  if(src==='royalty'){m.year=(p.dday?p.dday.slice(0,4):todStr().slice(0,4));if(isNaN(s0))s0=0;}
   if(isNaN(s0)){var c=pjMetricCur(m);s0=c==null?0:c;}m.start=s0;p.metric=m;save();closeMo();render();}
 function delPjMetric(pid){var p=S.projects.find(function(x){return x.id===pid;});if(!p)return;delete p.metric;save();closeMo();render();}
 function addPjMetric(pid){var p=S.projects.find(function(x){return x.id===pid;});if(!p||!p.metric)return;var el=document.getElementById('pjm-v-'+pid),v=parseFloat(el&&el.value);if(isNaN(v))return;var t=todStr();p.metric.entries=(p.metric.entries||[]).filter(function(e){return e.date!==t;});p.metric.entries.push({date:t,val:v});save();render();}

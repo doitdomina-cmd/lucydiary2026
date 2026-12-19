@@ -3110,6 +3110,8 @@ body.cozy .app .dma-kind,body.cozy .app .wf-kind button b{font-weight:600 !impor
 .ar-dream.on{background:var(--cz-acc,var(--accent));border-color:var(--cz-acc,var(--accent));color:#fff}
 .la-dream{display:inline-flex;align-items:center;gap:4px;border:0;background:var(--cz-soft,var(--al));color:var(--cz-deep,var(--accent));border-radius:99px;padding:3px 10px;font-size:11.5px;cursor:pointer;margin:-4px 0 10px;font-family:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dma-goals-bar{margin-top:30px}
+.dma-goal-ph.dma-rt-ic{display:flex;align-items:center;justify-content:center;background:#E7F3EC;color:#4F8F70}.dma-goal-n span.dma-rt-k{background:#E7F3EC;color:#3F7F60}
+
 .dma-golife{border:1px solid var(--border);background:var(--surface);color:var(--t2);border-radius:99px;padding:6px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap}
 .dma-goals-empty{border:1.5px dashed #E5D9D3;border-radius:18px;padding:22px;text-align:center;color:#A39A9E;font-size:13px;line-height:1.7;background:#FFFCFA}
 .dma-goals-empty b{color:var(--cz-deep)}
@@ -3325,6 +3327,7 @@ body.cozy .app .dm-head .dm-eye-love{font-family:'Instrument Serif',Georgia,seri
 .tdl-n{flex:1;min-width:0;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tdl-row.done .tdl-n{color:var(--t3);text-decoration:line-through}
 .tdl-row.cur .tdl-n,.tdl-row.cur .tdl-t{color:var(--cz-deep)}
+.tdl-fc{margin-left:8px;font-size:10.5px;color:var(--t3);font-weight:400}
 .tdl-go{display:block;margin:10px auto 0;border:0;background:transparent;color:var(--t3);font-size:11.5px;cursor:pointer;font-family:inherit}
 @media(min-width:1101px){.tdr-more,.tdr-full{display:none !important}.td-cz>.pj-slot[data-card="rt"]{display:none !important}}
 @media(max-width:900px){.td-dayrow{grid-template-columns:1fr}.tdt-grid{grid-template-columns:repeat(3,1fr)}}
@@ -5143,6 +5146,15 @@ function wishByRef(ref){if(!ref)return null;var ps=String(ref).split('~'),x=drea
 function lifeForWish(area,wid){var r=area+'~'+wid;return (S.lifeAreas||[]).find(function(la){return la.wishRef===r;})||null;}
 function lifeProgress(la){var tot=0,dn=0;(S.projects||[]).filter(function(p){return p.lifeAreaId===la.id;}).forEach(function(p){var tk=p.tasks||[];tot+=tk.length;dn+=tk.filter(function(t){return t.done;}).length;});return tot?Math.round(dn/tot*100):0;}
 function lifeDreamArea(la){var r=wishByRef(la&&la.wishRef);return r?r.area:(la&&la.dreamArea)||'';}
+function rtCycleLabel(r){if(r.isFree)return '상시';if(r.isMonthly)return '매월 '+(r.monthDays||[]).map(function(d){return d==='last'?'말일':d+'일';}).join('·');var d=r.days||[];return (!d.length||d.length===7)?'매일':'매주 '+d.map(function(k){return DOW_KO[DOWS.indexOf(k)];}).join('·');}
+function rtMonthCount(r){var ym=todStr().slice(0,7),n=0,ck=S.checks||{};Object.keys(ck).forEach(function(d){if(d.slice(0,7)===ym&&ck[d]&&ck[d][r.id])n++;});return n;}
+function dmaRtCard(r){
+  var wr=wishByRef(r.wishRef),ph=wr&&wr.w.photo?wr.w.photo:'';
+  return '<div class="dma-goal dma-rt" onclick="go(\'routine\')" style="--gc:#8FBFA8">'+
+    (ph?'<div class="dma-goal-ph" style="background-image:url(\''+esc(plT(ph)).replace(/'/g,'%27')+'\')"></div>':'<div class="dma-goal-ph dma-rt-ic">'+tdCardIcon(r.task)+'</div>')+
+    '<div class="dma-goal-t"><div class="dma-goal-n">'+esc(r.task)+'<span class="dma-rt-k">↻ 루틴</span></div>'+
+    '<div class="dma-goal-m" style="margin-top:9px">'+rtCycleLabel(r)+(r.time?' · '+esc(r.time):'')+'<b>이번 달 '+rtMonthCount(r)+'번</b></div></div></div>';
+}
 function makeWishRt(){
   var x=dreamData().areas[dreamAreaId];if(!x||!_wishDraft)return;
   var w=(x.wants||[]).find(function(y){return y.id===_wishDraft.id;});if(!w)return;
@@ -5231,7 +5243,8 @@ function renderDreamArea(){
   if(a.id==='love') h+=memDreamStrip();
   var linked=(S.lifeAreas||[]).filter(function(la){return lifeDreamArea(la)===a.id;});
   h+='<div class="dma-bar dma-goals-bar"><div><div class="dm-eye">ON MY WAY</div><h2>이 꿈을 향해 가는 중</h2></div><button type="button" class="dma-golife" onclick="go(\'projects\')">프로젝트 →</button></div>';
-  if(!linked.length){
+  var wrts=(S.routines||[]).filter(function(r){return r.wishRef&&String(r.wishRef).split('~')[0]===a.id;});
+  if(!linked.length&&!wrts.length){
     h+='<div class="dma-goals-empty">아직 프로젝트로 만든 꿈이 없어요.<br>꿈 카드를 열어 <b>▶ 프로젝트로 만들기</b>를 누르면 여기에 모여요.</div>';
   }else{
     h+='<div class="dma-goals">'+linked.map(function(la){
@@ -5243,7 +5256,7 @@ function renderDreamArea(){
         '<div class="dma-goal-t"><div class="dma-goal-n">'+esc(la.name)+(dl!==null?'<span>'+(dl>0?'D-'+dl:dl===0?'D-DAY':'D+'+Math.abs(dl))+'</span>':'')+'</div>'+
         '<div class="dma-goal-bar"><i style="width:'+pc+'%"></i></div>'+
         '<div class="dma-goal-m">'+(projs.length?projs.slice(0,3).map(function(p){return esc(p.name);}).join(' · ')+(projs.length>3?' 외 '+(projs.length-3):''):'프로젝트 없음 · 눌러서 정리')+'<b>'+pc+'%</b></div></div></div>';
-    }).join('')+'</div>';
+    }).join('')+wrts.map(dmaRtCard).join('')+'</div>';
   }
   h+='</div>';
   return h;
@@ -6483,7 +6496,7 @@ function tdNowNext(ds){
 function tdAllCards(ds){
   var todayIds={}; routinesForDate(ds).forEach(function(r){todayIds[r.id]=1;});
   return (S.routines||[]).filter(function(r){
-    if(!r.isRz) return false;
+    if(!r.isRz&&!r.wishRef) return false;
     if(r.startDate&&ds<r.startDate) return false;
     if(r.until&&ds>r.until) return false;
     return true;
@@ -6492,7 +6505,7 @@ function tdAllCards(ds){
 // 오늘에 추가한 카드(+ 다른 곳에서 이미 체크한 프로젝트 루틴)
 function tdDayCards(ds){
   var picks=(S.dayPicks||{})[ds]||[], ck=S.checks[ds]||{};
-  return (S.routines||[]).filter(function(r){return r.isRz&&(picks.indexOf(r.id)>=0||ck[r.id]);});
+  return (S.routines||[]).filter(function(r){return (r.isRz||r.wishRef)&&(picks.indexOf(r.id)>=0||ck[r.id]);});
 }
 function tdAddCard(rid,ds){
   if(!S.dayPicks) S.dayPicks={}; if(!S.dayPicks[ds]) S.dayPicks[ds]=[];
@@ -6591,7 +6604,7 @@ function tdCardTray(ds){
   var all=tdAllCards(ds), pool=all.filter(function(r){return picks.indexOf(r.id)<0&&!ck[r.id];});
   var h='<div class="card tdt"><div class="tdt-h"><h3>루틴 카드</h3><button type="button" class="tdt-add" onclick="go(\'projects\')">＋ 카드 만들기</button></div>'+
     '';
-  if(!all.length) h+='<div class="tdr-empty">프로젝트에서 루틴을 만들면 여기에 카드가 쌓여요</div>';
+  if(!all.length) h+='<div class="tdr-empty">프로젝트나 드림보드에서 루틴을 만들면 여기에 카드가 쌓여요</div>';
   else if(!pool.length) h+='<div class="tdr-empty">모두 오늘에 담았어요 ✿</div>';
   else h+='<div class="tdt-grid">'+pool.map(function(r){
     return '<button type="button" class="tdt-tile" style="--wc:'+esc(tdCardColor(r))+';background-image:url(\''+esc(tdCardBg(r)).replace(/'/g,'%27')+'\')" onclick="tdAddCard(\''+r.id+'\',\''+ds+'\')" title="오늘에 추가">'+
@@ -6637,7 +6650,7 @@ function tdRoutineCard(ds){
 function tdWeekCard(){
   var t=todStr(),dow=new Date(t+'T00:00:00').getDay(),mon=addDays(t,-((dow+6)%7)),days=[];for(var i=0;i<7;i++)days.push(addDays(mon,i));
   var map={};
-  days.forEach(function(ds){var ck=S.checks[ds]||{};routinesForDate(ds).forEach(function(r){if(!r.isRz)return;var k=r.id;if(!map[k])map[k]={r:r,cells:[]};map[k].cells.push({ds:ds,on:!!ck[r.id],future:ds>t});});});
+  days.forEach(function(ds){var ck=S.checks[ds]||{};routinesForDate(ds).forEach(function(r){if(!r.isRz&&!r.wishRef)return;var k=r.id;if(!map[k])map[k]={r:r,cells:[]};map[k].cells.push({ds:ds,on:!!ck[r.id],future:ds>t});});});
   var ks=Object.keys(map);
   var h='<div class="card tdw">'+tdHead('this week','이번 주 루틴','<span class="tdr-c">'+mon.slice(5).replace('-','.')+' ~ '+days[6].slice(5).replace('-','.')+'</span>');
   if(!ks.length) return h+'<div class="tdr-empty">프로젝트에서 루틴을 만들면 여기 모여요</div></div>';
@@ -6666,7 +6679,10 @@ function tdUpcomingCard(){
 function tdRoutineList(ds){
   var n=tdNowNext(ds),dn=n.all.filter(function(r){return n.ck[r.id];}).length,tot=n.all.length,pc=tot?Math.round(dn/tot*100):0;
   var h='<div class="card tdl">'+tdHead('daily','데일리 루틴','<span class="tdr-c">'+dn+' / '+tot+'</span>');
-  if(!tot) return h+'<div class="tdr-empty">오늘 루틴이 없어요</div></div>';
+  var frs=(S.routines||[]).filter(function(r){return r.isFree&&(!r.startDate||ds>=r.startDate)&&(!r.until||ds<=r.until);}),fck=S.checks[ds]||{};
+  var freeH=frs.length?'<div class="tdl-part tdl-free"><div class="tdl-ph">♡ 상시 · 한 날만 체크</div>'+frs.map(function(r){var on=!!fck[r.id];
+      return '<div class="tdl-row'+(on?' done':'')+'" onclick="togFreeRt(\''+r.id+'\',\''+ds+'\')" title="눌러서 체크"><span class="tdl-dot">'+(on?'✿':'')+'</span><span class="tdl-t"></span><span class="tdl-n">'+esc(r.task)+'<small class="tdl-fc">이번 달 '+rtMonthCount(r)+'번</small></span></div>';}).join('')+'</div>':'';
+  if(!tot) return h+(freeH||'<div class="tdr-empty">오늘 루틴이 없어요</div>')+'</div>';
   h+='<div class="tdl-sun"><div class="tdl-sun-bar"><i style="width:'+pc+'%"></i></div><span>'+(pc>=100?'✿ 오늘 루틴 완주!':pc>=50?'반 넘었어요 ☺':'천천히 하나씩')+'</span></div>';
   var parts=[['☼ 아침',function(t){return t&&t<'12:00';}],['☁︎ 낮',function(t){return t&&t>='12:00'&&t<'18:00';}],['☾ 저녁',function(t){return !t||t>='18:00';}]];
   parts.forEach(function(pt){
@@ -6674,7 +6690,7 @@ function tdRoutineList(ds){
     h+='<div class="tdl-part"><div class="tdl-ph">'+pt[0]+'</div>'+rs.map(function(r){var on=!!n.ck[r.id],cur=n.cur&&n.cur.id===r.id;
       return '<div class="tdl-row'+(on?' done':'')+(cur?' cur':'')+'" onclick="calRoutineToggle(\''+r.id+'\',\''+ds+'\')" title="눌러서 체크"><span class="tdl-dot">'+(on?'✿':'')+'</span><span class="tdl-t">'+esc(r.time||'')+'</span><span class="tdl-n">'+esc(r.task)+'</span>'+'</div>';}).join('')+'</div>';
   });
-  return h+'<button type="button" class="tdl-go" onclick="go(\'routine\')">루틴 설정 →</button></div>';
+  return h+freeH+'<button type="button" class="tdl-go" onclick="go(\'routine\')">루틴 설정 →</button></div>';
 }
 function tdCozyLayout(t,TCB,tdVis){
   var hr=new Date().getHours(),night=hr>=21;
@@ -7149,8 +7165,8 @@ function freeRtBtn(r){
   var on=!!(ck[ts]&&ck[ts][r.id]);
   return '<button type="button" class="rt-free'+(on?' on':'')+'" onclick="togFreeRt(\''+r.id+'\')" title="오늘 한 걸로 기록">'+(on?'✓ 오늘 했어요':'오늘 했어요')+'<small>이번 달 '+n+'번</small></button>';
 }
-function togFreeRt(id){
-  var ts=todStr();if(!S.checks)S.checks={};if(!S.checks[ts])S.checks[ts]={};
+function togFreeRt(id,ds){
+  var ts=ds||todStr();if(!S.checks)S.checks={};if(!S.checks[ts])S.checks[ts]={};
   if(S.checks[ts][id])delete S.checks[ts][id];else S.checks[ts][id]=true;
   save();render();
 }

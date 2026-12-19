@@ -9344,6 +9344,21 @@ body.theme-cozy.theme-galaxy :is(#publish-cal-body, #task-calendar-body, #write-
 body.theme-cozy.theme-galaxy :is(#publish-cal-body, #task-calendar-body, #write-calendar-body, #w-calendarBody, #tab-monthly, #rs-vcal-body) :is(div.min-h-\[120px\], div.min-h-\[138px\], div.min-h-\[140px\]):not(.cal-selectable) .pc-num.pc-today:not(#_):not(#__):not(#___) { background: #D9667F !important; color: #fff !important; border-radius: 999px !important; min-width: 26px; height: 26px; display: inline-flex !important; align-items: center; justify-content: center; text-shadow: none !important; box-shadow: 0 1px 3px rgba(150,50,70,.35) !important; }
 
 /* ═══ GALAXY END ═══ */
+/* 웹툰 투고 작품 목록: 번호와 점선, 장르마다 다른 색 (모든 테마 공통) */
+html body .wsub-left.wsub-left .wsub-gh { display:flex; align-items:center; justify-content:space-between; margin:8px 0 0; padding:7px 10px; border-radius:6px; font-size:.84rem; font-weight:700; background:color-mix(in srgb, var(--gc) 22%, #fff) !important; color:color-mix(in srgb, var(--gc) 75%, #241a12) !important; }
+html body .wsub-left.wsub-left .wsub-gh:first-child { margin-top:0; }
+html body .wsub-left.wsub-left .wsub-gh { cursor:pointer; user-select:none; }
+html body .wsub-left.wsub-left .wsub-gh:hover { filter:brightness(.97); }
+html body .wsub-left.wsub-left .wsub-gh span { font-weight:500; font-size:.75rem; }
+html body .wsub-left.wsub-left .wsub-row { display:flex; align-items:center; gap:6px; padding:0 6px; border-top:1px dashed color-mix(in srgb, var(--gc, #b8a98c) 38%, #fff); }
+html body .wsub-left.wsub-left .wsub-gh + .wsub-row, html body .wsub-left.wsub-left .wsub-row:first-child { border-top:0; }
+html body .wsub-left.wsub-left .wsub-row:hover { background:color-mix(in srgb, var(--gc, #b8a98c) 9%, transparent); }
+/* 고른 작품은 글자에 노란 형광펜 (줄이 바뀌어도 글자를 따라감) */
+html body .wsub-left.wsub-left .wsub-row.on button.wsub-title > span { background:linear-gradient(transparent 38%, #FFE45C 38%, #FFE45C 94%, transparent 94%) !important; -webkit-box-decoration-break:clone; box-decoration-break:clone; padding:0 4px; margin:0 -4px; color:#2E241B; }
+html body .wsub-left.wsub-left .wsub-no { width:1.2rem; flex:none; text-align:right; font-size:.75rem; font-weight:700; color:var(--gc) !important; }
+html body .wsub-left.wsub-left .wsub-row button.wsub-title, html body .wsub-left.wsub-left .wsub-row span.wsub-title { flex:1; min-width:0; text-align:left; padding:9px 2px !important; margin:0 !important; background:none !important; border:0 !important; box-shadow:none !important; transform:none !important; font-family:Pretendard,'Malgun Gothic',sans-serif !important; font-size:.86rem !important; font-weight:500; line-height:1.4; color:#3F342A; word-break:keep-all; overflow-wrap:anywhere; }
+html body .wsub-left.wsub-left .wsub-row.on button.wsub-title { font-weight:700; }
+html body .wsub-left.wsub-left .wsub-cnt { margin-left:6px; font-size:.7rem; font-weight:500; color:#9A8B76; white-space:nowrap; }
 </style>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/neodgm/neodgm-webfont@latest/neodgm/style.css">
@@ -14018,6 +14033,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         let _savePendingSilent = null;
         let _ownSaveMtime = 0;   // 이 창이 마지막으로 쓴 데이터 파일의 수정 시각 (내 저장이 '파일이 바뀜' 신호로 되돌아온 것을 가려냄)
         function save(silent = false) {
+            try { syncWebtoonFlags(); } catch (e) {}
             if (saveTimeout) clearTimeout(saveTimeout);
             _savePendingSilent = silent;
             saveTimeout = setTimeout(() => runSave(silent), 300);
@@ -20039,6 +20055,14 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const key = t => String(t || '').trim().replace(/\s*\(계파\)$/, '');
             return masterWorks.some(x => x.id !== w.id && isWt(x) && !x.contractBroken && key(x.title) === key(w.title));
         }
+        // 저장 파일의 원작 '웹툰화' 체크(hasWebtoon)도 화면 기준과 똑같이 맞춘다 (파기·삭제하면 풀리고, 파기를 취소하면 다시 켜짐)
+        function syncWebtoonFlags() {
+            (masterWorks || []).forEach(w => {
+                if (!w || (w.genre && w.genre.includes('웹툰'))) return;
+                if (isWebtoonized(w)) w.hasWebtoon = true;
+                else if (w.hasWebtoon) delete w.hasWebtoon;
+            });
+        }
         function toggleWebtoonContractBroken(cb) {
             const w = masterWorks.find(x => x.id === currentWebtoonManageWorkId);
             if (!w) { cb.checked = false; return; }
@@ -22044,14 +22068,23 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const workIds = Object.keys(webtoonSubs);
             // webtoonSubOrder 기반 정렬 (새 항목은 끝에 추가)
             webtoonSubOrder = [...webtoonSubOrder.filter(id => workIds.includes(id)), ...workIds.filter(id => !webtoonSubOrder.includes(id))];
-            const tabWorks = webtoonSubOrder.map(id => masterWorks.find(w => w.id === id)).filter(Boolean);
+            // 웹툰화 안 된 작품은 자동으로 목록에 (이력·계약 표시가 있는 작품은 웹툰화됐어도 남김), 장르 안에서는 ㄱㄴㄷ순
+            const hidden = wsubHiddenMap();
+            // 출간일이 지난(또는 '완결' 체크한) 작품만 — 작품 수 집계와 같은 기준
+            const allWorks = masterWorks.filter(w => !w.deleted && !(w.genre && w.genre.includes('웹툰')) && isCountedReleased(w)
+                    && (!isWebtoonized(w) || (webtoonSubs[w.id] || []).length || wsubContractInfo(w.id).manual))
+                .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ko'));
+            const tabWorks = allWorks.filter(w => !hidden[w.id]);
+            const hiddenWorks = allWorks.filter(w => hidden[w.id]);
             const resultColors = { '대기중': 'wsub-r-wait', '답변대기': 'wsub-r-wait', '거절': 'wsub-r-no', '통과': 'wsub-r-pass', '계약': 'wsub-r-contract' };
 
             // 현재 선택된 탭 유지
-            if (!currentWebtoonTabWorkId && tabWorks.length > 0) currentWebtoonTabWorkId = tabWorks[0].id;
-            if (!workIds.includes(currentWebtoonTabWorkId)) currentWebtoonTabWorkId = tabWorks.length > 0 ? tabWorks[0].id : null;
+            if (!tabWorks.some(w => w.id === currentWebtoonTabWorkId)) currentWebtoonTabWorkId = null;
 
-            const genreOrder = ['BL 장편', '현로 장편', '현로 초단', 'BL 초단'];
+            const baseGenres = ['BL 장편', '현로 장편', '현로 초단', 'BL 초단'];
+            const genreOrder = [...baseGenres, ...genreList.map(g => g.name).filter(n => !n.includes('웹툰') && !baseGenres.includes(n))];
+            // 처음 열면 화면 맨 위 작품을 고름
+            if (!currentWebtoonTabWorkId && tabWorks.length) currentWebtoonTabWorkId = (genreOrder.map(g => tabWorks.find(w => (w.genre || '').trim() === g)).find(Boolean) || tabWorks[0]).id;
             // 장르별로 분류
             const grouped = {};
             const etcWorks = [];
@@ -22065,45 +22098,25 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 }
             });
 
+            // 장르마다 다른 색 (번호와 점선 목록)
+            const WSUB_GC = { 'BL 장편': '#3F8096', '현로 장편': '#C4574F', '현로 초단': '#B0801C', 'BL 초단': '#55833A', '로판 초단': '#8256A8' };
+            const groups = genreOrder.map(g => [g, grouped[g] || [], WSUB_GC[g] || getGenreColor(g)]);
+            groups.push(['기타', etcWorks, '#64748B']);
             let tabListHtml = '';
-            let isFirstGroup = true;
-            genreOrder.forEach(genre => {
-                const works = grouped[genre];
-                if (!works || works.length === 0) return;
-                const gc = getGenreColor(genre);
-                const bgColor = hexToRgba(gc, 0.55);
-                // 배경 밝기에 따라 텍스트 색상 결정 (어두운 배경 → 흰색, 밝은 배경 → 어두운색)
-                const r = parseInt(gc.slice(1,3),16), gv = parseInt(gc.slice(3,5),16), b = parseInt(gc.slice(5,7),16);
-                const lum = (r*0.299 + gv*0.587 + b*0.114) / 255;
-                const textColor = lum > 0.55 ? '#4a4a4a' : '#fff';
-                if (!isFirstGroup) tabListHtml += `<div style="height:1px; background:rgba(0,0,0,0.07);"></div>`;
-                isFirstGroup = false;
-                tabListHtml += `<div class="wsub-genre-head" style="--gc:${gc}; background:${bgColor}; color:${textColor}; padding:10px 10px; font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif; font-size:0.82rem; font-weight:700; letter-spacing:0.04em; text-align:center;">${genre}</div>`;
-                works.forEach((w, idx) => {
-                    const isActive = w.id === currentWebtoonTabWorkId;
-                    const rowBg = isActive ? hexToRgba(gc, 0.13) : '';
-                    tabListHtml += `<div class="flex items-center group wsub-tab-item" draggable="true" data-id="${w.id}" ondragstart="webtoonTabDragStart(event,'${w.id}')" ondragover="webtoonTabDragOver(event)" ondrop="webtoonTabDrop(event,'${w.id}')" ondragend="webtoonTabDragEnd(event)" style="--gc:${gc}; border-top:1px solid rgba(0,0,0,0.05); ${rowBg ? 'background:'+rowBg+';' : ''}">
-                        <span style="font-family:'Pretendard','Apple SD Gothic Neo',sans-serif; font-size:0.78rem; font-weight:700; color:${gc}; width:1.5rem; text-align:center; flex-shrink:0; cursor:grab;">${idx+1}</span>
-                        <button onclick="selectWebtoonTab('${w.id}')" class="flex-1 text-left py-2.5 transition-all truncate" style="font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif; font-size:0.88rem; padding-left:2px; padding-right:4px; ${isActive ? 'font-weight:700; color:'+gc+';' : 'color:#64748b;'}">${w.title}</button>
+            groups.forEach(([genre, works, gc]) => {
+                if (!works.length) return;
+                const shut = !!wsubFolded[genre];
+                tabListHtml += `<div class="wsub-gh" style="--gc:${gc}" onclick="wsubToggleGenre('${genre}')">${genre}<span>${works.length} <i class="fa-solid fa-chevron-${shut ? 'down' : 'up'}"></i></span></div>`;
+                if (!shut) works.forEach((w, idx) => {
+                    const sentN = new Set((Array.isArray(webtoonSubs[w.id]) ? webtoonSubs[w.id] : []).map(e => e.studio).filter(Boolean)).size;
+                    tabListHtml += `<div class="wsub-row group${w.id === currentWebtoonTabWorkId ? ' on' : ''}" data-id="${w.id}" style="--gc:${gc}">
+                        <span class="wsub-no">${idx + 1}</span>
+                        <button onclick="selectWebtoonTab('${w.id}')" class="wsub-title"><span>${w.title}</span>${sentN ? `<small class="wsub-cnt">${sentN}곳</small>` : ''}</button>
                         ${wsubBadge(w.id)}
-                        <button onclick="event.stopPropagation(); removeWebtoonTab('${w.id}')" class="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-rose-500 text-xs shrink-0 px-1 transition-all"><i class="fa-solid fa-xmark"></i></button>
+                        <button onclick="event.stopPropagation(); wsubToggleHidden('${w.id}')" title="목록에서 숨기기" class="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-slate-600 text-xs shrink-0 px-1 transition-all"><i class="fa-solid fa-eye-slash"></i></button>
                     </div>`;
                 });
             });
-            // 기타 장르
-            if (etcWorks.length > 0) {
-                if (!isFirstGroup) tabListHtml += `<div style="height:1px; background:rgba(0,0,0,0.07);"></div>`;
-                tabListHtml += `<div class="wsub-genre-head" style="--gc:#cbd5e1; background:#e2e8f0; color:#475569; padding:10px 10px; font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif; font-size:0.82rem; font-weight:700; letter-spacing:0.04em; text-align:center;">기타</div>`;
-                etcWorks.forEach((w, idx) => {
-                    const isActive = w.id === currentWebtoonTabWorkId;
-                    tabListHtml += `<div class="flex items-center group wsub-tab-item" draggable="true" data-id="${w.id}" ondragstart="webtoonTabDragStart(event,'${w.id}')" ondragover="webtoonTabDragOver(event)" ondrop="webtoonTabDrop(event,'${w.id}')" ondragend="webtoonTabDragEnd(event)" style="--gc:#cbd5e1; border-top:1px solid rgba(0,0,0,0.05);">
-                        <span style="font-family:'Pretendard',sans-serif; font-size:0.78rem; color:#94a3b8; width:1.5rem; text-align:center; flex-shrink:0;">${idx+1}</span>
-                        <button onclick="selectWebtoonTab('${w.id}')" class="flex-1 text-left py-2.5 transition-all truncate" style="font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif; font-size:0.88rem; padding-left:2px; ${isActive ? 'font-weight:700; color:var(--primary);' : 'color:#64748b;'}">${w.title}</button>
-                        ${wsubBadge(w.id)}
-                        <button onclick="event.stopPropagation(); removeWebtoonTab('${w.id}')" class="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-rose-500 text-xs shrink-0 px-1 transition-all"><i class="fa-solid fa-xmark"></i></button>
-                    </div>`;
-                });
-            }
 
             // 오른쪽 이력 테이블
             let rightContent = '';
@@ -22183,12 +22196,13 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 <!-- 폰: 작품 목록 접고 펴기 -->
                 <button type="button" class="wsub-listtoggle" onclick="toggleWsubList()"><span><i class="fa-solid fa-list"></i> 작품 목록${curW ? ' · ' + (curW.title || '').replace(/</g, '&lt;') : ''}</span><i class="fa-solid fa-chevron-${wsubListOpen ? 'up' : 'down'}"></i></button>
                 <!-- 왼쪽 작품 탭 -->
-                <div class="wsub-leftcol w-52 shrink-0 flex flex-col">
+                <div class="wsub-leftcol w-60 shrink-0 flex flex-col">
                     <button onclick="openWebtoonMailMgmt()" class="w-full mb-2 px-3 rounded-lg flex items-center gap-1.5 justify-center hover:-translate-y-0.5 transition-all" style="background:${webtoonMailMode ? '#f59e0b' : '#fff'}; color:${webtoonMailMode ? '#fff' : '#b45309'}; border:1px solid #f59e0b; padding-top:0.44rem; padding-bottom:0.44rem; font-size:0.8rem; font-weight:600;"><i class="fa-solid fa-envelope"></i> 메일 관리</button>
-                    <button onclick="openWebtoonSubWorkPicker()" class="w-full mb-3 px-3 rounded-lg text-white flex items-center gap-1.5 justify-center hover:-translate-y-0.5 transition-all" style="background:var(--primary); padding-top:0.44rem; padding-bottom:0.44rem; font-size:0.8rem; font-weight:500;"><i class="fa-solid fa-plus"></i> 작품 추가</button>
                     <div class="wsub-left border border-slate-200 rounded-xl overflow-hidden" style="background:white">
-                        ${tabListHtml || '<p class="text-xs text-slate-400 text-center py-4">추가된 작품 없음</p>'}
+                        ${tabListHtml || '<p class="text-xs text-slate-400 text-center py-4">작품 없음</p>'}
                     </div>
+                    ${hiddenWorks.length ? `<button onclick="wsubHiddenOpen = !wsubHiddenOpen; renderWebtoonSubsList()" class="w-full mt-2 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 bg-slate-100 flex items-center gap-1.5 justify-center"><i class="fa-solid fa-eye-slash"></i> 숨긴 작품 ${hiddenWorks.length} <i class="fa-solid fa-chevron-${wsubHiddenOpen ? 'up' : 'down'}"></i></button>` : ''}
+                    ${hiddenWorks.length && wsubHiddenOpen ? `<div class="wsub-left wsub-hidden border border-slate-200 rounded-xl overflow-hidden mt-2" style="background:white">${hiddenWorks.map(w => `<div class="wsub-row"><span class="wsub-title text-slate-400">${w.title}</span><button onclick="wsubToggleHidden('${w.id}')" title="다시 보이기" class="text-slate-400 hover:text-slate-700 text-xs shrink-0 px-2"><i class="fa-solid fa-eye"></i></button></div>`).join('')}</div>` : ''}
                 </div>
                 <!-- 오른쪽 이력 -->\n                <div class="flex-1 min-w-0">${rightContent}</div>
             </div>`;
@@ -22256,11 +22270,19 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             renderWebtoonSubsList();
         }
 
-        function removeWebtoonTab(workId) {
-            if (!confirm('이 작품의 투고 이력을 모두 삭제하시겠습니까?')) return;
-            delete webtoonSubs[workId];
-            webtoonSubOrder = webtoonSubOrder.filter(id => id !== workId);
-            if (currentWebtoonTabWorkId === workId) currentWebtoonTabWorkId = null;
+        // 장르 제목을 누르면 그 장르 목록 접기/펴기 (이 기기에 기억)
+        let wsubFolded = (() => { try { return JSON.parse(localStorage.getItem('wsubFolded_v1')) || {}; } catch (e) { return {}; } })();
+        function wsubToggleGenre(g) {
+            if (wsubFolded[g]) delete wsubFolded[g]; else wsubFolded[g] = true;
+            try { localStorage.setItem('wsubFolded_v1', JSON.stringify(wsubFolded)); } catch (e) {}
+            renderWebtoonSubsList();
+        }
+        // 목록에서 숨기기 (투고 이력은 그대로 남음)
+        let wsubHiddenOpen = false;
+        function wsubHiddenMap() { return (webtoonSubs['__mail__'] || {}).__hidden__ || {}; }
+        function wsubToggleHidden(wid) {
+            const m = (webtoonSubs['__mail__'] = webtoonSubs['__mail__'] || {}); m.__hidden__ = m.__hidden__ || {};
+            if (m.__hidden__[wid]) delete m.__hidden__[wid]; else m.__hidden__[wid] = true;
             save(); renderWebtoonSubsList();
         }
 

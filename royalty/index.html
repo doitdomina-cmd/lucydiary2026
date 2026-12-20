@@ -34769,6 +34769,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             // 그 계정으로 조용히 로그인시켜버릴 수 있어서, 항상 계정 선택 화면이 뜨도록 강제한다
             provider.setCustomParameters({ prompt: 'select_account' });
             let cloudReady = false, cloudTimer = null, _cloudSeenAt = 0, _cloudPushing = 0, _cloudPullAt = 0;
+            let _cloudDirty = null, _cloudRetryTimer = null;   // 올리지 못한 최신 데이터(폰이 꺼지거나 인터넷이 끊겼을 때) — 연결되면 자동 재시도
 
             // [FIX] 오래 방치된 세션이 옛날 데이터를 들고 있다가 실수로 저장/업로드하는 걸 막기 위한 자동 로그아웃.
             // 마지막 활동 이후 IDLE_LOGOUT_MS(기본 6시간)가 지났으면, 다시 열었을 때 자동으로 로그아웃시켜서
@@ -34872,8 +34873,31 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     const x = document.createElement('button'); x.textContent = '✕'; x.style.cssText = 'background:transparent;border:0;color:#991B1B;font-size:16px;cursor:pointer;'; x.onclick = () => b.remove(); b.appendChild(x);
                 } catch (e) {}
             }
+            function cloudRetrySoon(ms){
+                if (_cloudRetryTimer) return;
+                _cloudRetryTimer = setTimeout(() => { _cloudRetryTimer = null; cloudRetryDirty(); }, ms || 15000);
+            }
+            function cloudRetryDirty(){
+                if (!_cloudDirty || _cloudPushing || !window.__cloudDocRef) return;
+                const d = _cloudDirty;
+                cloudSaveNow(d.data, d.force);
+            }
+            // 화면을 끄거나 앱을 넘기는 순간엔 폰이 곧 페이지를 멈춰서, '먼저 읽고 나서 저장'하는 두 번의 통신이 끝나지 못한다.
+            // 그래서 그 순간만은 읽기 없이 바로 저장한다. (직전에 받아 둔 클라우드 요약과 비교해 데이터가 급감한 경우만 건너뜀)
+            function cloudSaveFast(dataToSave){
+                if (!window.__cloudDocRef) return;
+                const payload = cloudPayload(dataToSave);
+                if (payload.length > 1040000) { _cloudDirty = { data: dataToSave }; return; }
+                const _ts = Math.max(Date.now(), _cloudSeenAt + 1);
+                _cloudDirty = { data: dataToSave }; _cloudPushing++;
+                window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패(빠른 저장)', e); cloudRetrySoon(5000); });
+                if (window.__cloudSubsRef && dataToSave.webtoonSubs) {
+                    try { const sp = JSON.stringify({ webtoonSubs: dataToSave.webtoonSubs || {}, webtoonSubOrder: dataToSave.webtoonSubOrder || [] }); if (sp.length <= 1000000) window.__cloudSubsRef.set({ payload: sp, _savedAt: Date.now() }).catch(() => {}); } catch (e) {}
+                }
+            }
             function cloudSaveNow(dataToSave, force){
                 if (!window.__cloudDocRef) return Promise.resolve();
+                _cloudDirty = { data: dataToSave, force: !!force };
                 // [FIX] 업로드 전, 클라우드에 있는 기존 데이터와 비교해서 지금 올리려는 데이터가
                 // 눈에 띄게 부실하면(예: 이 기기가 아직 다 로딩 안 된 상태) 업로드를 건너뜀
                 return window.__cloudDocRef.get().then(snap => {
@@ -34884,14 +34908,15 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     if (!force && isPushSuspicious(dataToSave, cloudParsed)) {
                         console.error('[Cloud] 업로드 보류: 로컬 데이터가 클라우드보다 눈에 띄게 부실함 (작품 수/글자수 기록/집필·작업 일정 급감 감지)');
                         cloudWarn('이 기기의 데이터가 클라우드보다 크게 줄어 보여(작품/일정/기록 삭제 등) 클라우드에 저장하지 않았어요. 직접 지운 것이 맞으면 아래 버튼을 눌러 주세요.', () => cloudSaveNow(dataToSave, true));
+                        _cloudDirty = null;
                         return;
                     }
                     // 메인 데이터 저장
                     const payload = cloudPayload(dataToSave);
                     let _bytes = payload.length; try { _bytes = new Blob([payload]).size; } catch (e) {}
-                    if (_bytes > 1040000) { console.error('클라우드 저장 보류: 데이터가 1MB를 초과 (' + _bytes + ')'); cloudWarn('데이터가 너무 커서(' + Math.round(_bytes/1024) + 'KB) 클라우드에 저장하지 못했어요. 개발자에게 알려 주세요.'); return; }
+                    if (_bytes > 1040000) { console.error('클라우드 저장 보류: 데이터가 1MB를 초과 (' + _bytes + ')'); cloudWarn('데이터가 너무 커서(' + Math.round(_bytes/1024) + 'KB) 클라우드에 저장하지 못했어요. 개발자에게 알려 주세요.'); _cloudDirty = null; return; }
                     const _cb = (snap && snap.exists && snap.data() && Number(snap.data()._savedAt)) || 0; const _ts = Math.max(Date.now(), _cb + 1); _cloudPushing++;   // 기기 시계가 달라도 PC(main.js)가 '더 새 것'으로 인식하도록 클라우드의 현재 시각보다 항상 크게
-                    const mainSave = window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패', e); cloudWarn('클라우드 저장 실패: ' + (e && (e.code || e.message) || '')); });
+                    const mainSave = window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; const b = document.getElementById('cloud-warn-banner'); if (b) b.remove(); }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패', e); cloudWarn('클라우드에 저장하지 못했어요. 인터넷이 연결되면 자동으로 다시 올릴게요. (' + (e && (e.code || e.message) || '') + ')'); cloudRetrySoon(15000); });
                     // webtoonSubs 별도 doc에 저장
                     let subsSave = Promise.resolve();
                     if (window.__cloudSubsRef) {
@@ -34903,7 +34928,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         }
                     }
                     return Promise.all([mainSave, subsSave]);
-                }).catch(e => console.error('[Cloud] 업로드 전 비교 조회 실패', e));
+                }).catch(e => { console.error('[Cloud] 업로드 전 비교 조회 실패', e); cloudWarn('클라우드에 연결하지 못해 저장이 밀렸어요. 연결되면 자동으로 다시 올릴게요.'); cloudRetrySoon(15000); });
             }
             window.cloudSaveNow = cloudSaveNow;
             window.cloudSave = function(dataToSave){
@@ -34919,7 +34944,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     if (typeof isNodeEnvironment !== 'undefined' && isNodeEnvironment) return;
                     if (!cloudReady || !window.__cloudDocRef) return;
                     if (Date.now() - _cloudPullAt < 4000) return; _cloudPullAt = Date.now();
-                    if (saveTimeout || cloudTimer || _cloudPushing) return;
+                    if (saveTimeout || cloudTimer || _cloudPushing || _cloudDirty) { if (_cloudDirty) cloudRetryDirty(); return; }
                     const ae = document.activeElement; if (ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return;
                     Promise.all([window.__cloudDocRef.get(), window.__cloudSubsRef ? window.__cloudSubsRef.get() : Promise.resolve(null)]).then(([snap, subsSnap]) => {
                         const d = snap && snap.exists ? snap.data() : null; if (!d || !d.payload) return;
@@ -34941,8 +34966,11 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 if (!cloudTimer) return;
                 clearTimeout(cloudTimer); cloudTimer = null;
                 const d = window.__cloudPending; window.__cloudPending = null;
-                if (d) cloudSaveNow(d);
+                if (d) cloudSaveFast(d);
             };
+            // 인터넷이 다시 연결되거나 앱으로 돌아오면, 못 올린 변경이 있으면 바로 다시 올린다
+            window.addEventListener('online', () => { cloudRetryDirty(); });
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudRetryDirty(); });
 
             overlay.addEventListener('change', (e) => {
                 if (e.target.id !== 'cloudImportFile') return;

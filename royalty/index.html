@@ -14087,19 +14087,25 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingSave(); });
         window.addEventListener('pagehide', flushPendingSave);
 
+        let _saveIndTimer = null;
         function showSaveIndicator(type) {
             const ind = document.getElementById('save-status');
-            const txt = document.getElementById('save-status-text');
-            if(!ind || !txt) return;
+            if(!ind) return;
             ind.classList.remove('opacity-0');
-            
-            if (type === 'gdrive') {
-                ind.innerHTML = '<i class="fa-solid fa-cloud-check mr-1"></i> <span>G드라이브 동기화 완료</span>';
-            } else {
-                ind.innerHTML = '<i class="fa-solid fa-hard-drive mr-1"></i> <span>로컬 임시 저장됨</span>';
-            }
-            setTimeout(() => ind.classList.add('opacity-0'), 2500);
+            const M = {
+                gdrive: ['fa-cloud-check', 'G드라이브 동기화 완료', '#EFF6FF', '#2563EB', '#DBEAFE'],
+                local: ['fa-hard-drive', '로컬 임시 저장됨', '#EFF6FF', '#2563EB', '#DBEAFE'],
+                cloudSaving: ['fa-arrows-rotate fa-spin', '구글에 저장 중…', '#F8FAFC', '#64748B', '#E2E8F0'],
+                cloud: ['fa-cloud-arrow-up', '구글에 저장됨', '#ECFDF5', '#059669', '#A7F3D0'],
+                cloudFail: ['fa-triangle-exclamation', '구글 저장 실패 · 다시 시도 중', '#FEF2F2', '#DC2626', '#FECACA']
+            }[type] || ['fa-hard-drive', '저장됨', '#EFF6FF', '#2563EB', '#DBEAFE'];
+            ind.style.background = M[2]; ind.style.color = M[3]; ind.style.borderColor = M[4];
+            ind.innerHTML = '<i class="fa-solid ' + M[0] + ' mr-1"></i> <span id="save-status-text">' + M[1] + '</span>';
+            if (_saveIndTimer) clearTimeout(_saveIndTimer);
+            _saveIndTimer = null;
+            if (type !== 'cloudSaving' && type !== 'cloudFail') _saveIndTimer = setTimeout(() => ind.classList.add('opacity-0'), 2500);
         }
+        window.showSaveIndicator = showSaveIndicator;
 
         // 저장된 객체로 전역 상태 채우기 (로컬 파일/클라우드 공용)
         // 출간일이 지난 작품(본편·외전/후속권)은 '완결' 체크를 한 번 켜 둔다 (2026-11-26 사용자 요청).
@@ -34873,6 +34879,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     const x = document.createElement('button'); x.textContent = '✕'; x.style.cssText = 'background:transparent;border:0;color:#991B1B;font-size:16px;cursor:pointer;'; x.onclick = () => b.remove(); b.appendChild(x);
                 } catch (e) {}
             }
+            function cloudInd(t){ try { if (typeof showSaveIndicator === 'function') showSaveIndicator(t); } catch (e) {} }
             function cloudRetrySoon(ms){
                 if (_cloudRetryTimer) return;
                 _cloudRetryTimer = setTimeout(() => { _cloudRetryTimer = null; cloudRetryDirty(); }, ms || 15000);
@@ -34889,15 +34896,15 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const payload = cloudPayload(dataToSave);
                 if (payload.length > 1040000) { _cloudDirty = { data: dataToSave }; return; }
                 const _ts = Math.max(Date.now(), _cloudSeenAt + 1);
-                _cloudDirty = { data: dataToSave }; _cloudPushing++;
-                window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패(빠른 저장)', e); cloudRetrySoon(5000); });
+                _cloudDirty = { data: dataToSave }; _cloudPushing++; cloudInd('cloudSaving');
+                window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); cloudInd('cloud'); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패(빠른 저장)', e); cloudInd('cloudFail'); cloudRetrySoon(5000); });
                 if (window.__cloudSubsRef && dataToSave.webtoonSubs) {
                     try { const sp = JSON.stringify({ webtoonSubs: dataToSave.webtoonSubs || {}, webtoonSubOrder: dataToSave.webtoonSubOrder || [] }); if (sp.length <= 1000000) window.__cloudSubsRef.set({ payload: sp, _savedAt: Date.now() }).catch(() => {}); } catch (e) {}
                 }
             }
             function cloudSaveNow(dataToSave, force){
                 if (!window.__cloudDocRef) return Promise.resolve();
-                _cloudDirty = { data: dataToSave, force: !!force };
+                _cloudDirty = { data: dataToSave, force: !!force }; cloudInd('cloudSaving');
                 // [FIX] 업로드 전, 클라우드에 있는 기존 데이터와 비교해서 지금 올리려는 데이터가
                 // 눈에 띄게 부실하면(예: 이 기기가 아직 다 로딩 안 된 상태) 업로드를 건너뜀
                 return window.__cloudDocRef.get().then(snap => {
@@ -34908,15 +34915,15 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     if (!force && isPushSuspicious(dataToSave, cloudParsed)) {
                         console.error('[Cloud] 업로드 보류: 로컬 데이터가 클라우드보다 눈에 띄게 부실함 (작품 수/글자수 기록/집필·작업 일정 급감 감지)');
                         cloudWarn('이 기기의 데이터가 클라우드보다 크게 줄어 보여(작품/일정/기록 삭제 등) 클라우드에 저장하지 않았어요. 직접 지운 것이 맞으면 아래 버튼을 눌러 주세요.', () => cloudSaveNow(dataToSave, true));
-                        _cloudDirty = null;
+                        _cloudDirty = null; cloudInd('cloudFail');
                         return;
                     }
                     // 메인 데이터 저장
                     const payload = cloudPayload(dataToSave);
                     let _bytes = payload.length; try { _bytes = new Blob([payload]).size; } catch (e) {}
-                    if (_bytes > 1040000) { console.error('클라우드 저장 보류: 데이터가 1MB를 초과 (' + _bytes + ')'); cloudWarn('데이터가 너무 커서(' + Math.round(_bytes/1024) + 'KB) 클라우드에 저장하지 못했어요. 개발자에게 알려 주세요.'); _cloudDirty = null; return; }
+                    if (_bytes > 1040000) { console.error('클라우드 저장 보류: 데이터가 1MB를 초과 (' + _bytes + ')'); cloudWarn('데이터가 너무 커서(' + Math.round(_bytes/1024) + 'KB) 클라우드에 저장하지 못했어요. 개발자에게 알려 주세요.'); _cloudDirty = null; cloudInd('cloudFail'); return; }
                     const _cb = (snap && snap.exists && snap.data() && Number(snap.data()._savedAt)) || 0; const _ts = Math.max(Date.now(), _cb + 1); _cloudPushing++;   // 기기 시계가 달라도 PC(main.js)가 '더 새 것'으로 인식하도록 클라우드의 현재 시각보다 항상 크게
-                    const mainSave = window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; const b = document.getElementById('cloud-warn-banner'); if (b) b.remove(); }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패', e); cloudWarn('클라우드에 저장하지 못했어요. 인터넷이 연결되면 자동으로 다시 올릴게요. (' + (e && (e.code || e.message) || '') + ')'); cloudRetrySoon(15000); });
+                    const mainSave = window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; cloudInd(_cloudDirty ? 'cloudSaving' : 'cloud'); const b = document.getElementById('cloud-warn-banner'); if (b) b.remove(); }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패', e); cloudInd('cloudFail'); cloudWarn('클라우드에 저장하지 못했어요. 인터넷이 연결되면 자동으로 다시 올릴게요. (' + (e && (e.code || e.message) || '') + ')'); cloudRetrySoon(15000); });
                     // webtoonSubs 별도 doc에 저장
                     let subsSave = Promise.resolve();
                     if (window.__cloudSubsRef) {
@@ -34928,7 +34935,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         }
                     }
                     return Promise.all([mainSave, subsSave]);
-                }).catch(e => { console.error('[Cloud] 업로드 전 비교 조회 실패', e); cloudWarn('클라우드에 연결하지 못해 저장이 밀렸어요. 연결되면 자동으로 다시 올릴게요.'); cloudRetrySoon(15000); });
+                }).catch(e => { console.error('[Cloud] 업로드 전 비교 조회 실패', e); cloudInd('cloudFail'); cloudWarn('클라우드에 연결하지 못해 저장이 밀렸어요. 연결되면 자동으로 다시 올릴게요.'); cloudRetrySoon(15000); });
             }
             window.cloudSaveNow = cloudSaveNow;
             window.cloudSave = function(dataToSave){

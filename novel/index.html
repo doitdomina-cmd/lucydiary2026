@@ -12495,17 +12495,22 @@ function createSynopFor(wid, quiet) {
     return true;
 }
 // 작업실의 장르를 짝지어진 시놉 보드에도 그대로 맞춤 (예: 작업실은 '로판 초단'인데 시놉은 '현로초단'으로 남아 있던 문제)
-let _sbGenreSig = '';
+let _sbGenreSig = '', _sbFlip = 0, _sbFlipAt = 0, _sbPauseUntil = 0;
 function syncSynopGenres() {
+    if (Date.now() < _sbPauseUntil) return;
     const w = synopWin(); if (!w || !w.__synopCloudReady) return;
     const map = pref.synopMap || {};
     const sig = works().map(x => x.id + ':' + (get('plan_' + x.id)?.genre || '') + ':' + (map[x.id] || '') + ':' + (x.title || '')).join('|') + '#' + w.workspaces.map(b => b.id + b.genre + b.title).join('|');
     if (sig === _sbGenreSig) return; _sbGenreSig = sig;
     let n = 0, back = 0;
     const seen = pref.sbGenreSeen || (pref.sbGenreSeen = {}), REV = Object.fromEntries(Object.entries(SB_GENRE).map(([k, v]) => [v, k]));
+    const doneB = new Set(), mapped = new Set(Object.values(map));
     for (const work of works()) {
         const g = SB_GENRE[workGenre(work.id)];
-        const b = w.workspaces.find(x => x.id === map[work.id]) || findSynopByTitle(w.workspaces, work.title); if (!b) continue;
+        let b = w.workspaces.find(x => x.id === map[work.id]);
+        if (!b) { b = findSynopByTitle(w.workspaces, work.title); if (b && mapped.has(b.id)) b = null; }   // 다른 작품과 이미 짝인 시놉은 제목이 같아도 건드리지 않음
+        if (!b || doneB.has(b.id)) continue;   // 시놉 하나는 한 번에 한 작품 기준으로만 맞춤 (두 작품이 한 시놉을 두고 장르·제목을 번갈아 바꾸며 계속 저장하던 문제)
+        doneB.add(b.id);
         // 제목이 똑같아서 찾은 짝은 기억해 둠 → 작품 제목이 바뀌어도 계속 연결 (비슷한 제목으로만 찾은 건 기억하지 않음)
         if (!map[work.id] && normTitle(b.title) === normTitle(work.title)) { map[work.id] = b.id; pref.synopMap = map; }
         const sn = seen[b.id], linked = map[work.id] === b.id;
@@ -12521,7 +12526,12 @@ function syncSynopGenres() {
     }
     savePref();
     if (back) { try { renderHome(); renderTree(); } catch (e) {} }
-    if (n) { try { w.triggerSave(); } catch (e) {} try { w.refreshBoards && w.refreshBoards(); } catch (e) {} _sbGenreSig = ''; }
+    // 바꾼 게 있으면 저장. 몇 번 연달아 계속 바뀌면(서로 되돌리는 중) 멈춤 → 메모리·저장이 끝없이 쌓이지 않게
+    if (n) {
+        _sbFlip = Date.now() - _sbFlipAt < 20000 ? _sbFlip + 1 : 1; _sbFlipAt = Date.now();
+        if (_sbFlip > 4) { console.warn('[시놉 장르·제목 맞추기] 계속 되돌려져서 잠시 멈춰요'); _sbPauseUntil = Date.now() + 10 * 60000; return; }
+        try { w.triggerSave(); } catch (e) {} try { w.refreshBoards && w.refreshBoards(); } catch (e) {} _sbGenreSig = '';
+    }
 }
 setInterval(() => { try { syncSynopGenres(); } catch (e) {} }, 3000);
 // 시놉 만들기가 밀려 있는 작품(needSynop)은 지금 보고 있는 작품이 아니어도, 시놉 보드 화면을 한 번도 안 열었어도 챙김 (보드 틀은 뒤에서 불러옴)

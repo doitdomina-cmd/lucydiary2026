@@ -1970,6 +1970,8 @@ async function fbApplyRemoteData(data) {
     fbApplyingRemote = true;
     _skipHistory = true;
     const activeId = window.currentWorkspaceId;
+    // 내가 방금 만든(아직 못 올린) 시놉이 있는데 다른 창이 올린 옛 목록이 도착하면, 새 시놉이 사라지지 않게 같이 남김
+    if (window.__synopDirty) { const keep = missingBoards(data, window.workspaces || []); if (keep.length) { data = data.concat(keep); if (typeof window.triggerSave === 'function') setTimeout(() => window.triggerSave(), 0); } }
     window.workspaces = normalizeData(data);
     window.__synopCloudReady = true;
     if (activeId && window.workspaces.find(w => w.id === activeId)) {
@@ -2674,6 +2676,7 @@ window.manualFirebasePush = async function () {
             showSaveIndicator('loading');
             if (saveTimeout) clearTimeout(saveTimeout);
             const delay = force ? 0 : 1000;
+            window.__synopDirty = true;   // 아직 클라우드에 못 올린 변경이 있음 → 그 사이 도착한 옛 내용이 덮어쓰지 못하게 함
             
             saveTimeout = setTimeout(async () => {
                 try {
@@ -2731,6 +2734,7 @@ window.manualFirebasePush = async function () {
                     console.error("Save error", e);
                     showSaveIndicator('error');
                 }
+                window.__synopDirty = false;
             }, delay);
         };
 

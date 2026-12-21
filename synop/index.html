@@ -478,9 +478,12 @@ body[data-theme="label"] #synop-home .sh-card {
     background: var(--lb, #FFF3C4); border: none; border-radius: 12px 16px 10px 18px / 16px 10px 18px 12px; outline: 2px dashed rgba(110,80,35,.45); outline-offset: -8px;
     box-shadow: 0 5px 12px rgba(110,80,35,.12); padding: 16px 16px; min-height: 150px; display: flex; flex-direction: column;
 }
-body[data-theme="label"] #synop-home .sh-card:nth-child(5n+1) { --lb: #FFF3C4; } body[data-theme="label"] #synop-home .sh-card:nth-child(5n+2) { --lb: #FFE0E6; }
-body[data-theme="label"] #synop-home .sh-card:nth-child(5n+3) { --lb: #DDF3E6; } body[data-theme="label"] #synop-home .sh-card:nth-child(5n+4) { --lb: #DCEBFB; }
-body[data-theme="label"] #synop-home .sh-card:nth-child(5n+5) { --lb: #EBE0FA; }
+/* 작업실과 같은 장르 색 (완결은 회색) */
+body[data-theme="label"] #synop-home .sh-card { --lb: color-mix(in srgb, var(--wg, #ECEAE6) 55%, #FFFDF6); outline-color: color-mix(in srgb, var(--wi, #6e695f) 55%, transparent); }
+body[data-theme="label"] #synop-home .sh-card.sh-done { --lb: #ECEAE6; outline-color: rgba(110,105,95,.4); filter: none; }
+body[data-theme="label"] #synop-home .sh-genre, body[data-theme="label"] #synop-home .sh-status { background: rgba(255,255,255,.6); }
+body[data-theme="label"] #synop-home .sh-group h2, body[data-theme="label"] #synop-home .sh-done-h { font-family: var(--th-hand); font-size: 20px; color: #7a5c1c; }
+body[data-theme="label"] #synop-home .sh-done-h { color: #8a8178; }
 body[data-theme="label"] #synop-home .sh-title { font-family: var(--th-hand); font-size: 1.2em; flex: 1; }
 /* 캔디 */
 body[data-theme="candy"] #synop-home .sh-head { background: #F6F3EC; border-color: #E6E0D2; }
@@ -5842,6 +5845,10 @@ window.manualFirebasePush = async function () {
 #synop-home .sh-group { max-width: 1430px; margin: 22px auto 0; }
 #synop-home .sh-group h2 { font-size: 14px; font-weight: 700; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
 #synop-home .sh-group h2 small { color: #9ca3af; font-weight: 500; }
+#synop-home .sh-done-h { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 1430px; margin: 34px auto 0; padding: 18px 0 0; background: none; border: 0; border-top: 1.5px dashed #d6cfc4; cursor: pointer; font: inherit; font-size: 15px; font-weight: 700; color: #8a8178; text-align: left; }
+#synop-home .sh-done-h small { font-size: 12px; font-weight: 500; opacity: .8; }
+#synop-home .sh-done-h .sh-car { margin-left: auto; font-size: 12px; font-weight: 500; opacity: .75; }
+#synop-home .sh-done-h:hover { color: #3a332c; }
 #synop-home .sh-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 #synop-home .sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 12px; padding-top: 8px; }
 @media (min-width: 1000px) { #synop-home .sh-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -5946,7 +5953,11 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
     const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
     const FALLBACK_GC = { 'BL': '#bfeee4', '현로': '#fbcfe3', 'BL초단': '#e0f3b4', '현로초단': '#fbeaa6', '로판초단': '#ddd2f3' };
-    const genreColor = g => { try { if (typeof GENRE_ICON_COLORS !== 'undefined' && GENRE_ICON_COLORS[g]) return GENRE_ICON_COLORS[g] + '55'; } catch (e) {} return FALLBACK_GC[g] || '#e5e7eb'; };
+    // 작업실(루시의 작업실)과 같은 장르 색: 파스텔 = 바탕, 진한 색 = 글자 · 테두리
+    const WS_GC = { 'BL': '#BFE0F5', '현로': '#F5D2D2', '현로초단': '#FBE38E', 'BL초단': '#DCE4C9', '로판초단': '#DDD2F3' };
+    const WS_GI = { 'BL': '#3f86b5', '현로': '#c0605a', '현로초단': '#a07c2a', 'BL초단': '#5a7a3a', '로판초단': '#7a62b0' };
+    const genreColor = g => { if (WS_GC[g]) return WS_GC[g]; return genreColor0(g); };
+    const genreColor0 = g => { try { if (typeof GENRE_ICON_COLORS !== 'undefined' && GENRE_ICON_COLORS[g]) return GENRE_ICON_COLORS[g] + '55'; } catch (e) {} return FALLBACK_GC[g] || '#e5e7eb'; };
     let mode = get('synop-home-group') || 'genre';
     const home = $('synop-home');
     const isOpen = () => home.classList.contains('show');
@@ -5955,7 +5966,7 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
     function card(w, i) {
         const k = counts(w), done = w.status === 'completed';
         const rot = [-1.6, 1.2, -0.7, 1.8, -1.2][i % 5];
-        return '<div class="sh-card' + (done ? ' sh-done' : '') + '" data-id="' + esc(w.id) + '" tabindex="0" style="--gc:' + genreColor(w.genre || '') + '; --rot:' + rot + 'deg;">' +
+        return '<div class="sh-card' + (done ? ' sh-done' : '') + '" data-id="' + esc(w.id) + '" tabindex="0" style="--gc:' + genreColor(w.genre || '') + '; --rot:' + rot + 'deg;' + (WS_GC[w.genre] ? ' --wg:' + WS_GC[w.genre] + '; --wi:' + WS_GI[w.genre] + ';' : '') + '">' +
             '<i class="sh-tape"></i><i class="sh-sticker"></i>' +
             '<div class="sh-top"><span class="sh-genre">' + esc(w.genre || '장르 미정') + '</span><span class="sh-status' + (done ? ' done' : '') + '">' + (done ? '완결' : '진행 중') + '</span>' +
             '<button class="sh-more" data-more="' + esc(w.id) + '" title="메뉴">⋯</button></div>' +
@@ -5966,18 +5977,25 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
     function render() {
         const list = window.workspaces || [];
         $('sh-content').innerHTML = (function () {
-            let groups;
+            let groups, doneGroups = [];
             if (mode === 'status') groups = [['진행 중', list.filter(w => w.status !== 'completed')], ['완결', list.filter(w => w.status === 'completed')]];
             else {
+                const ORDER = ['BL', '현로', '현로초단', 'BL초단', '로판초단'];   // 작업실과 같은 순서
                 const names = []; list.forEach(w => { const g = w.genre || ''; if (!names.includes(g)) names.push(g); });
-                names.sort((a, b) => (a === '') - (b === ''));
-                groups = names.map(g => [g || '장르 미정', list.filter(w => (w.genre || '') === g), g]);
+                const rank = g => g === '' ? 999 : (ORDER.indexOf(g) < 0 ? 100 : ORDER.indexOf(g));
+                names.sort((a, b) => rank(a) - rank(b));
+                groups = names.map(g => [g || '장르 미정', list.filter(w => (w.genre || '') === g && w.status !== 'completed'), g]).filter(x => x[1].length);
+                doneGroups = names.map(g => [g || '장르 미정', list.filter(w => (w.genre || '') === g && w.status === 'completed'), g]).filter(x => x[1].length);
             }
+            const fold = get('synop-home-donefold') === '1', doneN = doneGroups.reduce((n, x) => n + x[1].length, 0);
             document.querySelectorAll('#synop-home .sh-seg button').forEach(b => b.classList.toggle('on', b.dataset.sg === mode));
             return '<div class="sh-intro"><h1>내 시놉시스</h1><button class="sh-new" onclick="window.openNewBoardModal && window.openNewBoardModal()">＋ 새 시놉시스</button></div>' +
                 groups.map(([name, l, raw]) => '<section class="sh-group"><h2>' +
-                    (mode === 'genre' ? '<span class="sh-dot" style="background:' + genreColor(raw || '') + '"></span>' : '') + esc(name) + ' <small>' + l.length + '</small></h2>' +
-                    '<div class="sh-grid">' + (l.map((w, i) => card(w, i)).join('') || '<div class="sh-empty">아직 없어요</div>') + '</div></section>').join('');
+                    (mode === 'genre' ? '<span class="sh-dot" style="background:' + genreColor(raw || '') + ';box-shadow:0 0 0 1px ' + (WS_GI[raw] || 'transparent') + '"></span>' : '') + esc(name) + ' <small>' + l.length + '</small></h2>' +
+                    '<div class="sh-grid">' + (l.map((w, i) => card(w, i)).join('') || '<div class="sh-empty">아직 없어요</div>') + '</div></section>').join('') +
+                (doneN ? '<button type="button" class="sh-done-h" data-donefold="1" title="눌러서 접기 · 펼치기">✓ 완료 작품 <small>' + doneN + '</small><span class="sh-car">' + (fold ? '펼치기 ▾' : '접기 ▴') + '</span></button>' +
+                    (fold ? '' : doneGroups.map(([name, l, raw]) => '<section class="sh-group sh-group-done"><h2><span class="sh-dot" style="background:' + genreColor(raw || '') + ';box-shadow:0 0 0 1px ' + (WS_GI[raw] || 'transparent') + '"></span>' + esc(name) + ' <small>' + l.length + '</small></h2>' +
+                        '<div class="sh-grid">' + l.map((w, i) => card(w, i)).join('') + '</div></section>').join('')) : '');
         })();
         syncLogin();
     }
@@ -5999,6 +6017,7 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
     window.enterSynopBoard = enter;
 
     home.addEventListener('click', e => {
+        if (e.target.closest('[data-donefold]')) { set('synop-home-donefold', get('synop-home-donefold') === '1' ? '0' : '1'); render(); return; }
         const seg = e.target.closest('[data-sg]'); if (seg) { mode = seg.dataset.sg; set('synop-home-group', mode); render(); return; }
         const more = e.target.closest('[data-more]');
         if (more) {
@@ -6006,7 +6025,7 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
             const id = more.dataset.more, w = (window.workspaces || []).find(x => x.id === id); if (!w) return;
             const r = more.getBoundingClientRect(), pop = document.createElement('div'); pop.id = 'synop-pop';
             pop.style.left = Math.min(r.left, innerWidth - 170) + 'px'; pop.style.top = (r.bottom + 4) + 'px';
-            pop.innerHTML = '<button data-m="open">열기</button><button data-m="done">' + (w.status === 'completed' ? '진행 중으로 되돌리기' : '완결로 표시') + '</button><button data-m="genre">장르 변경 ▸</button><div class="sp-genres" hidden>' + ['BL', '현로', 'BL초단', '현로초단', '로판초단'].map(g => '<button data-g="' + g + '"' + (w.genre === g ? ' class="on"' : '') + '>' + (w.genre === g ? '✓ ' : '') + g + '</button>').join('') + '</div><button data-m="del" class="danger">삭제</button>';
+            pop.innerHTML = '<button data-m="open">열기</button><button data-m="done">' + (w.status === 'completed' ? '진행 중으로 되돌리기' : '완결로 표시') + '</button><button data-m="genre">장르 변경 ▸</button><div class="sp-genres" hidden>' + ['BL', '현로', '현로초단', 'BL초단', '로판초단'].map(g => '<button data-g="' + g + '"' + (w.genre === g ? ' class="on"' : '') + '>' + (w.genre === g ? '✓ ' : '') + g + '</button>').join('') + '</div><button data-m="del" class="danger">삭제</button>';
             pop.addEventListener('click', ev => {
                 const gb = ev.target.closest('[data-g]');
                 if (gb) { ev.stopPropagation(); closePop(); w.genre = gb.dataset.g; try { window.triggerSave(true); } catch (er) {} try { renderAll(); } catch (er) {} render(); return; }

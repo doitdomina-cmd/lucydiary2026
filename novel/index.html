@@ -12817,20 +12817,25 @@ let _sbGenreSig = '';
 function syncSynopGenres() {
     const w = synopWin(); if (!w || !w.__synopCloudReady) return;
     const map = pref.synopMap || {};
-    const sig = works().map(x => x.id + ':' + (get('plan_' + x.id)?.genre || '') + ':' + (map[x.id] || '')).join('|') + '#' + w.workspaces.map(b => b.id + b.genre + b.title).join('|');
+    const sig = works().map(x => x.id + ':' + (get('plan_' + x.id)?.genre || '') + ':' + (map[x.id] || '') + ':' + (x.title || '')).join('|') + '#' + w.workspaces.map(b => b.id + b.genre + b.title).join('|');
     if (sig === _sbGenreSig) return; _sbGenreSig = sig;
     let n = 0, back = 0;
     const seen = pref.sbGenreSeen || (pref.sbGenreSeen = {}), REV = Object.fromEntries(Object.entries(SB_GENRE).map(([k, v]) => [v, k]));
     for (const work of works()) {
-        const g = SB_GENRE[workGenre(work.id)]; if (!g) continue;
+        const g = SB_GENRE[workGenre(work.id)];
         const b = w.workspaces.find(x => x.id === map[work.id]) || findSynopByTitle(w.workspaces, work.title); if (!b) continue;
-        const sn = seen[b.id];
-        if (b.genre !== g) {
+        // 제목이 똑같아서 찾은 짝은 기억해 둠 → 작품 제목이 바뀌어도 계속 연결 (비슷한 제목으로만 찾은 건 기억하지 않음)
+        if (!map[work.id] && normTitle(b.title) === normTitle(work.title)) { map[work.id] = b.id; pref.synopMap = map; }
+        const sn = seen[b.id], linked = map[work.id] === b.id;
+        // 연결된 시놉은 작업실에서 작품 제목을 바꾸면 시놉 제목도 따라 바꿈
+        const wt = String(work.title || '').trim();
+        if (linked && wt && sn && sn.t && sn.t !== wt && b.title !== wt) { b.title = wt; n++; }
+        if (g && b.genre !== g) {
             // 시놉 프로그램에서 장르를 직접 바꿨으면(작업실 장르는 그대로) → 작업실 장르도 그걸로
             if (sn && sn.w === g && sn.b !== b.genre && REV[b.genre]) { const pl = ensurePlan(work.id); pl.genre = REV[b.genre]; touch(pl); back++; }
             else { b.genre = g; n++; }
         }
-        seen[b.id] = { w: SB_GENRE[workGenre(work.id)], b: b.genre };
+        seen[b.id] = { w: g || '', b: b.genre, t: wt };
     }
     savePref();
     if (back) { try { renderHome(); renderTree(); } catch (e) {} }

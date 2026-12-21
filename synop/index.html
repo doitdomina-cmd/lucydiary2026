@@ -481,7 +481,8 @@ body[data-theme="label"] #synop-home .sh-card {
 /* 작업실과 같은 장르 색 (완결은 회색) */
 body[data-theme="label"] #synop-home .sh-card { --lb: color-mix(in srgb, var(--wg, #ECEAE6) 55%, #FFFDF6); outline-color: color-mix(in srgb, var(--wi, #6e695f) 55%, transparent); }
 body[data-theme="label"] #synop-home .sh-card.sh-done { --lb: #ECEAE6; outline-color: rgba(110,105,95,.4); filter: none; }
-body[data-theme="label"] #synop-home .sh-genre, body[data-theme="label"] #synop-home .sh-status { background: rgba(255,255,255,.6); }
+body[data-theme="label"] #synop-home .sh-genre { background: rgba(255,255,255,.6); }
+body[data-theme="label"] #synop-home .sh-status { background: none !important; }
 body[data-theme="label"] #synop-home .sh-group h2, body[data-theme="label"] #synop-home .sh-done-h { font-family: var(--th-hand); font-size: 20px; color: #7a5c1c; }
 body[data-theme="label"] #synop-home .sh-done-h { color: #8a8178; }
 body[data-theme="label"] #synop-home .sh-title { font-family: var(--th-hand); font-size: 1.2em; flex: 1; }
@@ -1399,6 +1400,7 @@ try {
 // (웹뷰 안에서는 구글이 보안상 팝업 로그인을 차단하기 때문)
 let isNativeAppEnvironment = !!(typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 let isAutoAuthEnvironment = isNodeEnvironment || isNativeAppEnvironment;
+window.__fbAuthChecking = !isAutoAuthEnvironment; setTimeout(() => { if (window.__fbAuthChecking) { window.__fbAuthChecking = false; try { fbUpdateAuthUI(); } catch (e) {} } }, 12000);   // 웹: 처음 로그인 확인(작업실 로그인 이어받기 포함)이 끝날 때까지 true
 // 이메일로 기록 보내기: PC는 앱 안에서, 웹은 Firebase 함수로 보낸다 (웹에서는 버튼이 계속 숨겨져 있다)
 { const mb = document.getElementById('mail-open-btn'); if (mb) mb.style.display = 'block'; }  // PC·웹 모두 보임
 
@@ -1603,7 +1605,7 @@ function fbUpdateAuthUI(user) {
             badge.innerHTML = `<i data-lucide="cloud" class="w-3.5 h-3.5 text-green-600"></i> <span class="text-green-700 font-bold">${esc ? esc(user.displayName || user.email || '로그인됨') : (user.displayName || user.email || '로그인됨')}</span> <button onclick="window.fbMakeAppPassword()" class="text-blue-500 underline hover:text-blue-700 ml-1" title="데스크탑·폰 앱에서 이 계정으로 로그인할 비밀번호">앱용 비밀번호</button> <button onclick="window.fbGoogleSignOut()" class="text-gray-400 underline hover:text-gray-600 ml-1">로그아웃</button>`;
             badge.classList.remove('hidden');
         } else {
-            badge.innerHTML = `<i data-lucide="cloud-off" class="w-3.5 h-3.5 text-orange-500"></i> <button onclick="window.fbGoogleSignIn()" class="text-orange-600 font-bold underline hover:text-orange-700">구글 로그인 (온라인 동기화)</button>`;
+            badge.innerHTML = window.__fbAuthChecking ? `<i data-lucide="loader" class="w-3.5 h-3.5 text-gray-400"></i> <span class="text-gray-500">로그인 확인 중…</span>` : `<i data-lucide="cloud-off" class="w-3.5 h-3.5 text-orange-500"></i> <button onclick="window.fbGoogleSignIn()" class="text-orange-600 font-bold underline hover:text-orange-700">구글 로그인 (온라인 동기화)</button>`;
             badge.classList.remove('hidden');
         }
         if (window.lucide) window.lucide.createIcons({ el: badge });
@@ -1674,6 +1676,7 @@ async function fbConnect(cfg) {
         await fbWaitAuthReady();
         let user = fbAuthObj.currentUser;
         if (!user && await fbAdoptSiblingLogin(cfg)) user = fbAuthObj.currentUser;   // 작업실에 로그인돼 있으면 그 로그인을 그대로 이어받음
+        if (window.__fbAuthChecking) { window.__fbAuthChecking = false; fbUpdateAuthUI(); }   // 첫 확인이 끝나기 전엔 '로그인 필요' 대신 '확인 중' 표시
         if (!user) {
             throw new Error('LOGIN_REQUIRED');
         }

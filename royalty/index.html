@@ -22079,15 +22079,17 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             // 웹툰화 안 된 작품은 자동으로 목록에 (이력·계약 표시가 있는 작품은 웹툰화됐어도 남김), 장르 안에서는 ㄱㄴㄷ순
             const hidden = wsubHiddenMap();
             // 출간일이 지난(또는 '완결' 체크한) 작품만 — 작품 수 집계와 같은 기준
-            const allWorks = masterWorks.filter(w => !w.deleted && !(w.genre && w.genre.includes('웹툰')) && isCountedReleased(w)
-                    && (!isWebtoonized(w) || (webtoonSubs[w.id] || []).length || wsubContractInfo(w.id).manual))
-                .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ko'));
+            // 웹툰화 완료(웹툰 작품이 있거나 계약완료 표시)는 위 목록에서 빼고 아래에 따로 보관
+            const isDone = w => isWebtoonized(w) || wsubContractInfo(w.id).on;
+            const byTitle = (a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ko');
+            const doneWorks = masterWorks.filter(w => !w.deleted && !(w.genre && w.genre.includes('웹툰')) && isDone(w)).sort(byTitle);
+            const allWorks = masterWorks.filter(w => !w.deleted && !(w.genre && w.genre.includes('웹툰')) && isCountedReleased(w) && !isDone(w)).sort(byTitle);
             const tabWorks = allWorks.filter(w => !hidden[w.id]);
             const hiddenWorks = allWorks.filter(w => hidden[w.id]);
             const resultColors = { '대기중': 'wsub-r-wait', '답변대기': 'wsub-r-wait', '거절': 'wsub-r-no', '통과': 'wsub-r-pass', '계약': 'wsub-r-contract' };
 
             // 현재 선택된 탭 유지
-            if (!tabWorks.some(w => w.id === currentWebtoonTabWorkId)) currentWebtoonTabWorkId = null;
+            if (!tabWorks.some(w => w.id === currentWebtoonTabWorkId) && !doneWorks.some(w => w.id === currentWebtoonTabWorkId)) currentWebtoonTabWorkId = null;
 
             const baseGenres = ['BL 장편', '현로 장편', '현로 초단', 'BL 초단'];
             const genreOrder = [...baseGenres, ...genreList.map(g => g.name).filter(n => !n.includes('웹툰') && !baseGenres.includes(n))];
@@ -22131,6 +22133,13 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const hs = hiddenWorks.filter(w => { const g = (w.genre || '').trim(); return genre === '기타' ? !genreOrder.includes(g) : g === genre; });
                 if (!hs.length) return '';
                 return `<div class="wsub-gh" style="--gc:${gc}">${genre}<span>${hs.length}</span></div>` + hs.map(w => `<div class="wsub-row" style="--gc:${gc}"><span class="wsub-title text-slate-400"><span>${w.title}</span></span><button onclick="wsubToggleHidden('${w.id}')" title="다시 보이기" class="text-slate-400 hover:text-slate-700 text-xs shrink-0 px-2"><i class="fa-solid fa-eye"></i></button></div>`).join('');
+            }).join('');
+
+            // 웹툰화 완료 작품 (장르별, 눌러서 투고 이력 보기)
+            const doneHtml = groups.map(([genre, , gc]) => {
+                const ds = doneWorks.filter(w => { const g = (w.genre || '').trim(); return genre === '기타' ? !genreOrder.includes(g) : g === genre; });
+                if (!ds.length) return '';
+                return `<div class="wsub-gh" style="--gc:${gc}">${genre}<span>${ds.length}</span></div>` + ds.map(w => `<div class="wsub-row group${w.id === currentWebtoonTabWorkId ? ' on' : ''}" data-id="${w.id}" style="--gc:${gc}"><button onclick="selectWebtoonTab('${w.id}')" class="wsub-title"><span>${w.title}</span></button>${wsubBadge(w.id)}</div>`).join('');
             }).join('');
 
             // 오른쪽 이력 테이블
@@ -22218,6 +22227,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     </div>
                     ${hiddenWorks.length ? `<button onclick="wsubHiddenOpen = !wsubHiddenOpen; renderWebtoonSubsList()" class="w-full mt-2 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 bg-slate-100 flex items-center gap-1.5 justify-center"><i class="fa-solid fa-eye-slash"></i> 숨긴 작품 ${hiddenWorks.length} <i class="fa-solid fa-chevron-${wsubHiddenOpen ? 'up' : 'down'}"></i></button>` : ''}
                     ${hiddenWorks.length && wsubHiddenOpen ? `<div class="wsub-left wsub-hidden border border-slate-200 rounded-xl overflow-hidden mt-2" style="background:white">${hiddenHtml}</div>` : ''}
+                    ${doneWorks.length ? `<button onclick="wsubDoneOpen = !wsubDoneOpen; renderWebtoonSubsList()" class="w-full mt-2 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 bg-slate-100 flex items-center gap-1.5 justify-center"><i class="fa-solid fa-circle-check"></i> 웹툰화 완료 ${doneWorks.length} <i class="fa-solid fa-chevron-${wsubDoneOpen ? 'up' : 'down'}"></i></button>` : ''}
+                    ${doneWorks.length && wsubDoneOpen ? `<div class="wsub-left wsub-hidden border border-slate-200 rounded-xl overflow-hidden mt-2" style="background:white">${doneHtml}</div>` : ''}
                 </div>
                 <!-- 오른쪽 이력 -->\n                <div class="flex-1 min-w-0">${rightContent}</div>
             </div>`;
@@ -22294,6 +22305,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
         // 목록에서 숨기기 (투고 이력은 그대로 남음)
         let wsubHiddenOpen = false;
+        let wsubDoneOpen = false;
         function wsubHiddenMap() { return (webtoonSubs['__mail__'] || {}).__hidden__ || {}; }
         function wsubToggleHidden(wid) {
             const m = (webtoonSubs['__mail__'] = webtoonSubs['__mail__'] || {}); m.__hidden__ = m.__hidden__ || {};

@@ -11939,6 +11939,7 @@ function folderBoardHtml(f) {
             <textarea data-id="${c.id}" data-field="summary" placeholder="이 회차 트릿을 적어 두세요">${esc(c.summary || '')}</textarea></div>`;
     return `<div class="fb-top"><div><div class="fb-path">${esc(path)}</div><h2><i class="ic ic-folder"></i> <input class="fb-name" data-fb-name="${f.id}" value="${esc(f.title || '')}" placeholder="폴더 이름" title="눌러서 바로 이름 바꾸기" spellcheck="false"> <small>${kids.length}개</small></h2></div><span style="flex:1"></span>
             <span class="fb-seg" title="카드 크기 (작품마다 기억해요)"><button data-fb-cols="0" class="${five ? '' : 'on'}">▦ 작게</button><button data-fb-cols="5" class="${five ? 'on' : ''}">▥ 5개씩</button></span>
+            <button class="btn" data-fb-copy="${f.id}" title="이 폴더 회차들의 제목과 트릿을 글자로 복사"><i class="ic ic-copy"></i> 복사</button>
             <button class="btn" data-fb-new="${f.id}"><i class="ic ic-file-plus"></i> 새 문서</button></div>
         <div class="fb-grid${five ? ' fb-five' : ''}">${kids.map(card).join('')}<button class="fb-card fb-add" data-fb-new="${f.id}"><i class="ic ic-plus"></i> 새 문서 · 여러 개 한 번에</button></div>`;
 }
@@ -11986,6 +11987,17 @@ $('#editor-grid').addEventListener('focusout', e => {
 });
 $('#editor-grid').addEventListener('click', e => {
     const cs = e.target.closest('[data-fb-cols]'); if (cs) { setWL(W => { W.fbCols = +cs.dataset.fbCols; }); renderAll(); return; }
+    const cp = e.target.closest('[data-fb-copy]'); if (cp) {
+        const kids = children(cp.dataset.fbCopy).filter(c => c.kind !== 'folder' && String(c.summary || '').trim());
+        if (!kids.length) { toast('복사할 트릿이 아직 없어요.'); return; }
+        const text = kids.map(c => `${c.title || '제목 없음'}\n${String(c.summary).trim()}`).join('\n\n');
+        (async () => {
+            try { await navigator.clipboard.writeText(text); }
+            catch (_) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) {} t.remove(); }
+            toast(`트릿 ${kids.length}개를 복사했어요.`);
+        })();
+        return;
+    }
     const o = e.target.closest('[data-fb-open]'); if (o) { treeSel = o.dataset.fbOpen; openDoc(o.dataset.fbOpen); return; }
     const n = e.target.closest('[data-fb-new]'); if (n) { treeSel = n.dataset.fbNew; newDoc(n.dataset.fbNew); }
 });

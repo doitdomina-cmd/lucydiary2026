@@ -12798,6 +12798,7 @@ setInterval(() => {
 const SB_GENRE = { 'BL 장편': 'BL', '현로 장편': '현로', '현로 초단': '현로초단', 'BL 초단': 'BL초단', '로판 초단': '로판초단' };
 function createSynopFor(wid, quiet) {
     const w = synopWin(), work = get(wid); if (!w || !work || typeof w.createNewBoard !== 'function') return false;
+    if (!w.__synopCloudReady) { if (!quiet) toast('시놉 보드가 아직 클라우드에서 불러오는 중이에요. 잠시 뒤에 다시 눌러 주세요.'); return false; }
     const genre = SB_GENRE[ensurePlan(wid).genre] || '';
     const prev = w.currentWorkspaceId, isCur = wid === curWorkId();
     try { w.createNewBoard({ title: work.title || '새 작품', genre }); } catch (e) { console.warn(e); return false; }
@@ -12814,7 +12815,7 @@ function createSynopFor(wid, quiet) {
 // 작업실의 장르를 짝지어진 시놉 보드에도 그대로 맞춤 (예: 작업실은 '로판 초단'인데 시놉은 '현로초단'으로 남아 있던 문제)
 let _sbGenreSig = '';
 function syncSynopGenres() {
-    const w = synopWin(); if (!w) return;
+    const w = synopWin(); if (!w || !w.__synopCloudReady) return;
     const map = pref.synopMap || {};
     const sig = works().map(x => x.id + ':' + (get('plan_' + x.id)?.genre || '') + ':' + (map[x.id] || '')).join('|') + '#' + w.workspaces.map(b => b.id + b.genre + b.title).join('|');
     if (sig === _sbGenreSig) return; _sbGenreSig = sig;
@@ -12839,6 +12840,7 @@ setInterval(() => { try { syncSynopGenres(); } catch (e) {} }, 3000);
 // 시놉 만들기가 밀려 있는 작품(needSynop)은 지금 보고 있는 작품이 아니어도, 시놉 보드 화면을 한 번도 안 열었어도 챙김 (보드 틀은 뒤에서 불러옴)
 setInterval(() => {
     const pending = works().filter(x => x.needSynop); if (!pending.length) return;
+    if (synopWin() && !synopWin().__synopCloudReady) return;
     if (!synopWin()) { if (location.protocol.startsWith('http') && !IN_PREVIEW) ensureSynopFrame(); return; }
     const w = synopWin(), map = pref.synopMap || {};
     for (const work of pending) {

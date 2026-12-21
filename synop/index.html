@@ -1887,13 +1887,9 @@ function fbPartRef(cfg, i) {
 async function fbReadData(cfg, d) {
     if (!d) return null;
     if (!d.parts || d.parts <= 1) return d.data || null;
-    const out = [];
-    for (let i = 0; i < d.parts; i++) {
-        const sn = await fbPartRef(cfg, i).get();
-        if (!sn.exists) throw new Error('PART_MISSING');
-        out.push((sn.data() || {}).data || '');
-    }
-    return out.join('');
+    // 조각들을 한꺼번에 받아서(순서대로 하나씩 기다리지 않음) 불러오는 시간을 줄인다
+    const snaps = await Promise.all(Array.from({ length: d.parts }, (_, i) => fbPartRef(cfg, i).get()));
+    return snaps.map(sn => { if (!sn.exists) throw new Error('PART_MISSING'); return (sn.data() || {}).data || ''; }).join('');
 }
 async function firestorePull(cfg) {
     await fbConnect(cfg);
@@ -5462,6 +5458,7 @@ window.manualFirebasePush = async function () {
                     if (!result.notFound && result.data && result.data.length > 0) {
                         window.__synopCloudReady = true;   // 작업실이 이 보드를 건드려도 되는 상태 (클라우드 내용을 다 받음)
                         console.log("Firebase에서 데이터를 성공적으로 불러왔습니다.");
+                        try { if (dbInitialized) saveToLocalDB(result.data); } catch (e) {}   // 다음에 열 때 바로 보여줄 수 있게 이 기기에도 보관
                         return result.data;
                     }
                 } catch (e) {
@@ -5552,6 +5549,26 @@ window.manualFirebasePush = async function () {
             
             try {
                 await initLocalDB();
+                // 웹: 클라우드를 기다리는 동안 빈 화면(예시 보드) 대신, 이 기기에 마지막으로 받아 둔 시놉을 바로 보여준다.
+                // 클라우드 내용이 오면 아래에서 바꿔 끼우고, 그 전까지는 클라우드에 올리지 않는다(__synopCloudReady 가드).
+                try {
+                    const fc = loadFirebaseConfig();
+                    if (!isNodeEnvironment && fc && fc.apiKey && fc.projectId) {
+                        const cached = await loadFromLocalDB();
+                        if (cached && cached.length > 0) {
+                            const lid = await loadLastWorkspaceId();
+                            _skipHistory = true;
+                            window.workspaces = normalizeData(cached);
+                            window.currentWorkspaceId = (lid && window.workspaces.find(w => w.id === lid)) ? lid : window.workspaces[0].id;
+                            const b0 = window.getCurrentBoard();
+                            if (b0 && b0.memoTabs) window.activeMemoTab = b0.memoTabs[0].id;
+                            _skipHistory = false;
+                            renderAll();
+                            if (typeof window.refreshSynopHome === 'function') window.refreshSynopHome();
+                            fbShowSyncToast('최신 내용 불러오는 중…');
+                        }
+                    }
+                } catch (e) { _skipHistory = false; console.warn('저장된 시놉 먼저 보여주기 실패', e); }
                 const savedData = await loadInitialData();
                 const lastId = await loadLastWorkspaceId();
                 if (savedData && savedData.length > 0) {

@@ -639,6 +639,12 @@ body[data-theme="polaroid"] #synop-home .sh-status { background: none; }
 body[data-theme="polaroid"] #synop-home .sh-card.sh-done { filter: none; background: #eef0ee; border-color: #9aa59d; box-shadow: 5px 5px 0 #d5dad6; }
 /* 견출지: 줄 배경 대신 점 격자 (작업실과 구분) */
 body[data-theme="label"] #synop-home { background-color: #fffdf6 !important; background-image: radial-gradient(#e4d9bd 1.3px, transparent 1.4px) !important; background-size: 22px 22px !important; }
+/* 왼쪽 메뉴: 장르별 묶음 머리글 */
+.bl-genre-h { display: flex; align-items: center; gap: 6px; margin: 12px 4px 4px; padding-bottom: 3px; font-size: 11px; font-weight: 800; letter-spacing: .02em; color: #6b6458; border-bottom: 1.5px solid color-mix(in srgb, var(--gc) 55%, transparent); }
+.bl-genre-h:first-child { margin-top: 4px; }
+.bl-genre-h .bl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gc); }
+.bl-genre-h small { margin-left: auto; font-weight: 600; color: #a29a8b; }
+#board-list-active > [data-id] { margin-left: 6px; padding-top: 5px; padding-bottom: 5px; }
 /* 완결된 시놉시스: 카드를 차분하게 가라앉힌 색으로 */
 #synop-home .sh-card.sh-done { filter: brightness(.91) saturate(.6) contrast(.97); }
 #synop-home .sh-card.sh-done:hover { filter: brightness(.96) saturate(.8); }
@@ -4981,8 +4987,19 @@ window.manualFirebasePush = async function () {
             const listCompleted = document.getElementById('board-list-completed');
             listActive.innerHTML = ''; listCompleted.innerHTML = '';
 
-            window.workspaces.forEach(w => {
+            // 장르별로 묶어서 (작업실과 같은 순서) 보여준다. 실제 보드 순서는 그대로 두고 화면에서만 묶음
+            const GORDER = ['BL', '현로', '현로초단', 'BL초단', '로판초단'];
+            const grank = g => { const i = GORDER.indexOf(g || ''); return i < 0 ? (g ? 50 : 99) : i; };
+            const shown = window.workspaces.map((w, i) => [w, i]).sort((a, b) => grank(a[0].genre) - grank(b[0].genre) || a[1] - b[1]).map(x => x[0]);
+            const gcount = {}; shown.forEach(w => { if (w.status !== 'completed') gcount[w.genre || ''] = (gcount[w.genre || ''] || 0) + 1; });
+            let lastActiveGenre = null;
+            shown.forEach(w => {
                 if(!w.status) w.status = 'active'; 
+                if (w.status !== 'completed' && (w.genre || '') !== lastActiveGenre) {
+                    lastActiveGenre = w.genre || '';
+                    const gc = GENRE_ICON_COLORS[lastActiveGenre] || '#9ca3af';
+                    listActive.insertAdjacentHTML('beforeend', `<div class="bl-genre-h" style="--gc:${gc}"><span class="bl-dot"></span>${escapeHtml(lastActiveGenre || '장르 미정')}<small>${gcount[lastActiveGenre]}</small></div>`);
+                }
                 const isActive = w.id === window.currentWorkspaceId;
                 const iconColor = isActive ? 'text-gray-700' : 'text-gray-400 group-hover:text-gray-500';
                 const textStyle = isActive ? 'text-gray-800 font-bold' : 'text-gray-500';

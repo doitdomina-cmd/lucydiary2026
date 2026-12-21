@@ -1669,12 +1669,31 @@ async function fbConnect(cfg) {
         // 사용자가 직접 클릭해야 팝업으로 로그인이 진행된다 (자동 리디렉션은 브라우저의 서드파티
         // 저장소 차단 정책 때문에 무한 로그인 루프를 유발할 수 있어 제거함).
         await fbWaitAuthReady();
-        const user = fbAuthObj.currentUser;
+        let user = fbAuthObj.currentUser;
+        if (!user && await fbAdoptSiblingLogin(cfg)) user = fbAuthObj.currentUser;   // 작업실에 로그인돼 있으면 그 로그인을 그대로 이어받음
         if (!user) {
             throw new Error('LOGIN_REQUIRED');
         }
     }
     return fbDb;
+}
+// 작업실(루시의 작업실)은 같은 Firebase 프로젝트를 'lucyWorkshop'이라는 이름으로 따로 로그인해 둔다.
+// 같은 주소(같은 브라우저 저장소)라 그 로그인 정보를 읽을 수 있어서, 시놉이 로그인 전이면 그걸 이어받아 자동 로그인한다.
+let _fbSibTried = 0;
+async function fbAdoptSiblingLogin(cfg) {
+    if (isNodeEnvironment || isAutoAuthEnvironment || typeof firebase === 'undefined') return false;
+    if (Date.now() - _fbSibTried < 3000) return false; _fbSibTried = Date.now();
+    try {
+        const conf = { apiKey: cfg.apiKey, projectId: cfg.projectId, authDomain: cfg.authDomain || (cfg.projectId + '.firebaseapp.com') };
+        const sib = (firebase.apps || []).find(a => a.name === 'lucyWorkshop') || firebase.initializeApp(conf, 'lucyWorkshop');
+        const sa = sib.auth();
+        await new Promise(r => { const un = sa.onAuthStateChanged(() => { un(); r(); }); setTimeout(r, 4000); });
+        const su = sa.currentUser;
+        if (!su || su.isAnonymous) return false;
+        await fbAuthObj.updateCurrentUser(su);
+        console.log('[Firebase] 작업실 로그인을 이어받았어요:', su.email || su.uid);
+        return !!fbAuthObj.currentUser;
+    } catch (e) { console.warn('작업실 로그인 이어받기 실패', e); return false; }
 }
 
 // 브라우저에서 구글 계정으로 로그인 (버튼 클릭 등 사용자 동작에서 호출해야 팝업이 차단되지 않음)
@@ -1774,6 +1793,7 @@ async function fbMergeAfterLogin() {
         const cloud = (!res.notFound && Array.isArray(res.data)) ? res.data : [];
         const add = missingBoards(cloud, window.workspaces || []);
         if (!cloud.length) {
+            window.__synopCloudReady = true;
             await firestorePush(cfg, JSON.stringify(window.workspaces));
             fbShowSyncToast('이 기기의 시놉을 온라인에 올렸어요');
         } else {
@@ -2662,7 +2682,16 @@ window.manualFirebasePush = async function () {
                     }
 
                     // Firebase 자동 동기화 (설정되어 있고 자동 동기화가 켜진 경우에만)
-                    if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.autoSync) {
+                    if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.autoSync && !window.__synopCloudReady) {
+                        // 클라우드에서 내 시놉을 아직 다 못 받았을 때(로그인 전·불러오는 중) 올리면 몇 개짜리 목록이 클라우드를 덮어쓴다 → 올리지 않고,
+                        // 먼저 클라우드를 받아 이 기기에만 있는 시놉을 더한 뒤 올린다
+                        showSaveIndicator('local_success');
+                        if (!window.__fbMergeBusy && Date.now() - (window.__fbMergeAt || 0) > 10000) {
+                            window.__fbMergeBusy = true; window.__fbMergeAt = Date.now();
+                            try { await fbConnect(firebaseConfig); await fbMergeAfterLogin(); } catch (e) { console.warn('클라우드 준비 전이라 올리기 보류:', e && (e.message || e)); }
+                            window.__fbMergeBusy = false;
+                        }
+                    } else if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.autoSync) {
                         try {
                             await firestorePush(firebaseConfig, cleanDataStr);
                             showSaveIndicator('firebase_success');
@@ -5426,6 +5455,7 @@ window.manualFirebasePush = async function () {
             if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId) {
                 try {
                     const result = await firestorePull(firebaseConfig);
+                    if (result.notFound) window.__synopCloudReady = true;   // 클라우드가 정말 비어 있음 → 이 기기 것을 올려도 됨
                     if (!result.notFound && result.data && result.data.length > 0) {
                         window.__synopCloudReady = true;   // 작업실이 이 보드를 건드려도 되는 상태 (클라우드 내용을 다 받음)
                         console.log("Firebase에서 데이터를 성공적으로 불러왔습니다.");

@@ -5828,6 +5828,9 @@ window.manualFirebasePush = async function () {
 #synop-pop button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; }
 #synop-pop button:hover { background: #f3f4f6; }
 #synop-pop button.danger { color: #dc2626; }
+#synop-pop .sp-genres { margin: 2px 0 4px 10px; padding-left: 6px; border-left: 2px solid #f1e7d8; }
+#synop-pop .sp-genres button { padding: 6px 10px; font-size: 12.5px; }
+#synop-pop .sp-genres button.on { font-weight: 700; color: #a0742a; }
 #synop-home-btn { position: fixed; left: 10px; top: 6px; z-index: 35; display: none; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #6b7280; background: #fff; border: 1px solid #e5e7eb; border-radius: 999px; padding: 4px 11px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
 #synop-home-btn:hover { color: #111827; }
 /* 제목 앞 꽃 아이콘이 메인으로 가는 버튼 역할을 하므로, 제목을 가리던 '← 목록' 버튼은 쓰지 않는다 */
@@ -5968,9 +5971,13 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
             const id = more.dataset.more, w = (window.workspaces || []).find(x => x.id === id); if (!w) return;
             const r = more.getBoundingClientRect(), pop = document.createElement('div'); pop.id = 'synop-pop';
             pop.style.left = Math.min(r.left, innerWidth - 170) + 'px'; pop.style.top = (r.bottom + 4) + 'px';
-            pop.innerHTML = '<button data-m="open">열기</button><button data-m="done">' + (w.status === 'completed' ? '진행 중으로 되돌리기' : '완결로 표시') + '</button><button data-m="del" class="danger">삭제</button>';
+            pop.innerHTML = '<button data-m="open">열기</button><button data-m="done">' + (w.status === 'completed' ? '진행 중으로 되돌리기' : '완결로 표시') + '</button><button data-m="genre">장르 변경 ▸</button><div class="sp-genres" hidden>' + ['BL', '현로', 'BL초단', '현로초단', '로판초단'].map(g => '<button data-g="' + g + '"' + (w.genre === g ? ' class="on"' : '') + '>' + (w.genre === g ? '✓ ' : '') + g + '</button>').join('') + '</div><button data-m="del" class="danger">삭제</button>';
             pop.addEventListener('click', ev => {
-                const m = ev.target.closest('[data-m]'); if (!m) return; closePop();
+                const gb = ev.target.closest('[data-g]');
+                if (gb) { ev.stopPropagation(); closePop(); w.genre = gb.dataset.g; try { window.triggerSave(true); } catch (er) {} try { renderAll(); } catch (er) {} render(); return; }
+                const m = ev.target.closest('[data-m]'); if (!m) return;
+                if (m.dataset.m === 'genre') { ev.stopPropagation(); const gl = pop.querySelector('.sp-genres'); gl.hidden = !gl.hidden; return; }
+                closePop();
                 if (m.dataset.m === 'open') enter(id);
                 if (m.dataset.m === 'done') { w.status = w.status === 'completed' ? 'active' : 'completed'; try { window.triggerSave(true); } catch (er) {} try { renderAll(); } catch (er) {} render(); }
                 if (m.dataset.m === 'del') { try { window.deleteBoard(id, { stopPropagation() {} }); } catch (er) { console.warn(er); } setTimeout(render, 50); }

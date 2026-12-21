@@ -12814,12 +12814,21 @@ function syncSynopGenres() {
     const map = pref.synopMap || {};
     const sig = works().map(x => x.id + ':' + (get('plan_' + x.id)?.genre || '') + ':' + (map[x.id] || '')).join('|') + '#' + w.workspaces.map(b => b.id + b.genre + b.title).join('|');
     if (sig === _sbGenreSig) return; _sbGenreSig = sig;
-    let n = 0;
+    let n = 0, back = 0;
+    const seen = pref.sbGenreSeen || (pref.sbGenreSeen = {}), REV = Object.fromEntries(Object.entries(SB_GENRE).map(([k, v]) => [v, k]));
     for (const work of works()) {
         const g = SB_GENRE[workGenre(work.id)]; if (!g) continue;
-        const b = w.workspaces.find(x => x.id === map[work.id]) || findSynopByTitle(w.workspaces, work.title);
-        if (b && b.genre !== g) { b.genre = g; n++; }
+        const b = w.workspaces.find(x => x.id === map[work.id]) || findSynopByTitle(w.workspaces, work.title); if (!b) continue;
+        const sn = seen[b.id];
+        if (b.genre !== g) {
+            // 시놉 프로그램에서 장르를 직접 바꿨으면(작업실 장르는 그대로) → 작업실 장르도 그걸로
+            if (sn && sn.w === g && sn.b !== b.genre && REV[b.genre]) { const pl = ensurePlan(work.id); pl.genre = REV[b.genre]; touch(pl); back++; }
+            else { b.genre = g; n++; }
+        }
+        seen[b.id] = { w: SB_GENRE[workGenre(work.id)], b: b.genre };
     }
+    savePref();
+    if (back) { try { renderHome(); renderTree(); } catch (e) {} }
     if (n) { try { w.triggerSave(); } catch (e) {} try { w.refreshBoards && w.refreshBoards(); } catch (e) {} _sbGenreSig = ''; }
 }
 setInterval(() => { try { syncSynopGenres(); } catch (e) {} }, 3000);

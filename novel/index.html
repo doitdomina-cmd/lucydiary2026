@@ -2506,6 +2506,7 @@ nav.mtabs { display: none; }
         <span class="sep"></span>
         <button class="sb-sw" data-sbc="bg-red-50" style="background:#d9a9a4" title="색"></button><button class="sb-sw" data-sbc="bg-blue-50" style="background:#a3bcd1" title="색"></button><button class="sb-sw" data-sbc="bg-green-50" style="background:#a8c3ab" title="색"></button><button class="sb-sw" data-sbc="bg-orange-50" style="background:#d3b48c" title="색"></button><button class="sb-sw" data-sbc="bg-pink-50" style="background:#d6b0bd" title="색"></button><button class="sb-sw" data-sbc="bg-purple-50" style="background:#b7abc9" title="색"></button><button class="sb-sw sb-sw-x" data-sbc="" title="색 빼기"><i class="ic ic-x"></i></button>
         <span class="sep"></span></span>
+ <button class="tb small" id="btn-trit" title="트릿: 지금 보는 회차가 든 폴더(권·부)의 카드 화면 열기"><i class="ic ic-notebook-text"></i> 트릿</button>
  <button class="tb small" id="btn-revise" title="퇴고 보기: 왼쪽 원고 · 오른쪽 쪽 보기 (다시 누르면 원래대로)"><i class="ic ic-file-pen-line"></i> 퇴고</button>
  <button class="tb small keep-sel" id="btn-spell" title="맞춤법 점검 (오른쪽 옆 창)"><i class="ic ic-spell-check"></i> 맞춤법</button>
     <button class="tb small" id="btn-repeat" title="반복 표현 점검 (오른쪽 옆 창): 같은 표현을 몇 번 썼는지 · 누르면 원고에 형광펜 표시 + 대신 쓸 말"><i class="ic ic-repeat"></i> 반복 표현</button>
@@ -3241,6 +3242,7 @@ function renderEditors() {
     grid.innerHTML = html;
     applyPaneSplit();
     $('#btn-revise')?.classList.toggle('on', reviseMode());
+    { const W = WL(), a = get(W.panes[W.activeEditor]?.active); $('#btn-trit')?.classList.toggle('on', !!a && a.kind === 'folder' && !a.ref && !isRefDoc(a)); }
     fillImages(grid);
     $$('.manuscript', grid).forEach(decorateFolds);
     for (let i = 0; i < W.editorN; i++) { const it = get(W.panes[i].active); if (it && it.kind === 'episode') renderFoot(it); }
@@ -8519,6 +8521,22 @@ function toggleRevise() {
     renderAll(); renderHeader();
 }
 $('#btn-revise').addEventListener('click', toggleRevise);
+// 트릿 버튼: 지금 회차가 든 폴더 → 없으면 이 작품에서 마지막으로 본 폴더 → 없으면 첫 폴더
+function tritFolder() {
+    const ok = f => f && f.kind === 'folder' && !f.ref && !isRefDoc(f) && openable(f), W = WL(), a = get(W.panes[W.activeEditor]?.active);
+    if (ok(a)) return a;
+    const up = a && a.kind === 'episode' && get(a.parentId);
+    if (ok(up)) return up;
+    if (ok(get(W.tritLast))) return get(W.tritLast);
+    const all = []; const walk = pid => children(pid).forEach(f => { if (ok(f)) { all.push(f); walk(f.id); } }); walk(null);
+    return all.find(f => children(f.id).some(c => c.kind === 'episode')) || all[0] || null;
+}
+$('#btn-trit').addEventListener('click', () => {
+    const f = tritFolder(); if (!f) { toast('이 작품에는 아직 폴더가 없어요. 바인더에서 폴더를 만들면 트릿이 열려요.'); return; }
+    if (reviseMode()) toggleRevise();
+    setWL(W => { W.tritLast = f.id; });
+    if (WL().panes[WL().activeEditor]?.active !== f.id) openDoc(f.id);
+});
 $('#btn-repeat').addEventListener('click', () => openRepeatReport());
 function decorateDoc(docId) { $$(`.manuscript[data-id="${docId}"]`).forEach(decorateFolds); }
 function foldSelection() {

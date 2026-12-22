@@ -427,8 +427,6 @@ body.pane-resizing.gut-row, body.pane-resizing.gut-row * { cursor: row-resize !i
 .sc-row .sc textarea { flex: 1 0 auto; }
 .sc-f { display: flex; align-items: center; gap: 2px; } .sc-f input { flex: 1; font-size: 11.5px; color: var(--muted); }
 .sc-f button { flex: none; color: var(--muted); padding: 2px 5px; font-size: 12px; opacity: .25; border-radius: 5px; } .sc:hover .sc-f button, .sc:focus-within .sc-f button { opacity: 1; } .sc-f button:hover { color: var(--accent); background: var(--accent-soft); }
-textarea.sc-k { min-height: 0 !important; flex: none !important; overflow: hidden; }
-.sc-dt { align-self: flex-start; font-size: 11.5px; color: var(--muted); padding: 2px 4px; border-radius: 5px; } .sc-dt:hover { color: var(--accent); background: var(--accent-soft); }
 .sc-list .d-l { box-shadow: 0 -3px 0 var(--accent) !important; } .sc-list .d-r { box-shadow: 0 3px 0 var(--accent) !important; } .sc-li.dragging { opacity: .4; }
 .sc-li.done b { text-decoration: line-through; } .sc-dn { align-self: flex-end; }
 .fb-top { flex-wrap: wrap; } .fb-top .btn, .fb-seg button { white-space: nowrap; flex: none; }
@@ -11734,7 +11732,7 @@ $('#editor-grid').addEventListener('click', e => {
    장면별 트릿
    - 글(제목·내용)은 언제나 회차 트릿(it.summary) 안에 '[장면 1] 제목' 줄로 나눠 그대로 둠
      → 타임라인·복사·전체 화면도 같은 글을 보고, 나누지 않은 트릿은 예전 모습 그대로
-   - 핵심 내용(k)·예상 글자 수(g)·장면 기능(f)·다 씀(d)·새 줄에서 시작(n)은 it.scMeta 에 따로 (t = 짝을 찾을 제목)
+   - 예상 글자 수(g)·장면 기능(f)·다 씀(d)·새 줄에서 시작(n)은 it.scMeta 에 따로 (t = 짝을 찾을 제목)
    ===================================================================== */
 const SC_HEAD = /^\[장면 \d+\](?: (.*))?$/gm;
 function scRead(it) {
@@ -11749,22 +11747,20 @@ function scRead(it) {
         });
     }
     const M = Array.isArray(it.scMeta) ? it.scMeta : [], same = M.length === out.length;
-    const used = new Set();
-    out.forEach((x, i) => { const m = (same ? M[i] : x.t && M.find(y => y.t === x.t && !used.has(y))) || {}; used.add(m); x.k = m.k || ''; x.g = m.g || 0; x.f = m.f || ''; x.d = !!m.d; x.n = i === 0 || (m.n ?? true); });
-    M.forEach(m => { if (m.k && !used.has(m)) { const z = out[out.length - 1]; z.k = [z.k, m.k].filter(Boolean).join('\n'); } });   // 짝을 잃은 핵심 내용은 버리지 않고 마지막 장면에
+    out.forEach((x, i) => { const m = (same ? M[i] : x.t && M.find(y => y.t === x.t)) || {}; x.g = m.g || 0; x.f = m.f || ''; x.d = !!m.d; x.n = i === 0 || (m.n ?? true); });
     return out;
 }
-const scPlain = L => L.length === 1 && !L[0].t && !L[0].k;   // 아직 장면으로 나누지 않은 트릿
+const scPlain = L => L.length === 1 && !L[0].t;   // 아직 장면으로 나누지 않은 트릿
 function scWrite(it, L) {
     L.forEach((x, i) => { x.t = String(x.t || '').replace(/\n/g, ' '); x.body = String(x.body || '').replace(/^\[장면 (\d+)\]/gm, '[장면$1]'); if (!i) x.n = true; });
     it.summary = scPlain(L) ? L[0].body : L.map((x, i) => `[장면 ${i + 1}] ${x.t}`.trimEnd() + '\n' + x.body).join('\n\n');
-    it.scMeta = L.map(x => ({ t: x.t.trimEnd(), k: x.k || '', g: x.g || 0, f: x.f || '', d: !!x.d, n: !!x.n }));
+    it.scMeta = L.map(x => ({ t: x.t.trimEnd(), g: x.g || 0, f: x.f || '', d: !!x.d, n: !!x.n }));
     touch(it);
 }
-// 복사할 때: 핵심 내용·장면 기능까지 글로
+// 복사할 때: 글자 수·장면 기능까지 글로
 function scText(it) {
     const L = scRead(it); if (scPlain(L)) return String(it.summary || '').trim();
-    return L.map((x, i) => [`[장면 ${i + 1}] ${x.t}`.trimEnd() + (x.g ? ` (${fmt(x.g)}자)` : ''), x.k.trim() && '핵심: ' + x.k.trim(), x.f.trim() && '장면 기능: ' + x.f.trim(), x.body.trim()].filter(Boolean).join('\n')).join('\n\n');
+    return L.map((x, i) => [`[장면 ${i + 1}] ${x.t}`.trimEnd() + (x.g ? ` (${fmt(x.g)}자)` : ''), x.f.trim() && '장면 기능: ' + x.f.trim(), x.body.trim()].filter(Boolean).join('\n')).join('\n\n');
 }
 const scSum = L => L.reduce((a, x) => a + (x.g || 0), 0);
 const scWrote = it => `쓴 글 ${fmt(docCount(it).all)}${it.goal ? ' / ' + fmt(it.goal) : ''}자`;
@@ -11772,17 +11768,12 @@ const scPct = it => it.goal ? Math.min(100, Math.round(docCount(it).all / it.goa
 const scTotal = L => scPlain(L) ? '아직 장면으로 나누지 않았어요' : `장면 ${L.length}개${scSum(L) ? ` · 합계 ${fmt(scSum(L))}자` : ''}`;
 const scNo = (x, i) => `<button class="sc-no ${x.d ? 'ok' : ''}" data-sc-act="done" title="${x.d ? '다 쓴 장면 (누르면 되돌리기)' : '다 썼으면 눌러서 체크'}">${x.d ? '✓' : String(i + 1).padStart(2, '0')}</button>`;
 const scStHtml = it => `<div class="sc-st"><b>시작</b><input data-id="${it.id}" data-scf="scStart" value="${esc(it.scStart || '')}" placeholder="챕터 시작 때 상태"><b>종료 목표</b><input data-id="${it.id}" data-scf="scEnd" value="${esc(it.scEnd || '')}" placeholder="챕터가 끝날 때 상태"></div>`;
-// 상세 트릿: 핵심 내용을 적은 장면은 접어 두고, 안 적은 장면은 펼쳐 둠 (직접 여닫으면 그대로)
-let scDet = {};
-const scDetOpen = (it, x, i) => scDet[it.id + ':' + i] ?? !x.k.trim();
 function scCardHtml(it, x, i, L, panel) {
-    const det = scDetOpen(it, x, i), at = `data-id="${it.id}" data-sci="${i}"`;
+    const at = `data-id="${it.id}" data-sci="${i}"`;
     const goal = `<label class="sc-g" title="예상 글자 수 (안 적어도 돼요)"><input ${at} data-scf="g" inputmode="numeric" value="${x.g ? fmt(x.g) : ''}" placeholder="예상">자</label>`;
     return `<div class="sc" data-sc="${i}"><div class="sc-h">${scNo(x, i)}<input class="sc-t" ${at} data-scf="t" value="${esc(x.t)}" placeholder="장면 제목">${panel ? '' : goal}${panel ? '<button class="mini" data-sc-act="open" title="접기">▴</button>' : ''}</div>
-        <textarea class="sc-k" ${at} data-scf="k" rows="1" placeholder="핵심 내용 (한두 줄)">${esc(x.k)}</textarea>
-        <button class="sc-dt" data-sc-act="det">${det ? '▾ 상세 트릿' : `▸ 상세 트릿 ${x.body.trim() ? '펼치기' : '적기'}`}</button>
-        ${det ? `<textarea ${at} data-scf="body" placeholder="대사 · 연출까지 자유롭게">${esc(x.body)}</textarea>` : ''}
-        <div class="sc-f"><input ${at} data-scf="f" value="${esc(x.f)}" placeholder="장면 기능 (선택)">${panel ? goal : ''}${det ? '<button data-sc-act="cut" title="상세 트릿을 커서 자리에서 두 장면으로 나누기"><i class="ic ic-scissors"></i></button>' : ''}${i ? '<button data-sc-act="join" title="앞 장면과 합치기">⤴</button>' : ''}${L.length > 1 ? '<button data-sc-act="del" title="이 장면 지우기">✕</button>' : ''}</div></div>`;
+        <textarea ${at} data-scf="body" placeholder="이 장면 트릿 (대사 · 연출까지 자유롭게)">${esc(x.body)}</textarea>
+        <div class="sc-f"><input ${at} data-scf="f" value="${esc(x.f)}" placeholder="장면 기능 (선택)">${panel ? goal : ''}<button data-sc-act="cut" title="커서 자리에서 두 장면으로 나누기"><i class="ic ic-scissors"></i></button>${i ? '<button data-sc-act="join" title="앞 장면과 합치기">⤴</button>' : ''}${L.length > 1 ? '<button data-sc-act="del" title="이 장면 지우기">✕</button>' : ''}</div></div>`;
 }
 const scCanSplit = L => L.length === 1 && /\S[^\S\n]*\n[^\S\n]*\n\s*\S/.test(L[0].body);
 function scChapterHtml(it) {
@@ -11801,7 +11792,7 @@ function scPanelHtml(it) {
         <div class="sc-tools">${scCanSplit(L) ? '<button data-sc-act="split">빈 줄마다 장면 나누기</button>' : ''}<button data-sc-act="cut" title="커서를 둔 자리에서 두 장면으로 나누기">커서에서 나누기</button></div></div>`;
     let op = scOpen[it.id]; if (op === undefined) op = L.findIndex(x => !x.d);
     return `<div class="sc-pn" data-sc-host="${it.id}" data-sc-kind="panel"><div class="sc-sum"><span data-sc-wrote="${it.id}">${scWrote(it)}</span>${it.goal ? `<div class="sc-bar"><i data-sc-pct="${it.id}" style="width:${scPct(it)}%"></i></div>` : ''}<span style="display:flex;gap:6px"><span data-sc-total style="flex:1">${scTotal(L)}</span><b>${L.filter(x => x.d).length}/${L.length} 완료</b></span></div>
-        <div class="sc-list">${L.map((x, i) => i === op ? scCardHtml(it, x, i, L, true) : `<div class="sc-li ${x.d ? 'done' : ''}" data-sc="${i}" data-sc-act="open" title="눌러서 펼치기">${scNo(x, i)}<b>${esc(x.t || x.k.trim().split('\n')[0] || x.body.trim().split('\n')[0] || '빈 장면')}</b><small>${x.g ? fmt(x.g) : ''} ▾</small></div>`).join('')}
+        <div class="sc-list">${L.map((x, i) => i === op ? scCardHtml(it, x, i, L, true) : `<div class="sc-li ${x.d ? 'done' : ''}" data-sc="${i}" data-sc-act="open" title="눌러서 펼치기">${scNo(x, i)}<b>${esc(x.t || x.body.trim().split('\n')[0] || '빈 장면')}</b><small>${x.g ? fmt(x.g) : ''} ▾</small></div>`).join('')}
             <div class="sc-tools" style="padding:4px 2px"><button data-sc-act="down">＋ 장면</button></div>${scStHtml(it)}</div></div>`;
 }
 // 같은 회차를 보여 주는 다른 칸들을 다시 그림 (from: 지금 치고 있는 칸은 건드리지 않음)
@@ -11835,20 +11826,18 @@ document.addEventListener('input', e => {
     else {
         const L = scRead(it), x = L[+t.dataset.sci]; if (!x) return;
         x[k] = k === 'g' ? parseInt(t.value.replace(/\D/g, ''), 10) || 0 : t.value;
-        if (k === 'k') scDet[it.id + ':' + t.dataset.sci] ??= !!$('[data-scf="body"]', t.closest('.sc'));   // 치는 동안 상세가 갑자기 접히지 않게
         scWrite(it, L);
         if (t.tagName === 'TEXTAREA') { const sc = t.closest('.sc-tree, .sc-list, .fb-view'), y = sc?.scrollTop; autoGrow(t); if (sc) sc.scrollTop = y; }
     }
     scRefresh(it, t);
 });
 // 장면을 빼고 넣을 때 줄 모양이 흐트러지지 않게
-const scDetReset = () => { scDet = {}; };
 const scTake = (L, i) => { const x = L.splice(i, 1)[0]; if (x.n && L[i] && !L[i].n) L[i].n = true; return x; };
-const scNew = (body = '', n = false) => ({ t: '', k: '', body, g: 0, f: '', d: false, n });
+const scNew = (body = '', n = false) => ({ t: '', body, g: 0, f: '', d: false, n });
 function scUndoable(it, msg, fn) {
     const sum = it.summary || '', meta = it.scMeta ? JSON.parse(JSON.stringify(it.scMeta)) : [];
-    scDetReset(); fn(); const now = it.summary;
-    toast(msg, '되돌리기', () => { if (it !== get(it.id) || it.summary !== now) { toast('그 사이 글이 바뀌어서 되돌리지 않았어요.'); return; } it.summary = sum; it.scMeta = meta; touch(it); delete scOpen[it.id]; scDetReset(); scRefresh(it); });
+    fn(); const now = it.summary;
+    toast(msg, '되돌리기', () => { if (it !== get(it.id) || it.summary !== now) { toast('그 사이 글이 바뀌어서 되돌리지 않았어요.'); return; } it.summary = sum; it.scMeta = meta; touch(it); delete scOpen[it.id]; scRefresh(it); });
 }
 const scFocus = (id, kind, i, f = 't') => { const el = $(`[data-sc-host="${id}"][data-sc-kind="${kind}"] [data-sci="${i}"][data-scf="${f}"]`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
 document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-sc-act="cut"]')) e.preventDefault(); });
@@ -11857,7 +11846,6 @@ document.addEventListener('click', e => {
     const h = b.closest('[data-sc-host]'), it = h && get(h.dataset.scHost); if (!it) return;
     const act = b.dataset.scAct, kind = h.dataset.scKind, L = scRead(it), i = +(b.closest('[data-sc]')?.dataset.sc ?? 0), x = L[i];
     if (!x) return;
-    if (act === 'det') { const o = !scDetOpen(it, x, i); scDet[it.id + ':' + i] = o; scRefresh(it); if (o) scFocus(it.id, kind, i, 'body'); return; }
     if (act === 'open') { scOpen[it.id] = b.closest('.sc') ? -1 : i; scRefresh(it); return; }
     if (act === 'done') {
         x.d = !x.d; scWrite(it, L);
@@ -11866,7 +11854,7 @@ document.addEventListener('click', e => {
     }
     if (act === 'down') {
         const at = L.length;
-        scDetReset(); L.push(scNew('', true)); scWrite(it, L);
+        L.push(scNew('', true)); scWrite(it, L);
         scOpen[it.id] = at; scRefresh(it); scFocus(it.id, kind, at); return;
     }
     if (act === 'split') {
@@ -11879,7 +11867,7 @@ document.addEventListener('click', e => {
         scUndoable(it, '두 장면으로 나눴어요.', () => { x.body = a.trimEnd(); if (L[i + 1]) L[i + 1].n = true; L.splice(i + 1, 0, scNew(z.replace(/^\s*\n/, '').replace(/^[^\S\n]+/, ''), true)); scWrite(it, L); scOpen[it.id] = i + 1; scRefresh(it); scFocus(it.id, kind, i + 1); }); return;
     }
     if (act === 'join' && i) {
-        scUndoable(it, '앞 장면과 합쳤어요.', () => { scTake(L, i); const pv = L[i - 1]; pv.body = [pv.body, x.t, x.body].filter(s => s.trim()).join('\n\n'); pv.k = [pv.k, x.k].filter(s => s.trim()).join('\n'); pv.g += x.g; pv.f = [pv.f, x.f].filter(Boolean).join(', '); pv.d = pv.d && x.d; scWrite(it, L); scOpen[it.id] = i - 1; scRefresh(it); }); return;
+        scUndoable(it, '앞 장면과 합쳤어요.', () => { scTake(L, i); const pv = L[i - 1]; pv.body = [pv.body, x.t, x.body].filter(s => s.trim()).join('\n\n'); pv.g += x.g; pv.f = [pv.f, x.f].filter(Boolean).join(', '); pv.d = pv.d && x.d; scWrite(it, L); scOpen[it.id] = i - 1; scRefresh(it); }); return;
     }
     if (act === 'del' && L.length > 1) scUndoable(it, '장면을 지웠어요.', () => { scTake(L, i); scWrite(it, L); delete scOpen[it.id]; scRefresh(it); });
 });
@@ -11911,7 +11899,7 @@ document.addEventListener('dragend', () => { if (scDrag) { scDrag = null; scClea
 function scMove(src, i, dst, j, side) {
     if (!src || !dst || (src === dst && i === j)) return;
     const A = scRead(src), B = src === dst ? A : scRead(dst), tgt = B[j], x = A[i]; if (!x || (side !== 'end' && !tgt)) return;
-    scDetReset(); scTake(A, i);
+    scTake(A, i);
     if (side === 'end') { x.n = true; B.push(x); }
     else {
         let k = B.indexOf(tgt);
@@ -11919,7 +11907,7 @@ function scMove(src, i, dst, j, side) {
         else if (side === 'r') { x.n = false; B.splice(k + 1, 0, x); }
         else { x.n = true; if (side === 't') { while (k > 0 && !B[k].n) k--; if (B[k]) B[k].n = true; } else { k++; while (k < B.length && !B[k].n) k++; } B.splice(k, 0, x); }
     }
-    if (src !== dst) { if (!A.length) A.push(scNew()); if (B.length === 2) { const o = B.find(y => y !== x); if (!o.t && !o.k && !o.body.trim()) B.splice(B.indexOf(o), 1); } }
+    if (src !== dst) { if (!A.length) A.push(scNew()); if (B.length === 2) { const o = B.find(y => y !== x); if (!o.t && !o.body.trim()) B.splice(B.indexOf(o), 1); } }
     scWrite(dst, B); if (src !== dst) scWrite(src, A);
     delete scOpen[src.id]; delete scOpen[dst.id]; scRefresh(dst); if (src !== dst) scRefresh(src);
 }

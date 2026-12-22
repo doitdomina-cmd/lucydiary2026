@@ -2751,6 +2751,32 @@ const localDirty = new Set(); // 이 기기 저장소에 써야 할 아이템 id
 let pref = { theme: 'auto', mtab: 'editor' };
 let useIDB = false;
 
+/* 화면 배치(켜 둔 칸 · 칸 너비 · 열어 둔 탭 · 펼친 장면)는 기기마다 따로 기억.
+   layout 항목은 기기끼리 함께 쓰는 하나라서, 다른 기기나 다른 창의 배치가 덮어써 껐다 켜면 화면이 달라지던 문제 */
+const LS_VIEW = 'novel-writer-view';
+const VIEW_KEYS = ['synopN', 'synopPanes', 'activeSynop', 'editorN', 'panes', 'activeEditor', 'show', 'widths', 'hideOutline', 'phShow', 'reviseSaved'];
+let viewRaw = '';
+function readView() { try { return JSON.parse(localStorage.getItem(LS_VIEW) || 'null') || {}; } catch (e) { return {}; } }
+function saveView() {
+    const L = items.layout, w = L && L.works && L.works[L.workId]; if (!w) return;
+    const v = {}; VIEW_KEYS.forEach(k => { if (w[k] !== undefined) v[k] = w[k]; });
+    const sc = typeof scOpen === 'object' ? { ...scOpen } : {}, raw = JSON.stringify([L.workId, v, sc]);
+    if (raw === viewRaw) return;
+    const all = readView(); all.works = { ...all.works, [L.workId]: v }; all.workId = L.workId; all.sc = { ...all.sc, ...sc };
+    Object.keys(all.sc).forEach(k => { if (sc[k] === undefined) delete all.sc[k]; });
+    try { localStorage.setItem(LS_VIEW, JSON.stringify(all)); viewRaw = raw; } catch (e) {}
+}
+// 저장소나 다른 기기에서 온 배치 위에 이 기기의 배치를 덮음 (이 기기에서 연 적 없는 작품은 온 그대로)
+function applyView(L) {
+    if (!L) return;
+    const all = readView(); L.works ??= {};
+    Object.entries(all.works || {}).forEach(([wid, v]) => {
+        const w = L.works[wid] = { ...L.works[wid] };
+        VIEW_KEYS.forEach(k => { if (v[k] === undefined) delete w[k]; else w[k] = v[k]; });
+    });
+    if (all.workId && items[all.workId] && !items[all.workId].deleted) L.workId = all.workId;
+}
+
 async function loadLocal() {
     try { const raw = localStorage.getItem(LS_PREF); if (raw) pref = { ...pref, ...JSON.parse(raw) }; } catch (e) {}
     try { applyTypewriter(); } catch (e) {}
@@ -2777,6 +2803,7 @@ async function loadLocal() {
         try { const raw = localStorage.getItem(LEGACY_LS_KEY); if (raw) items = JSON.parse(raw).items || {}; } catch (e) { items = {}; }
     }
     Object.values(items).forEach(it => { if (normalize(it)) localDirty.add(it.id); seenRev[it.id] = it.rev; });
+    applyView(items.layout);
 }
 
 // 예전 형식 데이터를 새 형식으로 맞춤. 바뀌었으면 true
@@ -2847,6 +2874,7 @@ function touch(it) {
     it.rev = Math.max(Date.now(), (it.rev || 0) + 1);
     it.by = tabId;
     items[it.id] = it;
+    if (it.id === 'layout') saveView();
     dirty.add(it.id);
     localDirty.add(it.id);
     scheduleSave();
@@ -2950,7 +2978,6 @@ function WL(workId = curWorkId()) {
     return w;
 }
 function setWL(fn) { fn(WL()); touch(layout()); }
-// 자주 쓰는 표현 칸: 직접 켜거나 끈 적이 없으면 폰에서는 숨김, 컴퓨터에서는 보임
 const phHidden = W => !W.phShow;   // 기본은 안 보임 · T 버튼으로 켠 작품에서만 보임
 
 // 문단 모양 기본값: 한글(HWP) '문단 모양'에서 쓰는 값과 같게 (양쪽 정렬 · 들여쓰기 10pt · 줄 간격 160% · 문단 위아래 2pt · 여백 0) — 2026-12-13 사용자 기본값
@@ -3007,7 +3034,7 @@ function sanitizePanes() {
         const tabs = p.tabs.filter(id => openable(get(id)));
         if (tabs.length !== p.tabs.length) { p.tabs = tabs; changed = true; }
         if (p.single && p.tabs.length > 1) { p.tabs = [p.active && p.tabs.includes(p.active) ? p.active : p.tabs[0]]; changed = true; }
-        if (!p.tabs.includes(p.active)) { p.active = p.tabs[0] || null; changed = true; }
+        if (!p.tabs.includes(p.active) && p.active !== (p.tabs[0] || null)) { p.active = p.tabs[0] || null; changed = true; }   // 빈 칸(null)은 바뀐 게 아님: 그릴 때마다 저장돼 기기끼리 끝없이 주고받던 문제
         if (p.ref && !openable(get(p.ref))) { p.ref = null; changed = true; }
     });
     if (!W.panes[0].tabs.length) {
@@ -8314,6 +8341,7 @@ function receiveItemRaw(r) {
     if (r.kind !== 'episode') {
         if (r.rev < local.rev) return false;
         if (holdFor(r.id)) { pendingRemote.set(r.id, r); return false; }
+        if (r.id === 'layout') applyView(r);   // 다른 기기의 배치가 와도 이 기기 화면은 그대로
         items[r.id] = r; seenRev[r.id] = r.rev; return true;
     }
     // 이 창이 올렸던 옛 판이 늦게 돌아왔거나(클라우드 다시 연결 때 최근 10분치를 또 받음),
@@ -11876,7 +11904,7 @@ function scChapterHtml(it) {
             <div class="sc-row"><button class="sc-down" data-sc-act="down" title="장면 더하기">＋ 장면</button></div></div></div>`;
 }
 // 원고 오른쪽: 장면 목록. 누른 장면만 펼쳐짐 (나누지 않은 트릿은 예전처럼 한 칸)
-const scOpen = {};
+const scOpen = { ...(readView().sc || {}) };
 function scPanelHtml(it) {
     const L = scRead(it);
     if (scPlain(L)) return `<div class="sc-pn" data-sc-host="${it.id}" data-sc-kind="panel" data-sc-plain><textarea data-id="${it.id}" data-field="summary">${esc(it.summary || '')}</textarea>
@@ -11941,6 +11969,7 @@ document.addEventListener('click', e => {
     const h = b.closest('[data-sc-host]'), it = h && get(h.dataset.scHost); if (!it) return;
     const act = b.dataset.scAct, kind = h.dataset.scKind, L = scRead(it), i = +(b.closest('[data-sc]')?.dataset.sc ?? 0), x = L[i];
     if (!x) return;
+    setTimeout(saveView, 0);   // 펼친 장면도 이 기기에 기억
     if (act === 'open') { scOpen[it.id] = b.closest('.sc') ? -1 : i; scRefresh(it); return; }
     if (act === 'done') {
         x.d = !x.d; scWrite(it, L);

@@ -4651,7 +4651,7 @@ html body.theme-gaming #dash-goal-board .dgb-addc:hover { background: #FFF1BF; }
         html body.theme-gaming #work-form-card#work-form-card #work-form-submit-btn#work-form-submit-btn { background: #FF9DB8 !important; border: 2.5px solid #2F3A5C !important; border-radius: 12px !important; box-shadow: 0 5px 0 #2F3A5C !important; color: #2F3A5C !important; font-size: 15px !important; margin-top: 16px !important; margin-bottom: 4px !important; }
         html body.theme-gaming #work-form-card#work-form-card #work-form-submit-btn#work-form-submit-btn:active { transform: translateY(3px) !important; box-shadow: 0 2px 0 #2F3A5C !important; }
         html body.theme-gaming #tab-daily#tab-daily #w-dailyWorkSelector { background-color: #fff !important; border: 2px solid #2F3A5C !important; border-radius: 10px !important; box-shadow: 3px 3px 0 #8CC8FA !important; color: #2F3A5C !important; font-weight: 700; }
-        html body.theme-gaming #tab-daily#tab-daily #novel-import-btn { background: #FFF3C4 !important; border: 2px solid #2F3A5C !important; border-radius: 10px !important; box-shadow: 3px 3px 0 #2F3A5C !important; color: #2F3A5C !important; }
+        html body.theme-gaming #tab-daily#tab-daily :is(#novel-import-btn, #daily-clear-btn) { background: #FFF3C4 !important; border: 2px solid #2F3A5C !important; border-radius: 10px !important; box-shadow: 3px 3px 0 #2F3A5C !important; color: #2F3A5C !important; }
         html body.theme-gaming #tab-daily#tab-daily #w-dailyTableContainer { border: 2.5px solid #2F3A5C !important; border-radius: 14px !important; background: #fff !important; box-shadow: 4px 5px 0 #2F3A5C; margin-top: 12px; }
         html body.theme-gaming #tab-daily#tab-daily #w-dailyTableContainer thead tr th { background: #DFD0FB !important; color: #2F3A5C !important; border-bottom: 2.5px solid #2F3A5C !important; border-right: 1.5px solid #2F3A5C; height: 38px; font-family: "Galmuri11", "Jua", sans-serif; font-size: 12px !important; }
         html body.theme-gaming #tab-daily#tab-daily #w-dailyTableContainer thead tr th:nth-child(2) { background: #C5E5FC !important; }
@@ -10678,6 +10678,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                                 <div class="flex items-center gap-3 mb-2">
                                     <span class="text-sm font-bold text-slate-600 shrink-0">작품 선택</span>
                                     <button id="novel-import-btn" onclick="openNovelImportModal()" class="shrink-0 order-last px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-500 shadow-sm hover:text-[var(--primary)] transition-all flex items-center gap-1.5" title="루시의 작업실에서 쓴 기록(자동 세션)을 시간대별로 가져와요"><i class="fa-solid fa-feather-pointed"></i> 작업실에서 가져오기</button>
+                                    <button type="button" id="daily-clear-btn" onclick="writerClearDayRecord()" class="shrink-0 order-last -ml-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-400 shadow-sm hover:text-rose-500 transition-all" title="이 날 기록 지우기" aria-label="이 날 기록 지우기"><i class="fa-solid fa-trash-can"></i></button>
                                     <select id="w-dailyWorkSelector" onchange="writerRenderDailyTable()" class="flex-1 basis-[200px] min-w-0 max-w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[var(--primary)] font-medium text-slate-700"></select>
                                 </div>
                                 <div id="w-dailyTableContainer" class="rounded-lg overflow-hidden border border-slate-100"></div>
@@ -33218,6 +33219,29 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             alert(msg);
         }
 
+        // 보고 있는 날, 선택한 작품의 시간대 기록을 모두 지움.
+        // cleared: 지운 칸을 작업실 '자동' 넘기기가 다시 채우지 않게 기억 (작업실에서 가져온 칸은 그 뒤에 더 쓴 만큼만 채움). 손으로 가져오면 다시 들어온다
+        function writerClearDayRecord() {
+            const key = document.getElementById('w-dailyWorkSelector').value;
+            if (!key) { alert('작품을 먼저 선택해주세요.'); return; }
+            const ds = writerGetYYYYMMDD(writerViewDate);
+            const wd = writerDailyData[ds]?.works?.[key];
+            const filled = v => v !== '' && v !== null && v !== undefined;
+            const slots = WRITER_HOURS_SCAN.filter(h => { const c = wd?.hours?.[h]; return c && (filled(c.prev) || filled(c.now)); });
+            if (!slots.length) { alert('지울 기록이 없어요.'); return; }
+            const name = document.getElementById('w-dailyWorkSelector').selectedOptions[0]?.text || '';
+            const [y, m, d] = ds.split('-').map(Number);
+            if (!confirm(`${y}년 ${m}월 ${d}일 '${name}' 기록을 지울까요?\n지우면 되돌릴 수 없어요.`)) return;
+            wd.cleared = wd.cleared || {};
+            slots.forEach(h => { const c = wd.hours[h]; wd.cleared[h] = (wd.cleared[h] || 0) + (c.src === NOVEL_SRC ? (Number(c.diff) || 0) : 1e9); });
+            wd.hours = {};
+            delete wd.novelBase;
+            writerPositionCache = {};
+            try { syncWriteCompletionFromDaily(ds, key); } catch (e) {}
+            save();
+            novelRedrawWriter();
+        }
+
         // ══ 이전 글자수 불러오기 → 오늘 첫 칸 [이전] 이월 ══════════
         function writerFindLastNowBefore(storageKey, beforeDate) {
             // beforeDate(Date) 이전 날들 중 가장 최근 마지막 글자수 탐색 (최대 365일)
@@ -34312,7 +34336,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const dates = []; for (let d = from; d <= to; d = novelShiftDay(d, 1)) dates.push(d);
                 const snap = () => JSON.stringify(dates.map(d => writerDailyData[d] || null));
                 const before = snap();
-                const r = novelApplySlots({ from, to, slots, anchors: novelAnchors(res.days) }, map, false);
+                const r = novelApplySlots({ from, to, slots, anchors: novelAnchors(res.days), auto: true }, map, false);
                 if (snap() !== before) {
                     save();
                     novelRedrawWriter();
@@ -34429,6 +34453,10 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     const wd = (writerDailyData[ds].works[key] ??= { hours: {} });
                     if (!wd.hours) wd.hours = {};
                     Object.entries(hours).forEach(([slot, n]) => {
+                        if (wd.cleared && wd.cleared[slot] !== undefined) {
+                            if (!st.auto) delete wd.cleared[slot];
+                            else { n -= wd.cleared[slot]; if (n <= 0) return; }
+                        }
                         const cur = wd.hours[slot];
                         const manual = cur && cur.src !== NOVEL_SRC && ((cur.now !== '' && cur.now != null) || (cur.prev !== '' && cur.prev != null));
                         if (manual && !overwrite) { skipped += n; rep(key).skip.push([ds, slot, n]); return; }

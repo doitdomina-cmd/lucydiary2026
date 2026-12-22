@@ -452,6 +452,7 @@ body.pane-resizing.gut-row, body.pane-resizing.gut-row * { cursor: row-resize !i
     .sc-ch .fb-card .sc-note { min-height: 160px; }
     .fb-view .sc-ch { grid-template-columns: 1fr; gap: 10px; } .sc-ch > .fb-card::after { display: none; } .sc-tree { padding-left: 22px; } .fb-view .sc-row > .sc { width: 74vw; flex-basis: 74vw; } .sc-f button { opacity: 1; } .fb-seg button { padding: 4px 7px; }
 }
+.fb-sc { align-self: flex-end; padding: 3px 10px 6px; font-size: 11px; color: var(--muted); } .fb-sc:hover { color: var(--accent); }
 .fb-sub { background: var(--panel2); }
 .fb-list { padding: 8px 10px; font-size: 12px; color: var(--muted); line-height: 1.8; }
 .fb-empty { font-style: italic; }
@@ -11659,6 +11660,12 @@ async function onSpellPanelClick(e) {
    ===================================================================== */
 // 카드 보기: 고른 적이 없으면 챕터로 쓰는 작품은 '장면', 나머지는 '작게'
 const fbView = () => WL().fbCols ?? (epUnit() === '챕터' ? 'sc' : 0);
+// 작게·5개씩 카드의 글: 챕터(또는 장면으로 나눈 회차)는 '챕터 내용'만, 나머지는 예전처럼 회차 트릿
+function fbTextHtml(c) {
+    const L = scRead(c);
+    if (epUnit() !== '챕터' && scPlain(L) && !c.scNote) return `<textarea data-id="${c.id}" data-field="summary">${esc(c.summary || '')}</textarea>`;
+    return `<textarea data-id="${c.id}" data-scf="scNote" title="챕터 내용">${esc(c.scNote || '')}</textarea>${String(c.summary || '').trim() ? `<button class="fb-sc" data-fb-cols="sc" title="장면 보기로 바꾸기">${scPlain(L) ? '트릿 보기' : `장면 ${L.length}개 보기`} ›</button>` : ''}`;
+}
 function folderBoardHtml(f) {
     const kids = children(f.id), view = fbView(), five = view === 5, sc = view === 'sc';
     const path = [get(curWorkId())?.title, ...pathOf(f), f.title].filter(Boolean).join(' › ');
@@ -11666,7 +11673,7 @@ function folderBoardHtml(f) {
         ? `<div class="fb-card fb-sub" data-fb-card="${c.id}"><div class="fb-head" draggable="true" title="끌어서 순서 바꾸기"><button class="fb-title" data-fb-open="${c.id}"><i class="ic ic-folder"></i> ${esc(c.title || '폴더')}</button><span class="fb-meta">${children(c.id).length}개</span></div>
             <div class="fb-list">${children(c.id).slice(0, 8).map(x => `<div>${esc(x.title || '제목 없음')}</div>`).join('') || '<div class="fb-empty">비어 있어요</div>'}</div></div>`
         : `<div class="fb-card" data-fb-card="${c.id}" style="${c.cardColor ? `--cc:${esc(c.cardColor)}` : ''}"><div class="fb-head" draggable="true" title="끌어서 순서 바꾸기"><button class="fb-title" data-fb-open="${c.id}" title="이 회차 열기">${c.locked ? '<i class="ic ic-lock"></i> ' : ''}${esc(c.title || '제목 없음')}</button><span class="fb-meta" title="공백 포함(공포) 글자 수">공포 ${fmt(docCount(c).all)}자</span></div>
-            <textarea data-id="${c.id}" data-field="summary" placeholder="이 회차 트릿을 적어 두세요">${esc(c.summary || '')}</textarea></div>`;
+            ${fbTextHtml(c)}</div>`;
     return `<div class="fb-top"><div><div class="fb-path">${esc(path)}</div><h2><i class="ic ic-folder"></i> <input class="fb-name" data-fb-name="${f.id}" value="${esc(f.title || '')}" placeholder="폴더 이름" title="눌러서 바로 이름 바꾸기" spellcheck="false"> <small>${kids.length}개</small></h2></div><span style="flex:1"></span>
             <span class="fb-seg" title="카드 크기 (작품마다 기억해요)"><button data-fb-cols="sc" class="${sc ? 'on' : ''}" title="왼쪽 챕터에서 오른쪽으로 장면이 뻗는 보기">장면</button><button data-fb-cols="0" class="${five || sc ? '' : 'on'}">▦ 작게</button><button data-fb-cols="5" class="${five ? 'on' : ''}">▥ 5개씩</button></span>
             <button class="btn" data-fb-copy="${f.id}" title="이 폴더 회차들의 제목과 트릿을 글자로 복사"><i class="ic ic-copy"></i> 복사</button>
@@ -11799,8 +11806,10 @@ function scPanelHtml(it) {
         <div class="sc-list">${L.map((x, i) => i === op ? scCardHtml(it, x, i, L, true) : `<div class="sc-li ${x.d ? 'done' : ''}" data-sc="${i}" data-sc-act="open" title="눌러서 펼치기">${scNo(x, i)}<b>${esc(x.t || x.body.trim().split('\n')[0] || '빈 장면')}</b><small>${x.g ? fmt(x.g) : ''} ▾</small></div>`).join('')}
             <div class="sc-tools" style="padding:4px 2px"><button data-sc-act="down">＋ 장면</button></div>${scStHtml(it)}</div></div>`;
 }
+const scNoteSync = (it, from) => $$(`.fb-grid [data-id="${it.id}"][data-scf="scNote"]`).forEach(o => { if (o !== from && o.value !== (it.scNote || '')) o.value = it.scNote || ''; });
 // 같은 회차를 보여 주는 다른 칸들을 다시 그림 (from: 지금 치고 있는 칸은 건드리지 않음)
 function scRefresh(it, from) {
+    scNoteSync(it, from);
     $$(`[data-sc-host="${it.id}"]`).forEach(h => {
         if (from && h.contains(from)) { const t = $('[data-sc-total]', h); if (t) t.textContent = scTotal(scRead(it)); return; }
         const sel = h.dataset.scKind === 'panel' ? '.sc-list' : '.sc-tree', a = $(sel, h), top = a?.scrollTop || 0, left = a?.scrollLeft || 0;
@@ -11813,6 +11822,7 @@ function scRefresh(it, from) {
 function scStats(it) { $$(`[data-sc-wrote="${it.id}"]`).forEach(e => { e.textContent = scWrote(it); }); $$(`[data-sc-pct="${it.id}"]`).forEach(e => { e.style.width = scPct(it) + '%'; }); }
 // 다른 기기에서 바뀌어 들어온 뒤: 치는 중인 칸이 그 회차면 글만 맞추고, 장면 수가 달라졌으면 다시 그림
 function scAfterRemote(el) {
+    $$('.fb-grid [data-scf="scNote"]').forEach(o => { const it = get(o.dataset.id); if (it) scNoteSync(it, o === el && holdFor(it.id) ? el : null); });
     $$('[data-sc-host]').forEach(h => {
         const it = get(h.dataset.scHost); if (!it) return;
         if (!h.contains(el)) { scRefresh(it, el); return; }
@@ -11826,7 +11836,7 @@ document.addEventListener('input', e => {
     const t = e.target, k = t.dataset && t.dataset.scf; if (!k) return;
     const it = get(t.dataset.id); if (!it) return;
     typedAt.set(it.id, Date.now());
-    if (t.dataset.sci == null) { it[k] = t.value; touch(it); if (t.tagName === 'TEXTAREA') autoGrow(t); }
+    if (t.dataset.sci == null) { it[k] = t.value; touch(it); if (t.matches('.sc-note')) autoGrow(t); }
     else {
         const L = scRead(it), x = L[+t.dataset.sci]; if (!x) return;
         x[k] = k === 'g' ? parseInt(t.value.replace(/\D/g, ''), 10) || 0 : t.value;

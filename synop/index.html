@@ -665,8 +665,6 @@ body[data-theme="follow"] .theme-canvas ::placeholder { color: var(--pf-muted, #
 /* ===== 확장 테마 — 끝 ===== */
 
         /* 메모 탭 버튼 스타일 트위크 */
-        .memo-tab-btn { transition: all 0.2s; }
-        .memo-tab-active { background-color: #eff6ff; border-color: #93c5fd; color: #1d4ed8; font-weight: 700; }
 
         /* 활성 카드 강조 (더 명확하게) */
         .card-wrapper.active-card {
@@ -681,46 +679,12 @@ body[data-theme="follow"] .theme-canvas ::placeholder { color: var(--pf-muted, #
         }
 
         /* 카드 복사 버튼 */
-        .card-copy-btn {
-            transition: all 0.15s;
-        }
 
         /* 메모 탭 편집 모드 */
-        .tab-edit-input {
-            background: white;
-            border: 1px solid #93c5fd;
-            border-radius: 4px;
-            padding: 2px 6px;
-            font-size: 10px;
-            width: 80px;
-            outline: none;
-        }
 
         /* 트랙 색상 칩 */
-        .track-color-chip {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            display: inline-block;
-            cursor: pointer;
-            border: 1px solid rgba(0,0,0,0.1);
-            flex-shrink: 0;
-        }
 
         /* 카드 체크리스트 */
-        .checklist-item {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 11px;
-            color: #4b5563;
-            padding: 1px 0;
-        }
-        .checklist-item input[type="checkbox"] {
-            cursor: pointer;
-            accent-color: #3b82f6;
-        }
-        .checklist-item .check-done { text-decoration: line-through; color: #9ca3af; }
 
         /* 검색 패널 */
         #search-panel {
@@ -733,10 +697,6 @@ body[data-theme="follow"] .theme-canvas ::placeholder { color: var(--pf-muted, #
         }
 
         /* 툴바 버튼 활성 상태 표시 */
-        .toolbar-btn-active {
-            background: #eff6ff !important;
-            color: #2563eb !important;
-        }
 
         /* Undo/Redo 버튼 비활성 */
         .undo-btn:disabled, .redo-btn:disabled {
@@ -745,14 +705,6 @@ body[data-theme="follow"] .theme-canvas ::placeholder { color: var(--pf-muted, #
         }
 
         /* Row header 색상 */
-        .row-color-bg-red { background-color: #fee2e2 !important; }
-        .row-color-bg-orange { background-color: #ffedd5 !important; }
-        .row-color-bg-yellow { background-color: #fef9c3 !important; }
-        .row-color-bg-green { background-color: #dcfce7 !important; }
-        .row-color-bg-blue { background-color: #dbeafe !important; }
-        .row-color-bg-purple { background-color: #f3e8ff !important; }
-        .row-color-bg-pink { background-color: #fce7f3 !important; }
-        .row-color-bg-gray { background-color: #f3f4f6 !important; }
 
         /* 왼쪽 사이드바 애니메이션 */
         .sidebar-left {
@@ -1563,7 +1515,6 @@ if (isNodeEnvironment) {
 let firebaseConfig = null; // { apiKey, projectId, collection, docId, autoSync, clientId }
 let fbApp = null, fbAuthObj = null, fbDb = null, fbUnsub = null, fbEditWatcher = null;
 let fbPendingRemote = null; // 편집 중일 때 잠시 보류해두는 원격 변경사항
-let fbApplyingRemote = false; // 원격 데이터 반영 중 재귀 저장 방지용
 
 function loadFirebaseConfig() {
     let stored = null;
@@ -1622,14 +1573,6 @@ function fbWaitAuthReady() {
 // 로그인 상태가 바뀔 때마다 동기화 모달 + 상단 로그인 배지 표시를 갱신 + 로그인되면 자동 동기화가 켜져있으면 재연결
 function fbUpdateAuthUI(user) {
     if (fbAuthObj && user === undefined) user = fbAuthObj.currentUser;
-    const box = document.getElementById('fb-google-status');
-    if (box && !isAutoAuthEnvironment) {
-        if (user && !user.isAnonymous) {
-            box.innerHTML = `<span class="text-green-600 font-bold">${esc ? esc(user.displayName || user.email || '로그인됨') : (user.displayName || user.email || '로그인됨')}</span> 로 로그인됨 · <button onclick="window.fbGoogleSignOut()" class="text-gray-400 underline hover:text-gray-600">로그아웃</button>`;
-        } else {
-            box.innerHTML = `<span class="text-orange-500 font-bold">로그인 필요</span> · <button onclick="window.fbGoogleSignIn()" class="text-blue-500 underline hover:text-blue-700">구글로 로그인</button>`;
-        }
-    }
     const badge = document.getElementById('fb-login-badge');
     if (badge && !isAutoAuthEnvironment) {
         if (user && !user.isAnonymous) {
@@ -1738,7 +1681,7 @@ window.fbGoogleSignIn = async function () {
     try {
         if (!fbApp) {
             const cfg = loadFirebaseConfig() || {};
-            if (!cfg.apiKey || !cfg.projectId) { fbSetStatus('먼저 API Key / 프로젝트 ID를 입력하고 저장하세요.', 'err'); return; }
+            if (!cfg.apiKey || !cfg.projectId) { fbSetStatus('먼저 API Key / 프로젝트 ID를 입력하고 저장하세요.'); return; }
             fbApp = fbInitApp(cfg);
             fbAuthObj = fbApp.auth();
             fbDb = fbApp.firestore();
@@ -1750,10 +1693,10 @@ window.fbGoogleSignIn = async function () {
         }
         const provider = new firebase.auth.GoogleAuthProvider();
         await fbAuthObj.signInWithPopup(provider);
-        fbSetStatus('구글 로그인 완료!', 'ok');
+        fbSetStatus('구글 로그인 완료!');
     } catch (e) {
         console.error(e);
-        fbSetStatus(`구글 로그인 실패 (${e.code || e.message})`, 'err');
+        fbSetStatus(`구글 로그인 실패 (${e.code || e.message})`);
     }
 };
 // ── 데스크탑·폰 앱 로그인: 웹에서 구글 계정에 '앱용 비밀번호'를 붙여 두고, 앱에서는 이메일+비밀번호로 같은 계정에 들어간다 ──
@@ -1828,28 +1771,20 @@ async function fbMergeAfterLogin() {
     try {
         const res = await firestorePull(cfg);
         const cloud = (!res.notFound && Array.isArray(res.data)) ? res.data : [];
-        const add = missingBoards(cloud, window.workspaces || []);
-        if (!cloud.length) {
-            window.__synopCloudReady = true;
-            await firestorePush(cfg, JSON.stringify(window.workspaces));
-            fbShowSyncToast('이 기기의 시놉을 온라인에 올렸어요');
-        } else {
-            if (add.length) {
-                downloadSafety('before-login-merge');
-                const merged = cloud.concat(add);
-                await firestorePush(cfg, JSON.stringify(merged));
-                await fbApplyRemoteData(merged);
-                fbShowSyncToast('로그인 완료 · 이 기기에만 있던 시놉 ' + add.length + '개를 더했어요');
-            } else {
-                await fbApplyRemoteData(cloud);
-                fbShowSyncToast('로그인 완료 · 웹과 같은 시놉을 불러왔어요');
-            }
+        const add = fbGetBase() ? [] : missingBoards(cloud, window.workspaces || []);
+        window.__synopDirty = true;
+        if (cloud.length) {
+            if (add.length) downloadSafety('before-login-merge');
+            await fbApplyRemoteData(cloud, res.stamp);
         }
+        window.__synopCloudReady = true;
+        await fbSyncPush(cfg);
+        fbShowSyncToast(!cloud.length ? '이 기기의 시놉을 온라인에 올렸어요' : add.length ? '로그인 완료 · 이 기기에만 있던 시놉 ' + add.length + '개를 더했어요' : '로그인 완료 · 웹과 같은 시놉을 불러왔어요');
         if (cfg.autoSync !== false) fbStartRealtimeSync(cfg);
     } catch (e) { console.warn('로그인 뒤 동기화 실패', e); alert('로그인은 됐는데 시놉을 불러오지 못했어요. (' + (e.code || e.message) + ')'); }
 }
 window.fbGoogleSignOut = async function () {
-    try { if (fbAuthObj) await fbAuthObj.signOut(); fbSetStatus('로그아웃 되었습니다.', 'info'); }
+    try { if (fbAuthObj) await fbAuthObj.signOut(); fbSetStatus('로그아웃 되었습니다.'); }
     catch (e) { console.error(e); }
 };
 
@@ -1876,8 +1811,7 @@ window.fbCheckConnection = async function () {
             await window.fbGoogleSignIn();
             const stillNoUser = !(fbAuthObj && fbAuthObj.currentUser && !fbAuthObj.currentUser.isAnonymous);
             if (stillNoUser) {
-                const statusEl = document.getElementById('fb-status');
-                const msg = (statusEl && statusEl.textContent) ? statusEl.textContent : '알 수 없는 이유로 로그인에 실패했습니다.';
+                const msg = fbLastStatus || '알 수 없는 이유로 로그인에 실패했습니다.';
                 alert('구글 로그인 실패\n\n' + msg + '\n\n(브라우저 주소창 오른쪽에 팝업 차단 아이콘이 있는지도 확인해보세요)');
             }
         }
@@ -1932,10 +1866,10 @@ async function firestorePull(cfg) {
     const d = snap.data();
     const str = fbIsChunked(cfg) ? await fbReadData(cfg, d) : (d && d.data);
     if (!str) return { notFound: true };
-    return { data: JSON.parse(str) };
+    return { data: JSON.parse(str), stamp: fbStamp(d) };
 }
 
-async function firestorePush(cfg, dataStr) {
+async function firestorePush(cfg, dataStr, known) {   // known = 방금 읽은 지금 문서 (또 읽지 않게)
     await fbConnect(cfg);
     if (!fbIsChunked(cfg)) {
         await fbDocRef(cfg).set({
@@ -1951,7 +1885,7 @@ async function firestorePush(cfg, dataStr) {
     if (!parts.length) parts.push('');
     const main = fbDocRef(cfg);
     let prevParts = 1;
-    try { const pv = await main.get(); if (pv.exists && pv.data().parts) prevParts = pv.data().parts; } catch (e) {}
+    if (known) prevParts = known.parts || 1;
     const batch = fbDb.batch(), meta = { updatedAt: firebase.firestore.FieldValue.serverTimestamp(), clientId: fbSession(cfg), parts: parts.length };
     if (parts.length === 1) {
         batch.set(main, Object.assign({ data: parts[0] }, meta));
@@ -1971,14 +1905,124 @@ function fbIsUserEditing() {
     return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
 }
 
-async function fbApplyRemoteData(data) {
+// ── 두 기기(두 창)의 내용을 합침 ──
+// base = 마지막으로 클라우드와 똑같았던 내용. 거기서 이 기기가 바꾼 것과 다른 기기가 바꾼 것을 칸 단위로 모두 살린다.
+// 같은 칸을 둘 다 고쳤으면 이 기기 것을 남긴다(쓰던 글이 사라지지 않게).
+let fbBase = null;      // { uid, data }
+let fbSeen = '';        // 이미 받아서 합친 클라우드 판
+let fbNeedRender = false; // 입력 중이라 화면은 아직 안 바꿈
+const fbUid = () => { const u = fbAuthObj && fbAuthObj.currentUser; return u ? u.uid : ''; };
+const fbStamp = d => JSON.stringify([d.clientId || '', d.updatedAt || null]);
+const fbGetBase = () => (fbBase && fbBase.uid && fbBase.uid === fbUid()) ? fbBase.data : null;
+function fbSetBase(data) {
+    fbBase = { uid: fbUid(), data: JSON.parse(JSON.stringify(data)) };
+    putLocal({ id: 'sync_base', uid: fbBase.uid, data: fbBase.data });
+}
+const sameJson = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const isIdList = a => Array.isArray(a) && a.every(x => x && typeof x === 'object' && x.id);
+function merge3(base, mine, theirs) {
+    if (sameJson(mine, theirs) || sameJson(theirs, base)) return mine;
+    if (sameJson(mine, base)) return theirs;
+    if (isIdList(mine) && isIdList(theirs)) {
+        const by = a => new Map((isIdList(a) ? a : []).map(x => [x.id, x])), B = by(base), M = by(mine), T = by(theirs), out = new Map();
+        for (const id of new Set([...M.keys(), ...T.keys()])) {
+            const b = B.get(id), m = M.get(id), t = T.get(id);
+            if (m && t) out.set(id, merge3(b, m, t));
+            else if (m) { if (!b || !sameJson(m, b)) out.set(id, m); }   // 저쪽에서 지움: 이쪽에서 고친 게 없으면 지움
+            else if (!b || !sameJson(t, b)) out.set(id, t);              // 이쪽에서 지움: 저쪽에서 고쳤으면 살림
+        }
+        // 차례: 이쪽에서 옮긴 게 없으면 저쪽 차례, 나머지는 자기 앞 항목 바로 뒤에
+        const ids = a => (isIdList(a) ? a : []).map(x => x.id), inB = x => B.has(x) && M.has(x);
+        const moved = ids(mine).filter(inB).join() !== ids(base).filter(inB).join();
+        const main = moved ? ids(mine) : ids(theirs), rest = moved ? ids(theirs) : ids(mine), order = main.filter(x => out.has(x));
+        rest.forEach((x, i) => {
+            if (!out.has(x) || order.includes(x)) return;
+            let at = 0; for (let k = i - 1; k >= 0; k--) { const q = order.indexOf(rest[k]); if (q >= 0) { at = q + 1; break; } }
+            order.splice(at, 0, x);
+        });
+        return order.map(x => out.get(x));
+    }
+    const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+    if (obj(mine) && obj(theirs)) {
+        const b = obj(base) ? base : {}, o = {};
+        for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) { const v = merge3(b[k], mine[k], theirs[k]); if (v !== undefined) o[k] = v; }
+        return o;
+    }
+    return mine;
+}
+// 한쪽은 카드를 다른 줄로 옮기고 한쪽은 그 카드를 고쳤으면 두 줄에 다 생김 → 한 장으로 합침
+function dedupeCards(out, base, mine, theirs) {
+    const find = (list, bid) => { const m = new Map(); (((list || []).find(w => w.id === bid) || {}).data || []).forEach(r => (r.cards || []).forEach(c => m.set(c.id, { c, row: r.id }))); return m; };
+    out.forEach(w => {
+        const n = {}; (w.data || []).forEach(r => (r.cards || []).forEach(c => { n[c.id] = (n[c.id] || 0) + 1; }));
+        const B = find(base, w.id), M = find(mine, w.id), T = find(theirs, w.id);
+        // 둘 다 같은 줄로 옮긴 카드도 내용을 다시 합침
+        const redo = Object.keys(n).filter(k => { const b = B.get(k), m = M.get(k), t = T.get(k); return n[k] > 1 || (b && m && t && m.row !== b.row && t.row !== b.row); });
+        redo.forEach(id => {
+            const b = B.get(id), m = M.get(id), t = T.get(id);
+            const row = m && (!b || m.row !== b.row || !t) ? m.row : t ? t.row : null;
+            const card = m && t ? merge3(b && b.c, m.c, t.c) : (m || t).c; let done = false;
+            w.data.forEach(r => { r.cards = (r.cards || []).filter(c => { if (c.id !== id) return true; if (done || r.id !== row) return false; done = true; return true; }).map(c => c.id === id ? card : c); });
+        });
+    });
+    return out;
+}
+// 클라우드에서 온 내용을 이 기기 내용에 합침. 이 기기에서 더 올릴 게 남았으면 true
+function fbMergeIn(data, stamp) {
+    const theirs = normalizeData(JSON.parse(JSON.stringify(data))), mine = window.workspaces || [], base = fbGetBase();
+    let out;
+    if (base) out = dedupeCards(merge3(base, mine, theirs), base, mine, theirs);
+    else out = window.__synopDirty ? theirs.concat(missingBoards(theirs, mine)) : theirs;   // 견줄 게 없으면: 클라우드 + 이 기기에만 있는 시놉
+    const more = !sameJson(out, theirs);
+    window.workspaces = JSON.parse(JSON.stringify(out));
+    fbSetBase(theirs); if (stamp) fbSeen = stamp;
+    fbPendingRemote = null;
+    if (!window.workspaces.find(w => w.id === window.currentWorkspaceId) && window.workspaces[0]) window.currentWorkspaceId = window.workspaces[0].id;
+    return more;
+}
+// 올리기: 그 사이 다른 기기가 올린 게 있으면 먼저 합친 뒤에 올림. 한 번에 하나씩
+let fbPushing = null, fbPushAgain = false;
+function fbSyncPush(cfg) {
+    fbPushAgain = true;
+    if (!fbPushing) fbPushing = (async () => {
+        try {
+            while (fbPushAgain) {
+                fbPushAgain = false;
+                await fbConnect(cfg);
+                const snap = await fbDocRef(cfg).get(), d = snap.exists ? snap.data() : null;
+                if (d && d.clientId !== fbSession(cfg) && fbStamp(d) !== fbSeen) {
+                    const str = fbIsChunked(cfg) ? await fbReadData(cfg, d) : d.data, got = str ? JSON.parse(str) : null;
+                    if (Array.isArray(got) && got.length) {
+                        fbMergeIn(got, fbStamp(d));
+                        if (dbInitialized) saveToLocalDB(window.workspaces);
+                        fbNeedRender = true; fbWatchEditing();
+                    }
+                }
+                const str = JSON.stringify(window.workspaces);
+                await firestorePush(cfg, str, d);
+                fbSetBase(JSON.parse(str));
+            }
+        } finally { fbPushing = null; }
+    })();
+    return fbPushing;
+}
+// 입력 중에 도착한 변경은 입력을 마치면 화면에 반영
+function fbWatchEditing() {
+    const tick = () => {
+        if (fbIsUserEditing()) return;
+        if (fbPendingRemote) { const p = fbPendingRemote; fbApplyRemoteData(p.data, p.stamp); fbShowSyncToast('다른 PC의 변경사항을 반영했습니다'); }
+        else if (fbNeedRender) { fbNeedRender = false; _skipHistory = true; renderAll(); _skipHistory = false; }
+        if (fbEditWatcher) { clearInterval(fbEditWatcher); fbEditWatcher = null; }
+    };
+    if (!fbEditWatcher) fbEditWatcher = setInterval(tick, 1200);
+    tick();
+}
+
+async function fbApplyRemoteData(data, stamp) {
     if (!data || !Array.isArray(data) || data.length === 0) return;
-    fbApplyingRemote = true;
     _skipHistory = true;
     const activeId = window.currentWorkspaceId;
-    // 내가 방금 만든(아직 못 올린) 시놉이 있는데 다른 창이 올린 옛 목록이 도착하면, 새 시놉이 사라지지 않게 같이 남김
-    if (window.__synopDirty) { const keep = missingBoards(data, window.workspaces || []); if (keep.length) { data = data.concat(keep); if (typeof window.triggerSave === 'function') setTimeout(() => window.triggerSave(), 0); } }
-    window.workspaces = normalizeData(data);
+    const more = fbMergeIn(data, stamp);
     window.__synopCloudReady = true;
     if (activeId && window.workspaces.find(w => w.id === activeId)) {
         window.currentWorkspaceId = activeId;
@@ -1990,8 +2034,9 @@ async function fbApplyRemoteData(data) {
     }
     _skipHistory = false;
     renderAll();
+    fbNeedRender = false;
     if (dbInitialized) saveToLocalDB(window.workspaces);
-    fbApplyingRemote = false;
+    if (more) setTimeout(() => window.triggerSave(), 0);   // 이 기기에만 있던 변경은 이어서 올림
 }
 
 // esc(...)로 부르는 곳이 있는데 정의가 없어서 로그인 뒤 화면 갱신이 중간에 멈췄다
@@ -2014,25 +2059,18 @@ function fbStartRealtimeSync(cfg) {
             if (!snap.exists) return;
             const d = snap.data();
             if (!d || (!d.data && !d.parts)) return;
+            if (fbStamp(d) === fbSeen) return; // 이미 받아서 합친 판
             if (d.clientId === fbSession(cfg)) return; // 내가 방금 올린 변경사항 에코 → 무시 (다른 탭의 변경은 반영)
             let parsed;
             try { const str = fbIsChunked(cfg) ? await fbReadData(cfg, d) : d.data; if (!str) return; parsed = JSON.parse(str); } catch (e) { return; }
 
             if (fbIsUserEditing()) {
                 // 편집 중이면 바로 덮어쓰지 않고 보류, 편집이 끝나면 자동 반영
-                fbPendingRemote = parsed;
+                fbPendingRemote = { data: parsed, stamp: fbStamp(d) };
                 fbShowSyncToast('다른 PC에서 변경사항 도착 (편집 마치면 반영)');
-                if (!fbEditWatcher) {
-                    fbEditWatcher = setInterval(() => {
-                        if (fbPendingRemote && !fbIsUserEditing()) {
-                            const p = fbPendingRemote; fbPendingRemote = null;
-                            fbApplyRemoteData(p);
-                            fbShowSyncToast('다른 PC의 변경사항을 반영했습니다');
-                        }
-                    }, 1200);
-                }
+                fbWatchEditing();
             } else {
-                fbApplyRemoteData(parsed);
+                fbApplyRemoteData(parsed, fbStamp(d));
                 fbShowSyncToast('다른 PC의 변경사항을 반영했습니다');
             }
         }, err => console.warn('Firebase 실시간 리스너 오류:', err));
@@ -2044,89 +2082,9 @@ function fbStopRealtimeSync() {
     fbPendingRemote = null;
 }
 
-function fbSetStatus(msg, kind) {
-    const el = document.getElementById('fb-status');
-    if (!el) return;
-    const colors = { info: 'text-gray-400', ok: 'text-green-600', warn: 'text-orange-500', err: 'text-red-500' };
-    el.textContent = msg;
-    el.className = `text-[11px] min-h-[16px] ${colors[kind] || colors.info}`;
-}
-
-window.openFirebaseSyncModal = function () {
-    const cfg = loadFirebaseConfig() || {};
-    document.getElementById('fb-apikey').value = cfg.apiKey || '';
-    document.getElementById('fb-projectid').value = cfg.projectId || '';
-    document.getElementById('fb-collection').value = cfg.collection || 'episodeBoards';
-    document.getElementById('fb-docid').value = cfg.docId || 'main';
-    document.getElementById('fb-autosync').checked = !!cfg.autoSync;
-    fbSetStatus('', 'info');
-    const modal = document.getElementById('firebase-sync-modal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    if (window.lucide) window.lucide.createIcons({ el: modal });
-    const gStatus = document.getElementById('fb-google-status');
-    if (isAutoAuthEnvironment) {
-        gStatus.innerHTML = '<span class="text-gray-400">자동으로 내부 인증되어 별도 로그인이 필요 없습니다.</span>';
-    } else if (fbAuthObj) {
-        fbUpdateAuthUI();
-    } else {
-        gStatus.innerHTML = '<span class="text-orange-500 font-bold">로그인 필요</span> · <button onclick="window.fbGoogleSignIn()" class="text-blue-500 underline hover:text-blue-700">구글로 로그인</button>';
-    }
-};
-window.closeFirebaseSyncModal = function () {
-    const modal = document.getElementById('firebase-sync-modal');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-};
-window.saveFirebaseSyncSettings = function () {
-    const prev = loadFirebaseConfig() || {};
-    const cfg = {
-        apiKey: document.getElementById('fb-apikey').value.trim(),
-        projectId: document.getElementById('fb-projectid').value.trim(),
-        collection: document.getElementById('fb-collection').value.trim() || 'episodeBoards',
-        docId: document.getElementById('fb-docid').value.trim() || 'main',
-        autoSync: document.getElementById('fb-autosync').checked,
-        clientId: prev.clientId || null
-    };
-    if (!cfg.apiKey || !cfg.projectId) {
-        fbSetStatus('API Key와 프로젝트 ID는 필수입니다.', 'err');
-        return false;
-    }
-    firebaseConfig = cfg;
-    saveFirebaseConfig(cfg);
-    fbSetStatus('저장되었습니다.', 'ok');
-
-    if (cfg.autoSync) fbStartRealtimeSync(cfg);
-    else fbStopRealtimeSync();
-    return true;
-};
-window.manualFirebasePull = async function () {
-    if (!window.saveFirebaseSyncSettings()) return;
-    try {
-        fbSetStatus('불러오는 중...', 'info');
-        const result = await firestorePull(firebaseConfig);
-        if (result.notFound) { fbSetStatus('저장소에 아직 문서가 없습니다. "지금 올리기"로 먼저 업로드하세요.', 'warn'); return; }
-        if (!result.data || !Array.isArray(result.data) || result.data.length === 0) { fbSetStatus('불러온 데이터가 비어있어 적용하지 않았습니다.', 'warn'); return; }
-        fbApplyRemoteData(result.data);
-        fbSetStatus('불러오기 완료! (현재 화면의 데이터를 덮어썼습니다)', 'ok');
-    } catch (e) {
-        console.error(e);
-        fbSetStatus(e.message || '불러오기 실패', 'err');
-    }
-};
-window.manualFirebasePush = async function () {
-    if (!window.saveFirebaseSyncSettings()) return;
-    try {
-        fbSetStatus('올리는 중...', 'info');
-        const dataStr = JSON.stringify(window.workspaces, null, 2);
-        await firestorePush(firebaseConfig, dataStr);
-        fbSetStatus('올리기 완료!', 'ok');
-    } catch (e) {
-        console.error(e);
-        fbSetStatus(e.message || '올리기 실패', 'err');
-    }
-};
-
+// 로그인 결과 한마디 (실패하면 안내 창에 이유로 보여 줌)
+let fbLastStatus = '';
+function fbSetStatus(msg) { fbLastStatus = msg; }
 
         // --- Utility ---
         const escapeHtml = (unsafe) => {
@@ -2181,7 +2139,7 @@ window.manualFirebasePush = async function () {
                 if (!db) return resolve();
                 const transaction = db.transaction([STORE_NAME], 'readwrite');
                 const store = transaction.objectStore(STORE_NAME);
-                const request = store.put({ id: 'main_save', data: dataToSave });
+                const request = store.put({ id: 'main_save', data: dataToSave, at: Date.now() });
                 request.onsuccess = () => {
                     // 마지막으로 열었던 보드 ID도 함께 저장
                     const t2 = db.transaction([STORE_NAME], 'readwrite');
@@ -2190,6 +2148,18 @@ window.manualFirebasePush = async function () {
                     resolve();
                 };
                 request.onerror = (event) => reject(event.target.error);
+            });
+        }
+
+        function putLocal(rec) {
+            if (!db) return;
+            try { db.transaction([STORE_NAME], 'readwrite').objectStore(STORE_NAME).put(rec); } catch (e) {}
+        }
+        function getLocal(id) {
+            return new Promise(resolve => {
+                if (!db) return resolve(null);
+                const q = db.transaction([STORE_NAME], 'readonly').objectStore(STORE_NAME).get(id);
+                q.onsuccess = () => resolve(q.result || null); q.onerror = () => resolve(null);
             });
         }
 
@@ -2227,7 +2197,6 @@ window.manualFirebasePush = async function () {
             { id: 'relationshipArc', label: '핵심 관계/감정선' },
             { id: 'general', label: '메모' },
         ];
-        const NOTE_TAB_ORDER = ['synopsis', 'background', 'commercialPoint', 'keyDevice', 'twist', 'relationshipArc', 'general'];
 
         const BL_TAB_LABELS = { mainMale: '메인공', mainFemale: '메인수', subCharMale: '공측', subCharFemale: '수측' };
         function charTabLabel(board, id, fallback) {
@@ -2603,7 +2572,34 @@ window.manualFirebasePush = async function () {
 
         // ========== 메모 탭 커스터마이징 ==========
         // ========== Auto Save ==========
-        let saveTimeout = null;
+        let saveTimeout = null, saveFirst = 0;
+        let editGen = 0, localGen = 0;   // 고친 횟수 · 이 기기에 저장된 곳까지
+
+        // 창을 닫는 순간의 비상 저장: 1초 기다렸다 저장하는 사이에 닫으면 방금 쓴 글이 사라짐 →
+        // 곧바로 적히는 localStorage에 바뀐 시놉만 남겨 두고 다음에 켤 때 되살림
+        const LS_RESCUE = 'synop-rescue.', rescueKey = LS_RESCUE + Date.now() + Math.random().toString(36).slice(2, 6);
+        let rescueUsed = [];
+        window.addEventListener('pagehide', () => {
+            if (editGen === localGen) return;
+            const base = new Map((fbGetBase() || []).map(b => [b.id, b])), boards = window.workspaces.filter(b => !sameJson(b, base.get(b.id)));
+            const put = list => { try { localStorage.setItem(rescueKey, JSON.stringify({ t: Date.now(), boards: list })); return true; } catch (e) { return false; } };
+            if (!put(boards)) put(boards.map(b => ({ ...b, memoPhotos: undefined, _np: 1 })));   // 자리가 모자라면 사진은 빼고 글만
+        });
+        function rescueApply(list, savedAt) {
+            const keys = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(LS_RESCUE)) keys.push(k); } } catch (e) {}
+            const got = keys.map(k => { rescueUsed.push(k); try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }).filter(x => x && Array.isArray(x.boards) && x.t > (savedAt || 0)).sort((a, b) => a.t - b.t);
+            if (!got.length) return list;
+            const out = (list || []).slice();
+            got.forEach(x => x.boards.forEach(b => {
+                const i = out.findIndex(w => w.id === b.id);
+                if (b._np) { delete b._np; b.memoPhotos = (i >= 0 && out[i].memoPhotos) || {}; }
+                if (i >= 0) out[i] = b; else out.push(b);
+            }));
+            window.__synopDirty = true;
+            return out;
+        }
+        function rescueClear() { try { rescueUsed.concat(rescueKey).forEach(k => localStorage.removeItem(k)); rescueUsed = []; } catch (e) {} }
+        window.addEventListener('online', () => { if (window.__synopDirty) window.triggerSave(); });   // 인터넷이 돌아오면 밀린 것을 올림
 
         // 원자적 저장 + 롤링 백업
         // - 임시파일(.tmp)에 먼저 쓰고 rename으로 교체 → 쓰기 도중 죽어도 본파일이 깨지지 않음
@@ -2681,10 +2677,13 @@ window.manualFirebasePush = async function () {
         window.triggerSave = function(force = false) {
             showSaveIndicator('loading');
             if (saveTimeout) clearTimeout(saveTimeout);
-            const delay = force ? 0 : 1000;
-            window.__synopDirty = true;   // 아직 클라우드에 못 올린 변경이 있음 → 그 사이 도착한 옛 내용이 덮어쓰지 못하게 함
+            const now = Date.now(); if (!saveFirst) saveFirst = now;
+            const delay = force ? 0 : Math.max(0, Math.min(1000, saveFirst + 3000 - now));   // 쉬지 않고 쳐도 3초에 한 번은 저장
+            editGen++;
+            window.__synopDirty = true;   // 아직 클라우드에 못 올린 변경이 있음
             
             saveTimeout = setTimeout(async () => {
+                const gen = editGen; let pushed = true; saveTimeout = null; saveFirst = 0;
                 try {
                     const cleanDataStr = JSON.stringify(window.workspaces, null, 2);
                     let gDriveSuccess = false;
@@ -2703,6 +2702,7 @@ window.manualFirebasePush = async function () {
                     }
                     if (dbInitialized) {
                         await saveToLocalDB(JSON.parse(cleanDataStr));
+                        localGen = Math.max(localGen, gen); if (localGen === editGen) rescueClear();
                         if(!gDriveSuccess) showSaveIndicator('local_success');
                     }
 
@@ -2721,7 +2721,7 @@ window.manualFirebasePush = async function () {
                     if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.autoSync && !window.__synopCloudReady) {
                         // 클라우드에서 내 시놉을 아직 다 못 받았을 때(로그인 전·불러오는 중) 올리면 몇 개짜리 목록이 클라우드를 덮어쓴다 → 올리지 않고,
                         // 먼저 클라우드를 받아 이 기기에만 있는 시놉을 더한 뒤 올린다
-                        showSaveIndicator('local_success');
+                        showSaveIndicator('local_success'); pushed = false;
                         if (!window.__fbMergeBusy && Date.now() - (window.__fbMergeAt || 0) > 10000) {
                             window.__fbMergeBusy = true; window.__fbMergeAt = Date.now();
                             try { await fbConnect(firebaseConfig); await fbMergeAfterLogin(); } catch (e) { console.warn('클라우드 준비 전이라 올리기 보류:', e && (e.message || e)); }
@@ -2729,18 +2729,18 @@ window.manualFirebasePush = async function () {
                         }
                     } else if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.autoSync) {
                         try {
-                            await firestorePush(firebaseConfig, cleanDataStr);
+                            await fbSyncPush(firebaseConfig);
                             showSaveIndicator('firebase_success');
                         } catch (e) {
                             console.warn('Firebase 자동 동기화 실패:', e);
-                            showSaveIndicator('firebase_error', e);
+                            showSaveIndicator('firebase_error', e); pushed = false;
                         }
                     }
                 } catch (e) {
                     console.error("Save error", e);
-                    showSaveIndicator('error');
+                    showSaveIndicator('error'); pushed = false;
                 }
-                window.__synopDirty = false;
+                if (pushed && gen === editGen) window.__synopDirty = false;
             }, delay);
         };
 
@@ -5362,7 +5362,6 @@ window.manualFirebasePush = async function () {
                 }
                 // 검색 패널 외부 클릭 시 닫기
                 const searchPanel = document.getElementById('search-panel');
-                const searchInput = document.getElementById('search-input');
                 if (searchPanel && !searchPanel.classList.contains('hidden') &&
                     !searchPanel.contains(e.target) && !e.target.closest('[onclick*="openSearch"]')) {
                     window.closeSearch();
@@ -5418,20 +5417,21 @@ window.manualFirebasePush = async function () {
 
             // ========== 단축키 ==========
             document.addEventListener('keydown', (e) => {
+                const mod = e.ctrlKey || e.metaKey;   // 맥은 Cmd
                 const tag = document.activeElement.tagName;
                 const isEditing = ['INPUT', 'TEXTAREA'].includes(tag) || document.activeElement.hasAttribute('contenteditable');
 
                 // Ctrl+Z: Undo
-                if (e.ctrlKey && e.key === 'z' && !e.shiftKey && !isEditing) {
+                if (mod && e.code === 'KeyZ' && !e.shiftKey && !isEditing) {
                     e.preventDefault();
                     window.undoAction();
                 }
                 // Ctrl+Y / Ctrl+Shift+Z: Redo
-                if ((e.ctrlKey && e.key === 'y') || (e.ctrlKey && e.shiftKey && e.key === 'z')) {
+                if ((e.ctrlKey && e.code === 'KeyY') || (mod && e.shiftKey && e.code === 'KeyZ')) {
                     if (!isEditing) { e.preventDefault(); window.redoAction(); }
                 }
                 // Ctrl+F: 검색
-                if (e.ctrlKey && e.key === 'f') {
+                if (mod && !e.shiftKey && e.code === 'KeyF') {
                     e.preventDefault();
                     window.openSearch();
                 }
@@ -5497,6 +5497,7 @@ window.manualFirebasePush = async function () {
             if (window.lucide) window.lucide.createIcons({ el: sb });
         }
 
+        let loadedStamp = '', loadedLocal = false;   // 클라우드에서 받은 판 · 이 기기 저장소에서 읽었는지
         async function loadInitialData() {
             firebaseConfig = loadFirebaseConfig();
             if (!(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId)) window.__synopCloudReady = true;   // 클라우드를 안 쓰면 바로 준비됨
@@ -5507,7 +5508,7 @@ window.manualFirebasePush = async function () {
                     if (!result.notFound && result.data && result.data.length > 0) {
                         window.__synopCloudReady = true;   // 작업실이 이 보드를 건드려도 되는 상태 (클라우드 내용을 다 받음)
                         console.log("Firebase에서 데이터를 성공적으로 불러왔습니다.");
-                        try { if (dbInitialized) saveToLocalDB(result.data); } catch (e) {}   // 다음에 열 때 바로 보여줄 수 있게 이 기기에도 보관
+                        loadedStamp = result.stamp;
                         return result.data;
                     }
                 } catch (e) {
@@ -5554,6 +5555,7 @@ window.manualFirebasePush = async function () {
                 }
             }
             console.log("로컬 DB에서 데이터를 불러옵니다.");
+            loadedLocal = true;
             return await loadFromLocalDB();
         }
 
@@ -5600,10 +5602,12 @@ window.manualFirebasePush = async function () {
                 await initLocalDB();
                 // 웹: 클라우드를 기다리는 동안 빈 화면(예시 보드) 대신, 이 기기에 마지막으로 받아 둔 시놉을 바로 보여준다.
                 // 클라우드 내용이 오면 아래에서 바꿔 끼우고, 그 전까지는 클라우드에 올리지 않는다(__synopCloudReady 가드).
+                let shown = false;
+                try { const r = await getLocal('sync_base'); if (r && r.uid && Array.isArray(r.data)) fbBase = { uid: r.uid, data: r.data }; } catch (e) {}
                 try {
                     const fc = loadFirebaseConfig();
                     if (!isNodeEnvironment && fc && fc.apiKey && fc.projectId) {
-                        const cached = await loadFromLocalDB();
+                        const cached = rescueApply(await loadFromLocalDB(), ((await getLocal('main_save')) || {}).at);
                         if (cached && cached.length > 0) {
                             const lid = await loadLastWorkspaceId();
                             _skipHistory = true;
@@ -5613,6 +5617,7 @@ window.manualFirebasePush = async function () {
                             if (b0 && b0.memoTabs) window.activeMemoTab = b0.memoTabs[0].id;
                             _skipHistory = false;
                             renderAll();
+                            shown = true;
                             if (typeof window.refreshSynopHome === 'function') window.refreshSynopHome();
                             fbShowSyncToast('최신 내용 불러오는 중…');
                         }
@@ -5622,7 +5627,12 @@ window.manualFirebasePush = async function () {
                 const lastId = await loadLastWorkspaceId();
                 if (savedData && savedData.length > 0) {
                     _skipHistory = true;
-                    window.workspaces = normalizeData(savedData);
+                    // 이 기기에만 남아 있던 변경(인터넷이 끊겼을 때 쓴 글, 닫기 직전에 쓴 글)은 클라우드 내용에 합쳐서 살림
+                    let more = false;
+                    if (loadedLocal && shown) more = window.__synopDirty;
+                    else if (loadedStamp) { if (!shown) { window.workspaces = []; fbBase = null; window.__synopDirty = false; } more = fbMergeIn(savedData, loadedStamp); saveToLocalDB(window.workspaces); }
+                    else window.workspaces = normalizeData(savedData);
+                    if (more) setTimeout(() => window.triggerSave(), 0); else if (rescueUsed.length) rescueClear();
                     // 마지막으로 열었던 보드가 있으면 복원, 없으면 첫 번째
                     const restored = lastId && window.workspaces.find(w => w.id === lastId);
                     window.currentWorkspaceId = restored ? lastId : window.workspaces[0].id;
@@ -6079,7 +6089,6 @@ body:has(#synop-home.show) #synop-home-btn { display: none; }
         if (ls && !ls.classList.contains('collapsed') && typeof window.toggleLeftSidebar === 'function') window.toggleLeftSidebar();
         try { window.dispatchEvent(new Event('resize')); } catch (e) {}
     }
-    window.enterSynopBoard = enter;
 
     home.addEventListener('click', e => {
         if (e.target.closest('[data-donefold]')) { set('synop-home-donefold', get('synop-home-donefold') === '1' ? '0' : '1'); render(); return; }

@@ -9610,6 +9610,13 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
   html body #task-calendar-body:not(#_m1):not(#_m2):not(#_m3):not(#_m4) .cal-selectable .wc-cat-memo { font-size: 10px !important; }
 }
 </style>
+    <style>
+        #undo-bar { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 24px); z-index: 100001; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 9px 10px 9px 18px; border-radius: 14px; background: #fffdf7; border: 1.5px solid color-mix(in srgb, var(--primary) 45%, #ffffff); box-shadow: 0 8px 24px rgba(60, 50, 35, .18); color: #4a4238; font-size: 13.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
+        #undo-bar.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+        #undo-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #undo-bar em { flex: none; font-style: normal; margin-left: -9px; }
+        #undo-bar button { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 10px; border: 0; background: var(--primary); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    </style>
 </head>
 <body class="theme-cozy">
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -15270,6 +15277,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 if (!choice) return;
                 wipe = choice === 'wipe';
             } else if (!confirm('이 작품을 출간 일정 및 작품 목록에서 삭제하시겠습니까?')) return;
+            const _u = undoBegin(), _t = (masterWorks.find(w => w.id === id) || {}).title || '작품';
             if (wipe) Object.keys(monthlyData).forEach(ym => { if (monthlyData[ym] && id in monthlyData[ym]) delete monthlyData[ym][id]; });
             Object.keys(taskSchedules).forEach(date => {
                 taskSchedules[date] = taskSchedules[date].filter(t => !(t.workId === id && t.isAutoManuscript));
@@ -15277,7 +15285,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             });
             masterWorks = masterWorks.filter(w => w.id !== id);
             purgeOrphanSchedules();
-            save(); updateUI();
+            save(); updateUI(); undoEnd(_u, `'${_t}'`);
         }
 
         function deleteExtraFromCal(workId, extraId) {
@@ -18917,7 +18925,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 box.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:6px;">'${esc(title)}' 삭제</div>
                     <div style="font-size:13px;color:#6b6258;margin-bottom:14px;">이 작품에 정산 기록이 <b>₩${formatCurrency(rec.total)}</b> (${rec.months}개월) 있어요. 어떻게 할까요?</div>
                     <button data-c="keep" style="display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:8px;border-radius:10px;border:1.5px solid #d9cfb8;background:#fff8e1;cursor:pointer;font-size:13px;line-height:1.45;"><b>정산 기록은 남기고, 작품만 삭제</b><br><span style="color:#8a7f70;font-size:12px;">받은 금액은 수입 총합에 그대로 남아요.</span></button>
-                    <button data-c="wipe" style="display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:8px;border-radius:10px;border:1.5px solid #e5b9b9;background:#fdeeee;cursor:pointer;font-size:13px;line-height:1.45;"><b style="color:#b42318;">정산 기록까지 모두 삭제</b><br><span style="color:#8a7f70;font-size:12px;">수입 총합에서도 빠지고 되돌릴 수 없어요.</span></button>
+                    <button data-c="wipe" style="display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:8px;border-radius:10px;border:1.5px solid #e5b9b9;background:#fdeeee;cursor:pointer;font-size:13px;line-height:1.45;"><b style="color:#b42318;">정산 기록까지 모두 삭제</b><br><span style="color:#8a7f70;font-size:12px;">수입 총합에서도 빠져요.</span></button>
                     <button data-c="cancel" style="display:block;width:100%;padding:10px;border-radius:10px;border:1.5px solid #ddd6c8;background:#fff;cursor:pointer;font-size:13px;font-weight:700;">취소</button>`;
                 const done = v => { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(v); };
                 const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
@@ -18938,7 +18946,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 box.innerHTML = `<div style="font-weight:800;font-size:15px;margin-bottom:6px;">'${esc(title)}' 삭제</div>
                     <div style="font-size:13px;color:#6b6258;margin-bottom:14px;">어떻게 삭제할까요?</div>
                     <button data-c="keep" style="display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:8px;border-radius:10px;border:1.5px solid #d9cfb8;background:#fff8e1;cursor:pointer;font-size:13px;line-height:1.45;"><b>카드와 정산 금액은 남기고, 작품 등록에서만 삭제</b><br><span style="color:#8a7f70;font-size:12px;">웹툰 관리의 '계약 파기' 카드와 받은 금액은 그대로 남아요.</span></button>
-                    <button data-c="wipe" style="display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:8px;border-radius:10px;border:1.5px solid #e5b9b9;background:#fdeeee;cursor:pointer;font-size:13px;line-height:1.45;"><b style="color:#b42318;">파기 카드와 정산 금액까지 모두 삭제</b><br><span style="color:#8a7f70;font-size:12px;">수입 총합에서도 빠지고 되돌릴 수 없어요.</span></button>
+                    <button data-c="wipe" style="display:block;width:100%;text-align:left;padding:11px 13px;margin-bottom:8px;border-radius:10px;border:1.5px solid #e5b9b9;background:#fdeeee;cursor:pointer;font-size:13px;line-height:1.45;"><b style="color:#b42318;">파기 카드와 정산 금액까지 모두 삭제</b><br><span style="color:#8a7f70;font-size:12px;">수입 총합에서도 빠져요.</span></button>
                     <button data-c="cancel" style="display:block;width:100%;padding:10px;border-radius:10px;border:1.5px solid #ddd6c8;background:#fff;cursor:pointer;font-size:13px;font-weight:700;">취소</button>`;
                 const done = v => { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(v); };
                 const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
@@ -18966,6 +18974,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             // 계약 파기 작품: 작품은 목록에서 지우되, 받은 MG 등 정산 금액은 총합에 그대로 남긴다
             if (bw?.contractBroken) {
                 askBrokenDeleteChoice(bw.title).then(choice => {
+                    const _u = undoBegin();
                     if (choice === 'wipe') {
                         Object.keys(monthlyData).forEach(ym => { if (monthlyData[ym] && id in monthlyData[ym]) delete monthlyData[ym][id]; });
                         const extraIds0 = (bw.extras || []).map(e => e.id);
@@ -18978,15 +18987,16 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     } else if (choice === 'keep') {
                         bw.removedBroken = true;   // 작품 등록 목록에서만 숨김 (웹툰 관리 '계약 파기' 카드·정산 금액은 유지)
                     } else return;
-                    save(); updateUI();
+                    save(); updateUI(); undoEnd(_u, `'${bw.title}'`);
                 });
                 return;
             }
             const rec = getWorkSettleRecord(id);
+            let _u = null;
             const proceed = rec.months
-                ? askSettleKeepChoice((bw && bw.title) || '작품', rec).then(c => { if (c === 'wipe') Object.keys(monthlyData).forEach(ym => { if (monthlyData[ym] && id in monthlyData[ym]) delete monthlyData[ym][id]; }); return !!c; })
+                ? askSettleKeepChoice((bw && bw.title) || '작품', rec).then(c => { _u = undoBegin(); if (c === 'wipe') Object.keys(monthlyData).forEach(ym => { if (monthlyData[ym] && id in monthlyData[ym]) delete monthlyData[ym][id]; }); return !!c; })
                 : Promise.resolve(confirm("삭제하시겠습니까?"));
-            proceed.then(ok => { if (!ok) return;
+            proceed.then(ok => { if (!ok) return; _u = _u || undoBegin();
                 // 본편 + 외전의 자동 태스크 모두 제거
                 const w = masterWorks.find(x => x.id === id);
                 const extraIds = (w?.extras || []).map(e => e.id);
@@ -19001,7 +19011,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 masterWorks = masterWorks.filter(w => w.id !== id); 
                 purgeOrphanSchedules();   // 집필 관리 글자수 등 작품과 연결된 일정도 함께 제거
                 if (webtoonManage[id]) delete webtoonManage[id];   // 웹툰 관리 카드 데이터도 함께 제거
-                save(); updateUI(); 
+                save(); updateUI(); undoEnd(_u, `'${w ? w.title : '작품'}'`);
             });
         }
         function openGenreManager() { renderGenreManagerList(); try { fillCalDesignInline('works'); } catch (e) {} document.getElementById('genre-manager-modal').classList.add('open'); }
@@ -32959,7 +32969,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (!slots.length) { alert('지울 기록이 없어요.'); return; }
             const name = document.getElementById('w-dailyWorkSelector').selectedOptions[0]?.text || '';
             const [y, m, d] = ds.split('-').map(Number);
-            if (!confirm(`${y}년 ${m}월 ${d}일 '${name}' 기록을 지울까요?\n지우면 되돌릴 수 없어요.`)) return;
+            if (!confirm(`${y}년 ${m}월 ${d}일 '${name}' 기록을 지울까요?`)) return;
             wd.cleared = wd.cleared || {};
             slots.forEach(h => { const c = wd.hours[h]; wd.cleared[h] = (wd.cleared[h] || 0) + (c.src === NOVEL_SRC ? (Number(c.diff) || 0) : 1e9); });
             wd.hours = {};
@@ -32969,6 +32979,88 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             save();
             novelRedrawWriter();
         }
+
+        // ══ 삭제 되돌리기 ══════════════════════════════════════
+        // 지우기 직전·직후의 자료를 비교해 두고, [되돌리기]를 누르면 '그 삭제로 바뀐 부분'만 되살린다.
+        // (그 사이에 다른 걸 고쳤거나 폰에서 새 자료가 들어왔어도 그건 그대로 둔다)
+        const UNDO_KEYS = {
+            masterWorks: [() => masterWorks, v => { masterWorks = v; }], monthlyData: [() => monthlyData, v => { monthlyData = v; }], years: [() => years, v => { years = v; }],
+            writeSchedules: [() => writeSchedules, v => { writeSchedules = v; }], writeSpans: [() => writeSpans, v => { writeSpans = v; }], taskSchedules: [() => taskSchedules, v => { taskSchedules = v; }],
+            writerDailyData: [() => writerDailyData, v => { writerDailyData = v; writerPositionCache = {}; }], timelineScenarios: [() => timelineScenarios, v => { timelineScenarios = v; }],
+            webtoonManage: [() => webtoonManage, v => { webtoonManage = v; }], webtoonSubs: [() => webtoonSubs, v => { webtoonSubs = v; }], contacts: [() => contacts, v => { contacts = v; }],
+            penNames: [() => penNames, v => { penNames = v; }], submissions: [() => submissions, v => { submissions = v; }], genreList: [() => genreList, v => { genreList = v; }],
+            dashMemos: [() => dashMemos, v => { dashMemos = v; }], taxGoalItems: [() => taxGoalItems, v => { taxGoalItems = v; }], workIdeas: [() => workIdeas, v => { workIdeas = v; }], pubCards: [() => pubCards, v => { pubCards = v; }],
+            taskCategoryList: [() => taskCategoryList, v => { taskCategoryList = v; }], writeCategoryList: [() => writeCategoryList, v => { writeCategoryList = v; }],
+            taskColors: [() => TASK_COLORS, v => { Object.assign(TASK_COLORS, v); }], writeColors: [() => WRITE_COLORS, v => { Object.assign(WRITE_COLORS, v); }]
+        };
+        const _undoStack = [];
+        let _undoTimer = null;
+        function undoBegin() { const o = {}; for (const k in UNDO_KEYS) { try { o[k] = JSON.stringify(UNDO_KEYS[k][0]()); } catch (e) {} } return o; }
+        function undoEnd(before, label) {
+            const diff = [];
+            for (const k in UNDO_KEYS) { if (before[k] === undefined) continue; const a = JSON.stringify(UNDO_KEYS[k][0]()); if (a !== before[k]) diff.push([k, before[k], a]); }
+            if (!diff.length) return;
+            _undoStack.push({ label, diff }); if (_undoStack.length > 10) _undoStack.shift();
+            undoShow();
+        }
+        function undoMerge(cur, before, after) {
+            const S = v => JSON.stringify(v);
+            if (S(before) === S(after)) return cur;
+            if (S(cur) === S(after)) return before;
+            const isObj = v => v && typeof v === 'object';
+            if (Array.isArray(before) && Array.isArray(after || []) && Array.isArray(cur || [])) {
+                const id = x => isObj(x) ? (x.id !== undefined ? 'i' + x.id : x.name !== undefined ? 'n' + x.name : S(x)) : 'v' + x;
+                const out = (cur || []).slice(), was = new Map(before.map(x => [id(x), x])), now = new Map((after || []).map(x => [id(x), x]));
+                for (let i = out.length - 1; i >= 0; i--) { const k = id(out[i]); if (was.has(k) && now.has(k)) out[i] = undoMerge(out[i], was.get(k), now.get(k)); else if (!was.has(k) && now.has(k)) out.splice(i, 1); }
+                before.forEach((x, i) => {
+                    const k = id(x); if (now.has(k) || out.some(y => id(y) === k)) return;
+                    let at = 0; for (let j = i - 1; j >= 0; j--) { const p = out.findIndex(y => id(y) === id(before[j])); if (p >= 0) { at = p + 1; break; } }
+                    out.splice(at, 0, x);
+                });
+                return out;
+            }
+            if (isObj(before) && !Array.isArray(before) && (after === undefined || isObj(after)) && (cur === undefined || isObj(cur))) {
+                const out = Object.assign({}, cur), a = after || {};
+                Object.keys(before).forEach(k => { const v = undoMerge(out[k], before[k], a[k]); if (v !== undefined) out[k] = v; });
+                Object.keys(a).forEach(k => { if (!(k in before) && S(out[k]) === S(a[k])) delete out[k]; });
+                return out;
+            }
+            return cur === undefined ? before : cur;
+        }
+        function undoLast() {
+            const u = _undoStack.pop(); if (!u) return;
+            u.diff.forEach(([k, b, a]) => { try { const cur = UNDO_KEYS[k][0](); UNDO_KEYS[k][1](undoMerge(cur === undefined ? undefined : JSON.parse(JSON.stringify(cur)), JSON.parse(b), JSON.parse(a))); } catch (e) { console.error('되돌리기 실패', k, e); } });
+            save();
+            const on = id => { const e = document.getElementById(id); return !!e && (e.classList.contains('open') || e.classList.contains('active')); };
+            _dmbSig = '';
+            [updateUI, renderWriteCalendar, renderTaskCalendar, renderContactsList, renderSubmissionsList, renderWebtoonSubsList, renderPenNameList, renderGenreManagerList, renderVisualLibrary, renderTaskCategoryManagerList, renderWriteCategoryManagerList,
+                () => renderDashMemoBoard(true), dgbMemoRedraw, refreshOpenYearTimeline, novelRedrawWriter,
+                () => { if (on('extra-modal')) renderExtrasList(); }, () => { const m = document.getElementById('pubcard-modal'); if (m && m.style.display !== 'none') pcRender(); }
+            ].forEach(f => { try { f(); } catch (e) {} });
+            if (_undoStack.length) undoShow(); else undoHide();
+        }
+        function undoHide() { clearTimeout(_undoTimer); _undoStack.length = 0; const t = document.getElementById('undo-bar'); if (t) t.classList.remove('on'); }
+        function undoShow() {
+            let t = document.getElementById('undo-bar');
+            if (!t) {
+                t = document.createElement('div'); t.id = 'undo-bar'; t.innerHTML = '<span></span><em>삭제됨</em><button type="button"><i class="fa-solid fa-rotate-left"></i>되돌리기</button>';
+                t.querySelector('button').onclick = undoLast;
+                t.onmouseenter = () => clearTimeout(_undoTimer); t.onmouseleave = () => { clearTimeout(_undoTimer); _undoTimer = setTimeout(undoHide, 4000); };
+                document.body.appendChild(t);
+            }
+            t.firstChild.textContent = _undoStack[_undoStack.length - 1].label;
+            t.classList.add('on'); clearTimeout(_undoTimer); _undoTimer = setTimeout(undoHide, 10000);
+        }
+        // 확인창이 화면을 멈추는(동기) 삭제 함수들은 앞뒤로 감싼다. 작품 삭제 두 곳은 함수 안에서 직접 부른다
+        Object.entries({
+            deleteExtraFromCal: '외전', deleteExtra: '외전', deleteCoverImage: '표지', resetLibraryFiles: '표지·계약서', deleteCurrentYear: '연도', removeGenre: '장르', deletePenName: '필명',
+            deleteContact: '컨택', deleteSubmission: '투고처', deleteWebtoonSubEntry: '투고 이력', dmbImgDel: '사진', dmbDel: '메모', dgbDelItem: '목표', dgbCardDel: '작품 구상', dgbGroupDel: '칸', pcDel: '줄',
+            quickDeleteWrite: '일정', quickDeleteTask: '일정', deleteSelectedCalBlocks: '일정', bulkDeleteFromHere: '일정', deleteWriteSpan: '기간 일정', deleteWriteSchedule: '일정', deleteTaskSchedule: '일정',
+            wiDeleteScenario: '가상 일정', removeWriteCategory: '분류', removeTaskCategory: '분류', writerClearDayRecord: '기록'
+        }).forEach(([name, label]) => {
+            const f = window[name]; if (typeof f !== 'function') { console.error('되돌리기: 함수 없음', name); return; }
+            window[name] = function (...a) { const u = undoBegin(); const r = f.apply(this, a); undoEnd(u, label); return r; };
+        });
 
         // ══ 이전 글자수 불러오기 → 오늘 첫 칸 [이전] 이월 ══════════
         function writerFindLastNowBefore(storageKey, beforeDate) {

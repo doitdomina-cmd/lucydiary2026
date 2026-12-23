@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'mobile-pwa-';
-const CACHE_NAME = CACHE_PREFIX + 'v3';
+const CACHE_NAME = CACHE_PREFIX + 'v4';
 const SHELL_FILES = ['./', './manifest.json', './icon-256.png'];
 
 self.addEventListener('install', (e) => {

@@ -232,6 +232,16 @@ function catList(kind, cur) {
 function catColor(kind, c) {
   return kind === 'task' ? (TASK_COLORS[c] || (appData.taskColors || {})[c] || '#64748b') : (WRITE_CATEGORY_COLORS[c] || (appData.writeColors || {})[c] || '#94a3b8');
 }
+// 카드 색이 연하면 진한 글씨, 진하면 흰 글씨 (흰 글씨가 잘 안 읽히는 색에서만 바꾼다)
+const _inkCache = {};
+function inkOn(color) {
+  if (_inkCache[color]) return _inkCache[color];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); g.fillStyle = color; g.fillRect(0, 0, 1, 1);
+  const [R, G, B] = Array.from(g.getImageData(0, 0, 1, 1).data).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
+  const white = 1.05 / (.2126 * R + .7152 * G + .0722 * B + .05);
+  return (_inkCache[color] = white < 3 ? '#3F342B' : '#fff');
+}
 const NOWORK = '__nowork__';   // 정산에서 작품을 고르지 않고 만든 카드 (작품명은 customTitle)
 function getGenreColor(name) {
   const g = (appData.genreList || []).find(x => x.name === name);
@@ -497,7 +507,7 @@ function renderCalendar() {
     const items = itemMap[ds] || [];
     const visible = items.slice(0, MAX_CHIPS);
     const extra = items.length - visible.length;
-    const chips = visible.map(it => `<div class="chip" style="background:${it.color}">${escapeHtml(it.title)}</div>`).join('')
+    const chips = visible.map(it => `<div class="chip" style="background:${it.color};color:${inkOn(it.color)}">${escapeHtml(it.title)}</div>`).join('')
       + (extra > 0 ? `<div class="chip-more">+${extra}</div>` : '');
     const cls = ['cal-cell'];
     if (faded) cls.push('faded');

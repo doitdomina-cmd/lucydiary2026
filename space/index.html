@@ -3828,7 +3828,7 @@ function phHash(str){
   h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
   return 4294967296*(2097151&h2)+(h1>>>0);
 }
-function phIsData(v){ return typeof v==='string' && v.length>256 && v.indexOf('data:image/')===0 && v.indexOf('#fs:')<0; }
+function phIsData(v){ return typeof v==='string' && v.length>256 && (v.indexOf('data:image/')===0 || v.indexOf('data:application/pdf')===0) && v.indexOf('#fs:')<0; }
 function phIsPH(v){ return typeof v==='string' && v.length<256 && v.indexOf('data:image/gif')===0 && v.indexOf('#fs:')>0; }
 // 사진 하나의 번호(내용으로 정함 → 같은 사진은 한 번만 보관). 처음 보는 사진은 이 기기 보관소(IndexedDB)에도 넣는다
 function phReg(d){
@@ -4543,7 +4543,12 @@ function closeMo(){
   document.getElementById('mo').classList.remove('open');
   window._condReportId=null; // 다음에 열 때 항상 기본정보 탭부터 시작
 }
-function moOut(e){if(e.target===document.getElementById('mo'))closeMo();}
+function moOut(e){
+  var mo=document.getElementById('mo');if(e.target!==mo)return;
+  // 건강 입력창: 쓰던 내용이 있으면 바깥을 눌러도 바로 닫지 않음
+  if(mo.querySelector('.mo-hbtns')&&[].some.call(mo.querySelectorAll('#mo-b input:not([type=hidden]):not([type=file]),#mo-b textarea'),function(x){return !x.readOnly&&x.value!==x.defaultValue;})&&!confirm('저장하지 않은 내용이 있어요. 닫을까요?'))return;
+  closeMo();
+}
 // 창 안에서 누르고(글자 끌어 선택 등) 바깥 어두운 곳에서 떼면 '바깥 클릭'으로 처리돼 창이 닫히던 것 막기:
 // 누른 곳과 뗀 곳이 다르고, 누른 곳이 클릭된 요소 안쪽이면 그 클릭은 무시
 (function(){var down=null;
@@ -7910,7 +7915,7 @@ function pjRoyaltyTx(m){
 function pjMetricCur(m){
   if(m.source==='royalty')return Math.round(pjRoyaltyTx(m).reduce(function(a,t){return a+(Number(t.amount)||0);},0)/10000);
   if(m.source==='savings')return (S.savings&&S.savings.current||0)/10000;
-  if(m.source==='weight'){var ib=((S.health&&S.health.inbody)||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});var l=ib[ib.length-1];return l?Number(l.weight):null;}
+  if(m.source==='weight'){var ib=((S.health&&S.health.inbody)||[]).filter(function(x){return x.weight;}).sort(function(a,b){return a.date.localeCompare(b.date);});var l=ib[ib.length-1];return l?Number(l.weight):null;}
   var e=(m.entries||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});return e.length?Number(e[e.length-1].val):(m.start!=null?Number(m.start):null);
 }
 function pjMetricSeries(m){
@@ -10340,19 +10345,19 @@ function renderHealth(){
       html+='<div class="cond-grid" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px">';
       conds.forEach(function(c,ci){
         var cp=c.color?{bg:c.color.bg,text:c.color.text}:condPalette[ci%condPalette.length];
-        var allScheds=(H.schedules||[]).filter(s=>s.conditionId===c.id&&!s.done&&dLeft(s.date)>=0).sort((a,b)=>a.date.localeCompare(b.date));
+        var allScheds=(H.schedules||[]).filter(s=>hsForCond(s,c.id)&&!s.done&&dLeft(s.date)>=0).sort((a,b)=>a.date.localeCompare(b.date));
         var nearest=allScheds[0];
         var ddBadge='';
         if(nearest){
           var dd=dLeft(nearest.date);
           var uc=dd<=7?'var(--red)':dd<=30?'var(--accent)':cp.text;
-          ddBadge='<div style="position:absolute;top:6px;right:6px;font-size:0.73em;font-weight:800;color:'+uc+';background:rgba(255,255,255,.8);padding:1px 5px;border-radius:99px;line-height:1.5">D-'+dd+'</div>';
+          ddBadge='<div style="position:absolute;top:6px;right:6px;font-size:0.73em;font-weight:800;color:'+uc+';background:rgba(255,255,255,.8);padding:1px 5px;border-radius:99px;line-height:1.5">'+hsDday(dd)+'</div>';
         }
         var recCount=(H.records||[]).filter(function(r){return r.conditionIds&&r.conditionIds.indexOf(c.id)!==-1;}).length;
         html+='<div class="cond-card" draggable="true" data-cid="'+c.id+'" ondragstart="condCardDragStart(event)" ondragend="condCardDragEnd(event)" ondragover="condCardDragOver(event)" ondragleave="condCardDragLeave(event)" ondrop="condCardDrop(event)" onclick="openCondReport(\''+c.id+'\')" title="클릭하면 상세 보고서를 볼 수 있어요 · 드래그해서 순서 변경" style="--cc:'+cp.text+';--cb:'+cp.bg+';position:relative;cursor:grab;aspect-ratio:1;border-radius:8px;background:'+cp.bg+';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 6px;text-align:center;transition:transform .15s,box-shadow .15s" onmouseenter="this.style.transform=\'translateY(-2px)\';this.style.boxShadow=\'0 6px 14px rgba(0,0,0,.1)\'" onmouseleave="this.style.transform=\'translateY(0)\';this.style.boxShadow=\'none\'">'+
           ddBadge+
-          '<div class="cond-card-title" style="font-size:1.35em;font-weight:700;color:'+cp.text+';line-height:1.3;word-break:keep-all">'+c.name+'</div>'+
-          (c.category?'<div class="cond-card-cat" style="font-size:0.76em;font-weight:600;color:'+cp.text+';opacity:.75;background:rgba(255,255,255,.55);padding:1px 7px;border-radius:99px">'+c.category+'</div>':'')+
+          '<div class="cond-card-title" style="font-size:1.35em;font-weight:700;color:'+cp.text+';line-height:1.3;word-break:keep-all">'+esc(c.name)+'</div>'+
+          (c.category?'<div class="cond-card-cat" style="font-size:0.76em;font-weight:600;color:'+cp.text+';opacity:.75;background:rgba(255,255,255,.55);padding:1px 7px;border-radius:99px">'+esc(c.category)+'</div>':'')+
           (recCount?'<div class="cond-card-rec" style="font-size:0.73em;color:'+cp.text+';opacity:.65"><span class="cz-hide">📋 </span>기록 '+recCount+'건</div>':'')+
         '</div>';
       });
@@ -10385,13 +10390,13 @@ function renderHealth(){
             '<div style="font-size:1.25em;font-weight:800;color:var(--text);line-height:1.1">'+f.day+'</div>'+
           '</div>'+
           '<div class="sched-mid" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">'+
-            '<span class="sched-tt" style="font-size:1.05em;font-weight:700;color:var(--accent);line-height:1.35;word-break:keep-all;overflow-wrap:anywhere">'+s.title+'</span>'+
+            '<span class="sched-tt" style="font-size:1.05em;font-weight:700;color:var(--accent);line-height:1.35;word-break:keep-all;overflow-wrap:anywhere">'+esc(s.title)+'</span>'+
             ((s.hospital||condName)?'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">'+
-            (s.hospital?'<span style="font-size:0.99em;color:var(--t2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+s.hospital+'</span>':'')+
-            (condName?'<span style="font-size:0.84em;font-weight:600;padding:2px 8px;border-radius:6px;background:'+(condColor?condColor.bg:'var(--al)')+';color:'+(condColor?condColor.text:'var(--accent)')+';flex-shrink:0">'+condName+'</span>':'')+
+            (s.hospital?'<span style="font-size:0.99em;color:var(--t2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(s.hospital)+'</span>':'')+
+            (condName?'<span style="font-size:0.84em;font-weight:600;padding:2px 8px;border-radius:6px;background:'+(condColor?condColor.bg:'var(--al)')+';color:'+(condColor?condColor.text:'var(--accent)')+';flex-shrink:0">'+esc(condName)+'</span>':'')+
             '</div>':'')+
           '</div>'+
-          '<div style="font-family:var(--mono);font-size:1.3em;font-weight:800;color:'+uc+';flex-shrink:0;line-height:1">D-'+dd+'</div>'+
+          '<div style="font-family:var(--mono);font-size:1.3em;font-weight:800;color:'+uc+';flex-shrink:0;line-height:1">'+hsDday(dd)+'</div>'+
           '<div class="sched-hover-btns" style="display:flex;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s">'+
             '<button class="bi" onclick="editHealthSched(\''+s.id+'\')" style="font-size:0.94em" title="수정">✎</button>'+
             '<button class="bi" onclick="delHealthSched(\''+s.id+'\')" style="font-size:0.94em;color:var(--red)" title="삭제">✕</button>'+
@@ -10418,7 +10423,7 @@ function renderHealth(){
         html+='<div id="'+rid+'" style="padding:10px 0;border-bottom:1px solid var(--border)">'+
           '<div style="display:flex;align-items:center;gap:10px">'+
             dateBadgeHtml(r.date)+
-            '<span style="font-size:1.05em;font-weight:700;color:var(--text);flex:1">'+titleText+(r.hospital?' <span style="font-weight:400;color:var(--t2);font-size:0.99em">· '+r.hospital+'</span>':'')+'</span>'+
+            '<span style="font-size:1.05em;font-weight:700;color:var(--text);flex:1">'+esc(titleText)+(r.hospital?' <span style="font-weight:400;color:var(--t2);font-size:0.99em">· '+esc(r.hospital)+'</span>':'')+'</span>'+
           '</div>'+
           '<div style="padding:10px 0 2px 34px">'+hrRecFieldsHtml(r)+'</div>'+
         '</div>';
@@ -10434,8 +10439,8 @@ function renderHealth(){
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
       memos.slice(0,4).forEach(function(memo){
         html+='<div style="background:var(--s2);border-radius:8px;padding:10px 12px">'+
-          '<div style="font-size:0.94em;font-weight:600;margin-bottom:4px">'+memo.title+'</div>'+
-          '<div style="font-size:0.91em;color:var(--t3);white-space:pre-wrap;line-height:1.4">'+memo.content+'</div>'+
+          '<div style="font-size:0.94em;font-weight:600;margin-bottom:4px">'+esc(memo.title)+'</div>'+
+          '<div style="font-size:0.91em;color:var(--t3);white-space:pre-wrap;line-height:1.4">'+esc(memo.content)+'</div>'+
         '</div>';
       });
       html+='</div></div>';
@@ -10464,11 +10469,11 @@ function renderHealth(){
           '<div style="font-size:1.25em;font-weight:800;color:'+(muted?'var(--t3)':'var(--text)')+';line-height:1.1">'+f.day+'</div>'+
         '</div>'+
         '<div style="flex:1;min-width:0">'+
-          '<div style="font-size:1.05em;font-weight:600;color:'+titleColor+'">'+s.title+'</div>'+
+          '<div style="font-size:1.05em;font-weight:600;color:'+titleColor+'">'+esc(s.title)+'</div>'+
           '<div style="font-size:0.94em;color:'+tagColor+';margin-top:3px;display:flex;flex-wrap:wrap;gap:5px">'+
-            (s.hospital?'<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+s.hospital+'</span>':'')+
-            (condName?'<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+condName+'</span>':'')+
-            (s.memo?'<span>'+s.memo+'</span>':'')+
+            (s.hospital?'<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+esc(s.hospital)+'</span>':'')+
+            (condName?'<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+esc(condName)+'</span>':'')+
+            (s.memo?'<span>'+esc(s.memo)+'</span>':'')+
           '</div>'+
         '</div>'+
         '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">'+
@@ -10511,7 +10516,7 @@ function renderHealth(){
       doneList.forEach(function(s){
         html+='<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);opacity:0.6">'+
           '<div style="font-size:0.99em;color:var(--t3);flex-shrink:0">'+s.date.slice(5).replace('-','/')+'</div>'+
-          '<div style="flex:1;font-size:1.05em;text-decoration:line-through;color:var(--t3)">'+s.title+'</div>'+
+          '<div style="flex:1;font-size:1.05em;text-decoration:line-through;color:var(--t3)">'+esc(s.title)+'</div>'+
           '<button class="bi" onclick="delHealthSched(\''+s.id+'\')" style="font-size:0.91em;color:var(--t3)">✕</button>'+
         '</div>';
       });
@@ -10601,7 +10606,7 @@ function renderHealth(){
           var hitW=iW/(vals.length>1?vals.length-1:1);
           var hx=Math.max(PL, cx-hitW/2);
           hitRects+='<rect x="'+hx+'" y="'+PT+'" width="'+hitW+'" height="'+iH+'" fill="transparent" '+
-            'onmouseenter="ibTT(this,\''+svgId+'\','+cx+','+cy+',\''+v.date.slice(5).replace('-','/')+'\',' +v.val+',\''+m.unit+'\')" '+
+            'onmouseenter="ibTT(this,\''+svgId+'\','+cx+','+cy+',\''+v.date.slice(5).replace('-','/')+'\',' +v.val+',\''+esc(m.unit)+'\')" '+
             'onmouseleave="ibTTH(\''+svgId+'\')"/>';
         });
         // 크로스헤어
@@ -10612,7 +10617,7 @@ function renderHealth(){
             '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px">'+
               '<span style="font-size:0.96em;font-weight:600;color:var(--t3)">'+m.label+'</span>'+
               '<span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.val+'</span>'+
-              '<span style="font-size:0.94em;color:var(--t3)">'+m.unit+'</span>'+
+              '<span style="font-size:0.94em;color:var(--t3)">'+esc(m.unit)+'</span>'+
             '</div>'+
             '<svg id="'+svgId+'" viewBox="0 0 '+W+' '+H_+'" style="width:100%;max-width:'+W+'px;overflow:visible;cursor:crosshair">'+
               defs+gridLines+polyline+dots+xLabels+crosshair+hitRects+tooltipEl+
@@ -10653,7 +10658,7 @@ function renderHealth(){
             (r.bmi?'<span style="color:var(--text);font-weight:700">BMI '+r.bmi+'</span>':''),
           ].filter(Boolean).join('<span style="color:var(--border);margin:0 4px">·</span>');
           return '<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid var(--border)">'+
-            '<span style="font-size:0.91em;color:var(--t3);flex-shrink:0;margin-right:10px">'+r.date.slice(5).replace('-','/')+(r.timing?' '+r.timing:'')+'</span>'+
+            '<span style="font-size:0.91em;color:var(--t3);flex-shrink:0;margin-right:10px">'+r.date.slice(5).replace('-','/')+(r.timing?' '+esc(r.timing):'')+'</span>'+
             '<span style="font-size:0.96em;display:flex;align-items:center;flex-wrap:wrap;gap:2px">'+vals+'</span>'+
             '<span style="display:flex;gap:2px;flex-shrink:0;margin-left:8px">'+
               '<button class="bi" onclick="event.stopPropagation();editInbody(\''+r.id+'\')" style="font-size:0.88em;padding:1px 4px">✎</button>'+
@@ -10704,12 +10709,12 @@ function renderHealth(){
             '</div>'+
             '<div style="flex:1;min-width:0">'+
               '<div style="font-size:1.05em;font-weight:600">'+hrTitleHtml(r)+'</div>'+
-              ((r.conditionIds&&r.conditionIds.length)?'<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">'+r.conditionIds.map(function(cid){var cc=(S.health.conditions||[]).find(function(x){return x.id===cid;});if(!cc)return'';var ccp=cc.color?{bg:cc.color.bg,text:cc.color.text}:{bg:'var(--s3)',text:'var(--t2)'};return '<span onclick="event.stopPropagation();openCondReport(\''+cc.id+'\')" style="cursor:pointer;font-size:0.82em;font-weight:700;padding:1px 8px;border-radius:99px;background:'+ccp.bg+';color:'+ccp.text+'">'+cc.name+'</span>';}).join('')+'</div>':'')+
+              ((r.conditionIds&&r.conditionIds.length)?'<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">'+r.conditionIds.map(function(cid){var cc=(S.health.conditions||[]).find(function(x){return x.id===cid;});if(!cc)return'';var ccp=cc.color?{bg:cc.color.bg,text:cc.color.text}:{bg:'var(--s3)',text:'var(--t2)'};return '<span onclick="event.stopPropagation();openCondReport(\''+cc.id+'\')" style="cursor:pointer;font-size:0.82em;font-weight:700;padding:1px 8px;border-radius:99px;background:'+ccp.bg+';color:'+ccp.text+'">'+esc(cc.name)+'</span>';}).join('')+'</div>':'')+
               hrRecFieldsHtml(r)+
               ((r.files&&r.files.length)?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">'+
                 r.files.map(function(f,fi){
                   if(f.type&&f.type.startsWith('image/')) return '<img src="'+f.data+'" onclick="openHealthFile(\''+r.id+'\','+fi+')" style="width:60px;height:60px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid var(--border)">';
-                  return '<a href="'+f.data+'" download="'+f.name+'" style="display:flex;align-items:center;gap:4px;font-size:0.94em;color:var(--accent);padding:4px 8px;border:1px solid var(--border);border-radius:6px;text-decoration:none">📄 '+f.name+'</a>';
+                  return '<a href="'+f.data+'" download="'+esc(f.name)+'" style="display:flex;align-items:center;gap:4px;font-size:0.94em;color:var(--accent);padding:4px 8px;border:1px solid var(--border);border-radius:6px;text-decoration:none">📄 '+esc(f.name)+'</a>';
                 }).join('')+'</div>':'')+
             '</div>'+
             '<div class="hov-btns" style="display:flex;gap:4px;flex-shrink:0">'+
@@ -10743,7 +10748,7 @@ function renderHealth(){
       var unassigned=recs.filter(function(r){return !r.conditionIds||r.conditionIds.length===0;});
       if(unassigned.length)groups.push({name:'병명 없음',color:{bg:'var(--s2)',text:'var(--t3)'},recs:unassigned});
       groups.forEach(function(g){
-        var label='<span style="font-size:0.94em;font-weight:700;padding:2px 10px;border-radius:99px;background:'+g.color.bg+';color:'+g.color.text+'">'+g.name+' · '+g.recs.length+'건</span>';
+        var label='<span style="font-size:0.94em;font-weight:700;padding:2px 10px;border-radius:99px;background:'+g.color.bg+';color:'+g.color.text+'">'+esc(g.name)+' · '+g.recs.length+'건</span>';
         html+=hrGroupBoxHtml(label,g.recs);
       });
     } else {
@@ -10816,7 +10821,7 @@ function renderHealth(){
                 'onmouseenter="var b=this.querySelector(\'.spb\');if(b)b.style.opacity=\'1\';var t=this.querySelector(\'.sp-tip\');if(t)t.style.opacity=\'1\'" '+
                 'onmouseleave="var b=this.querySelector(\'.spb\');if(b)b.style.opacity=\'0\';var t=this.querySelector(\'.sp-tip\');if(t)t.style.opacity=\'0\'">'+
                 '<span style="width:7px;height:7px;border-radius:50%;background:'+p.dot+';flex-shrink:0;display:inline-block"></span>'+
-                '<span>'+it.name+' '+it.count+'알</span>'+
+                '<span>'+esc(it.name)+' '+it.count+'알</span>'+
                 '<span class="spb" style="display:inline-flex;align-items:center;gap:2px;opacity:0;transition:opacity .12s;margin-left:1px">'+
                   '<button onclick="event.stopPropagation();openSuppEditModal(\''+slot.key+'\',\''+it.id+'\')" '+
                     'style="background:none;border:none;cursor:pointer;color:'+p.color+';font-size:0.99em;padding:0;line-height:1;opacity:.75" title="수정">✎</button>'+
@@ -10826,7 +10831,7 @@ function renderHealth(){
                 (it.effect
                   ? '<div class="sp-tip" style="position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);'+
                     'background:rgba(40,40,40,.88);color:#fff;font-size:0.84em;padding:4px 9px;border-radius:6px;'+
-                    'white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;z-index:30">'+it.effect+'</div>'
+                    'white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;z-index:30">'+esc(it.effect)+'</div>'
                   : '')+
               '</div>';
             }).join(''))+
@@ -10847,13 +10852,13 @@ function renderHealth(){
       memos.forEach(function(memo){
         html+='<div class="card" style="margin-bottom:0;padding:12px 14px">'+
           '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:6px">'+
-            '<div style="font-size:0.99em;font-weight:600;color:var(--text)">'+memo.title+'</div>'+
+            '<div style="font-size:0.99em;font-weight:600;color:var(--text)">'+esc(memo.title)+'</div>'+
             '<div style="display:flex;gap:2px;flex-shrink:0">'+
               '<button class="bi" onclick="openHealthMemoModal(\''+memo.id+'\')" style="font-size:0.91em">✎</button>'+
               '<button class="bi" onclick="delHealthMemo(\''+memo.id+'\')" style="font-size:0.91em;color:var(--red)">✕</button>'+
             '</div>'+
           '</div>'+
-          '<div style="font-size:0.96em;color:var(--t2);white-space:pre-wrap;line-height:1.5">'+memo.content+'</div>'+
+          '<div style="font-size:0.96em;color:var(--t2);white-space:pre-wrap;line-height:1.5">'+esc(memo.content)+'</div>'+
         '</div>';
       });
       html+='</div>';
@@ -11243,7 +11248,7 @@ function suppDrop(e,toSlot,el){
   save();render();
 }
 function delSupp(slotKey,id){
-  if(!S.health||!S.health.supplements||!S.health.supplements[slotKey])return;
+  if(!S.health||!S.health.supplements||!S.health.supplements[slotKey]||!confirm('이 항목을 삭제할까요?'))return;
   S.health.supplements[slotKey]=S.health.supplements[slotKey].filter(x=>x.id!==id);
   save();render();
 }
@@ -11267,7 +11272,7 @@ function openInbodyModal(id){
           return '<button type="button" class="btn '+(sel?'bp':'bg')+' bsm" id="ib-t-'+t+'" onclick="selectIbTiming(\''+t+'\')" style="flex:1">'+t+'</button>';
         }).join('')+
       '</div>'+
-      '<input type="hidden" id="ib-timing" value="'+(r.timing||'')+'">'+
+      '<input type="hidden" id="ib-timing" value="'+esc(r.timing||'')+'">'+
     '</div>'+
     '<div class="fg" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
       '<div><label class="fl">체중 (kg)</label><input type="number" class="inp" id="ib-w" step="0.1" value="'+(r.weight||'')+'" oninput="calcBmi()"></div>'+
@@ -11280,7 +11285,7 @@ function openInbodyModal(id){
     '<div class="fg"><label class="fl">BMI <span style="font-size:0.82em;color:var(--t3)">자동 계산</span></label>'+
       '<input type="number" class="inp" id="ib-b" step="0.01" value="'+(r.bmi||'')+'" readonly style="background:var(--s2);color:var(--t2)">'+
     '</div>'+
-    '<div class="fg"><label class="fl">메모 (선택)</label><input class="inp" id="ib-n" value="'+(r.note||'')+'"></div>',
+    '<div class="fg"><label class="fl">메모 (선택)</label><input class="inp" id="ib-n" value="'+esc(r.note||'')+'"></div>',
     '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="saveInbody('+(id?'\''+id+'\'':'null')+')">저장</button>'
   );
   setTimeout(calcBmi, 80);
@@ -11290,7 +11295,7 @@ function calcBmi(){
   var wEl=document.getElementById('ib-w'), hEl=document.getElementById('ib-h'), bEl=document.getElementById('ib-b');
   if(!wEl||!hEl||!bEl) return;
   var w=parseFloat(wEl.value), h=parseFloat(hEl.value);
-  if(w>0&&h>0) bEl.value=(w/((h/100)*(h/100))).toFixed(1);
+  bEl.value=w>0&&h>0?(w/((h/100)*(h/100))).toFixed(1):'';
 }
 
 function selectIbTiming(t){
@@ -11355,7 +11360,7 @@ function ibTTH(svgId){
   if(cr)cr.style.display='none';
 }
 function delInbody(id){
-  if(!S.health||!S.health.inbody) return;
+  if(!S.health||!S.health.inbody||!confirm('이 인바디 기록을 삭제할까요?')) return;
   S.health.inbody=S.health.inbody.filter(x=>x.id!==id);
   save();render();
 }
@@ -11370,16 +11375,16 @@ function openHealthSchedModal(id){
     '<div class="fg"><label class="fl">연관 건강 상태 (선택)</label>'+
     '<select class="inp sel" id="hs-cid">'+
     '<option value="">-- 선택 안 함 --</option>'+
-    conds.map(function(c){return '<option value="'+c.id+'"'+(s.conditionId===c.id?' selected':'')+'>'+c.name+'</option>';}).join('')+
+    conds.map(function(c){return '<option value="'+c.id+'"'+(s.conditionId===c.id?' selected':'')+'>'+esc(c.name)+'</option>';}).join('')+
     '</select></div>':'';
   openHealthMo((id?'검진 예정 수정':'검진 예정 추가'),
-    '<div class="fg"><label class="fl">검진 이름</label><input class="inp" id="hs-t" value="'+(s.title||'')+'"></div>'+
+    '<div class="fg"><label class="fl">검진 이름</label><input class="inp" id="hs-t" value="'+esc(s.title||'')+'"></div>'+
     '<div class="fg" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
       '<div><label class="fl">예정일</label><input type="date" class="inp" id="hs-d" value="'+(s.date||todStr())+'"></div>'+
-      '<div><label class="fl">병원</label><input class="inp" id="hs-hosp" value="'+(s.hospital||'')+'"></div>'+
+      '<div><label class="fl">병원</label><input class="inp" id="hs-hosp" value="'+esc(s.hospital||'')+'"></div>'+
     '</div>'+
     condSelect+
-    '<div class="fg"><label class="fl">메모</label><input class="inp" id="hs-m" value="'+(s.memo||'')+'"></div>',
+    '<div class="fg"><label class="fl">메모</label><input class="inp" id="hs-m" value="'+esc(s.memo||'')+'"></div>',
     '<button class="btn bg bsm" onclick="closeMo()">취소</button><button class="btn bp bsm" onclick="saveHealthSched('+(id?'\''+id+'\'':'null')+')">저장</button>'
   );
 }
@@ -11394,7 +11399,7 @@ function saveHealthSched(id){
   if(!S.health) S.health={schedules:[],records:[],memo:'',inbody:[],tab:'summary',conditions:[],memos:[],height:''};
   if(id){
     const s=S.health.schedules.find(x=>x.id===id);
-    if(s){s.title=t;s.date=d;s.memo=m;s.hospital=hosp;s.conditionId=cid;}
+    if(s){s.title=t;s.date=d;s.memo=m;s.hospital=hosp;s.conditionId=cid;var r0=!s.done&&hrOfSched(id);if(r0)r0.nextApptDate=d;}   // 기록의 '다음 예약' 날짜도 같이
   } else {
     S.health.schedules.push({id:gid(),title:t,date:d,memo:m,hospital:hosp,conditionId:cid,done:false});
   }
@@ -11403,7 +11408,12 @@ function saveHealthSched(id){
 function editHealthSched(id){openHealthSchedModal(id);}
 function completeHealthSched(id){if(!S.health)return;const s=S.health.schedules.find(x=>x.id===id);if(s){s.done=true;save();render();}}
 function toggleHealthSchedDone(id){if(!S.health)return;const s=S.health.schedules.find(x=>x.id===id);if(s){s.done=!s.done;save();render();}}
-function delHealthSched(id){if(!S.health)return;S.health.schedules=S.health.schedules.filter(x=>x.id!==id);save();render();}
+function delHealthSched(id){
+  if(!S.health)return;
+  var s=(S.health.schedules||[]).find(x=>x.id===id);if(!s||!confirm("'"+s.title+"' 일정을 삭제할까요?"))return;
+  var r=hrOfSched(id);if(r){r.nextApptSchedId=null;if(!s.done){r.nextApptDate='';r.nextApptNote='';}}   // 기록에 남은 '다음 예약'도 비움
+  S.health.schedules=S.health.schedules.filter(x=>x.id!==id);save();render();
+}
 
 // ── 건강 상태 관리 ──
 function openCondModal(id){
@@ -11442,17 +11452,17 @@ function openCondModal(id){
     '</div>'+
   '</div>';
   openHealthMo((id?'건강 상태 수정':'건강 상태 추가'),
-    '<div class="fg"><label class="fl">병명 / 상태</label><input class="inp" id="co-n" value="'+(c.name||'')+'"></div>'+
+    '<div class="fg"><label class="fl">병명 / 상태</label><input class="inp" id="co-n" value="'+esc(c.name||'')+'"></div>'+
     '<div class="fg" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">'+
       '<div><label class="fl">관련 과 / 분류</label>'+
         '<select class="inp sel" id="co-cat" onchange="toggleCondCustomCat(this.value)">'+cats.map(function(ct){return '<option'+(!isCustomCat&&c.category===ct?' selected':'')+'>'+ct+'</option>';}).join('')+'<option value="__custom__"'+(isCustomCat?' selected':'')+'>직접 입력</option></select>'+
-        '<input class="inp" id="co-cat-custom" placeholder="분류를 입력하세요" value="'+(isCustomCat?c.category:'')+'" style="margin-top:6px;display:'+(isCustomCat?'block':'none')+'">'+
+        '<input class="inp" id="co-cat-custom" placeholder="분류를 입력하세요" value="'+esc(isCustomCat?c.category:'')+'" style="margin-top:6px;display:'+(isCustomCat?'block':'none')+'">'+
       '</div>'+
       '<div><label class="fl">최초 발병일</label><input type="date" class="inp" id="co-onset" value="'+(c.onsetDate||'')+'"></div>'+
       '<div><label class="fl">진단일</label><input type="date" class="inp" id="co-date" value="'+(c.diagDate||'')+'"></div>'+
     '</div>'+
     paletteHtml+
-    '<div class="fg"><label class="fl">메모</label><textarea class="ta" id="co-note" rows="2">'+(c.note||'')+'</textarea></div>',
+    '<div class="fg"><label class="fl">메모</label><textarea class="ta" id="co-note" rows="2">'+esc(c.note||'')+'</textarea></div>',
     '<button class="btn bg bsm" onclick="closeMo()">취소</button><button class="btn bp bsm" onclick="saveCond('+(id?'\''+id+'\'':'null')+')">저장</button>'
   );
 }
@@ -11485,7 +11495,12 @@ function delCond(id){
   if(!S.health||!S.health.conditions) return;
   S.health.conditions=S.health.conditions.filter(x=>x.id!==id);
   (S.health.records||[]).forEach(function(r){if(r.conditionIds)r.conditionIds=r.conditionIds.filter(function(x){return x!==id;});});
+  (S.health.schedules||[]).forEach(function(s){if(s.conditionId===id)s.conditionId='';});
   save();render();
+}
+function delCondAsk(id){
+  var c=(S.health.conditions||[]).find(x=>x.id===id);
+  if(c&&confirm("'"+c.name+"'을(를) 삭제할까요?\n검진 기록과 일정은 남고, 병명 표시만 빠져요.")){delCond(id);closeMo();}
 }
 // ── 건강 상태 관리 카드 드래그 앤 드롭 순서 변경 ──
 var _condDragId=null;
@@ -11520,7 +11535,7 @@ function openCondReport(id){
   ];
   var ci=(S.health.conditions||[]).indexOf(c);
   var cp=c.color?{bg:c.color.bg,text:c.color.text}:condPalette[ci%condPalette.length];
-  var allScheds=(S.health.schedules||[]).filter(function(s){return s.conditionId===c.id;}).sort(function(a,b){return a.date.localeCompare(b.date);});
+  var allScheds=(S.health.schedules||[]).filter(function(s){return hsForCond(s,c.id);}).sort(function(a,b){return a.date.localeCompare(b.date);});
   var upcoming=allScheds.filter(function(s){return !s.done&&dLeft(s.date)>=0;});
   var linkedRecs=(S.health.records||[]).filter(function(r){return r.conditionIds&&r.conditionIds.indexOf(c.id)!==-1;});
 
@@ -11538,7 +11553,7 @@ function openCondReport(id){
       '<div style="flex:1;min-width:0;padding:10px 14px"><div style="font-size:0.8em;font-weight:700;color:var(--t3);letter-spacing:.03em;margin-bottom:4px">진단일</div><div style="font-size:1.05em;font-weight:600;color:'+(c.diagDate?'var(--text)':'var(--t3)')+'">'+(c.diagDate||'미입력')+'</div></div>'+
     '</div>';
     if(c.note){
-      body+='<div style="border-left:3px solid '+cp.text+';background:var(--s2);border-radius:0 10px 10px 0;padding:12px 14px;font-size:1.01em;color:var(--t2);line-height:1.6;white-space:pre-wrap">'+c.note+'</div>';
+      body+='<div style="border-left:3px solid '+cp.text+';background:var(--s2);border-radius:0 10px 10px 0;padding:12px 14px;font-size:1.01em;color:var(--t2);line-height:1.6;white-space:pre-wrap">'+esc(c.note)+'</div>';
     }
     // ── 검진 일정 미리보기 (가장 가까운 일정 1개) ──
     body+='<div style="margin-top:18px"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border2)">'+
@@ -11552,9 +11567,9 @@ function openCondReport(id){
       var nuc=ndd<=7?'var(--red)':ndd<=30?'var(--accent)':'var(--t2)';
       body+='<div style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:0.99em">'+
         '<span style="color:var(--t3);flex-shrink:0">'+ns.date+'</span>'+
-        (ns.hospital?'<span style="color:var(--text);font-weight:700;flex-shrink:0">'+ns.hospital+'</span>':'')+
-        '<span style="flex:1;font-weight:500">'+ns.title+'</span>'+
-        '<span style="color:'+nuc+';font-weight:700;flex-shrink:0">D-'+ndd+'</span>'+
+        (ns.hospital?'<span style="color:var(--text);font-weight:700;flex-shrink:0">'+esc(ns.hospital)+'</span>':'')+
+        '<span style="flex:1;font-weight:500">'+esc(ns.title)+'</span>'+
+        '<span style="color:'+nuc+';font-weight:700;flex-shrink:0">'+hsDday(ndd)+'</span>'+
       '</div>';
     }
     body+='</div>';
@@ -11588,9 +11603,9 @@ function openCondReport(id){
         var uc=dd<=7?'var(--red)':dd<=30?'var(--accent)':'var(--t2)';
         body+='<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.99em">'+
           '<span style="color:var(--t3);flex-shrink:0">'+s.date+'</span>'+
-          '<span style="flex:1;font-weight:500">'+s.title+'</span>'+
-          (s.hospital?'<span style="color:var(--t3);font-size:1.05em">'+s.hospital+'</span>':'')+
-          '<span style="color:'+uc+';font-weight:700;flex-shrink:0">D-'+dd+'</span>'+
+          '<span style="flex:1;font-weight:500">'+esc(s.title)+'</span>'+
+          (s.hospital?'<span style="color:var(--t3);font-size:1.05em">'+esc(s.hospital)+'</span>':'')+
+          '<span style="color:'+uc+';font-weight:700;flex-shrink:0">'+hsDday(dd)+'</span>'+
         '</div>';
       });
     }
@@ -11612,7 +11627,7 @@ function openCondReport(id){
             '<button class="bi" onclick="closeMo();openHealthRecModal(\''+r.id+'\')" style="font-size:0.88em;flex-shrink:0" title="수정">✎</button>'+
           '</div>'+
           hrRecFieldsHtml(r)+
-          (r.files&&r.files.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+r.files.map(function(f,fi){return f.type&&f.type.startsWith('image/')?'<img src="'+f.data+'" onclick="openHealthFile(\''+r.id+'\','+fi+')" style="width:44px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid var(--border)">':'<a href="'+f.data+'" download="'+f.name+'" style="font-size:0.88em;color:var(--accent);padding:3px 7px;border:1px solid var(--border);border-radius:6px;text-decoration:none">📄 '+f.name+'</a>';}).join('')+'</div>':'')+
+          (r.files&&r.files.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+r.files.map(function(f,fi){return f.type&&f.type.startsWith('image/')?'<img src="'+f.data+'" onclick="openHealthFile(\''+r.id+'\','+fi+')" style="width:44px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid var(--border)">':'<a href="'+f.data+'" download="'+esc(f.name)+'" style="font-size:0.88em;color:var(--accent);padding:3px 7px;border:1px solid var(--border);border-radius:6px;text-decoration:none">📄 '+esc(f.name)+'</a>';}).join('')+'</div>':'')+
         '</div>';
       });
     }
@@ -11625,7 +11640,7 @@ function openCondReport(id){
     }).join('')+
   '</div>';
 
-  var footer='<button class="btn bg bsm" style="color:var(--red)" onclick="if(confirm(\''+c.name+'을(를) 삭제할까요?\')){delCond(\''+c.id+'\');closeMo();}">삭제</button>';
+  var footer='<button class="btn bg bsm" style="color:var(--red)" onclick="delCondAsk(\''+c.id+'\')">삭제</button>';
 
   document.getElementById('mo-t').textContent=c.name;
   document.getElementById('mo-b').innerHTML=body;
@@ -11660,7 +11675,7 @@ var HR_LABELS={
 // 검진 기록 제목 표시 (제목이 없으면 연결된 병명으로 대체) + 병원명
 function hrTitleHtml(r){
   var t=r.title||((r.conditionIds&&r.conditionIds.length)?(S.health.conditions||[]).filter(function(c){return r.conditionIds.indexOf(c.id)!==-1;}).map(function(c){return c.name;}).join(', '):'메모');
-  return '<span class="hr-ft">'+t+(r.hospital?' <span style="font-weight:400;color:var(--t2);font-size:0.85em">· '+r.hospital+'</span>':'')+'</span>';
+  return '<span class="hr-ft">'+esc(t)+(r.hospital?' <span style="font-weight:400;color:var(--t2);font-size:0.85em">· '+esc(r.hospital)+'</span>':'')+'</span>';
 }
 function hrRecFieldsHtml(r){
   var out='';
@@ -11671,15 +11686,15 @@ function hrRecFieldsHtml(r){
       if(!r.nextApptDate)return;
       var dd=dLeft(r.nextApptDate);
       var ddTxt=dd<0?'지남':dd===0?'오늘':'D-'+dd;
-      content=r.nextApptDate+(r.nextApptNote?' · '+r.nextApptNote:'')+' <span style="color:var(--t3);font-weight:600">('+ddTxt+')</span>';
+      content=r.nextApptDate+(r.nextApptNote?' · '+esc(r.nextApptNote):'')+' <span style="color:var(--t3);font-weight:600">('+ddTxt+')</span>';
     } else {
       if(!r[k])return;
-      content=r[k];
+      content=esc(r[k]);
     }
     out+='<div style="margin-top:5px"><span style="font-size:0.86em;font-weight:600;color:'+L.c+';background:'+L.bg+';padding:1px 6px;border-radius:4px">'+L.l+'</span><div style="font-size:1.02em;line-height:1.6;color:var(--t2);margin-top:4px;white-space:pre-wrap">'+content+'</div></div>';
   });
   if(!r.abnormal&&!r.normal&&!r.treatment&&!r.action&&!r.nextApptDate&&!r.note&&r.memo){
-    out='<div style="font-size:1.02em;line-height:1.6;color:var(--t3);margin-top:4px;white-space:pre-wrap">'+r.memo+'</div>'+out;
+    out='<div style="font-size:1.02em;line-height:1.6;color:var(--t3);margin-top:4px;white-space:pre-wrap">'+esc(r.memo)+'</div>'+out;
   }
   return '<div class="hr-ft">'+out+hrMetricChipsHtml(r)+'</div>';
 }
@@ -11919,7 +11934,7 @@ function hrMetricChipsHtml(r){
   return '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">'+r.metrics.map(function(m){
     var prev=null;
     all.forEach(function(o){ if(o.id!==r.id&&o.date<r.date&&o.metrics) o.metrics.forEach(function(x){ if(x.name===m.name&&(!prev||o.date>prev.date)) prev={date:o.date,value:x.value}; }); });
-    return '<span style="font-size:0.95em;background:var(--s2);border-radius:99px;padding:2px 9px;color:var(--t2)"><b style="color:var(--text)">'+m.name+'</b> '+hrFmtNum(m.value)+(m.unit||'')+(prev?' <span style="font-size:1.05em">('+hrDeltaHtml(prev.value,m.value,m.unit)+')</span>':'')+'</span>';
+    return '<span style="font-size:0.95em;background:var(--s2);border-radius:99px;padding:2px 9px;color:var(--t2)"><b style="color:var(--text)">'+esc(m.name)+'</b> '+hrFmtNum(m.value)+(m.unit||'')+(prev?' <span style="font-size:1.05em">('+hrDeltaHtml(prev.value,m.value,m.unit)+')</span>':'')+'</span>';
   }).join('')+'</div>';
 }
 function openHealthRecModal(id, presetCondId){
@@ -11940,30 +11955,30 @@ function openHealthRecModal(id, presetCondId){
         var on=window._hrCondIds.indexOf(c.id)!==-1;
         return '<div data-cid="'+c.id+'" data-bg="'+cp.bg+'" data-text="'+cp.text+'" onclick="toggleRecCond(this)" style="cursor:pointer;user-select:none;padding:5px 12px;border-radius:99px;font-size:0.82em;font-weight:600;transition:all .12s;'+
           (on?('background:'+cp.bg+';color:'+cp.text+';border:1.5px solid '+cp.text+'55'):'background:var(--s2);color:var(--t3);border:1.5px solid transparent')+
-        '">'+c.name+'</div>';
+        '">'+esc(c.name)+'</div>';
       }).join('')+
       '</div>'
     : '<div style="font-size:0.8em;color:var(--t3)">등록된 병명이 없어요. 건강 요약에서 먼저 추가해보세요.</div>';
   window._hrEditId=id||null;
   openHealthMo((id?'검진 기록 수정':'검진 기록 추가'),
     ('<div class="fg" style="background:var(--s2);border-radius:10px;padding:10px"><label class="fl">📋 한 번에 붙여넣기'+(id?' <span style="font-weight:400;color:var(--t3)">· 붙이면 아래 칸이 이 내용으로 바뀌어요</span>':'')+'</label><textarea class="ta" id="hr-paste" rows="4" placeholder="진료 내용을 통째로 붙여넣고 [칸 채우기]를 누르세요. ⚠️ 이상 소견 · ✅ 정상 · 처치 · 조치 · 메모 머리말이 있으면 칸마다 나눠 넣고, 수치(3.8mm, Hb 13.9 등)는 따로 뽑아 줘요."></textarea><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><button type="button" class="btn bp bsm" onclick="hrApplyPaste()">칸 채우기</button><span id="hr-paste-msg" style="font-size:0.72em;color:var(--t3)"></span></div></div>')+
-    '<div class="fg"><label class="fl">이름</label><input class="inp" id="hr-t" placeholder="예: 종합 건강검진, 항문외과 진료" value="'+(r.title||'')+'"></div>'+
+    '<div class="fg"><label class="fl">이름</label><input class="inp" id="hr-t" placeholder="예: 종합 건강검진, 항문외과 진료" value="'+esc(r.title||'')+'"></div>'+
     '<div class="fg"><label class="fl">날짜</label><input type="date" class="inp" id="hr-d" value="'+(r.date||todStr())+'"></div>'+
-    '<div class="fg"><label class="fl">병원</label><input class="inp" id="hr-hospital" placeholder="예: 웰니스 병원" value="'+(r.hospital||'')+'"></div>'+
+    '<div class="fg"><label class="fl">병원</label><input class="inp" id="hr-hospital" placeholder="예: 웰니스 병원" value="'+esc(r.hospital||'')+'"></div>'+
     '<div class="fg"><label class="fl">관련 병명 <span style="color:var(--red)">(필수)</span></label>'+condChipsHtml+'</div>'+
-    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.abnormal.c+'">'+HR_LABELS.abnormal.l+'</label><textarea class="ta" id="hr-abnormal" rows="3" placeholder="">'+(r.abnormal||r.memo||'')+'</textarea></div>'+
-    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.normal.c+'">'+HR_LABELS.normal.l+'</label><textarea class="ta" id="hr-normal" rows="2" placeholder="">'+(r.normal||'')+'</textarea></div>'+
-    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.treatment.c+'">'+HR_LABELS.treatment.l+'</label><textarea class="ta" id="hr-treatment" rows="2" placeholder="">'+(r.treatment||'')+'</textarea></div>'+
-    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.action.c+'">'+HR_LABELS.action.l+'</label><textarea class="ta" id="hr-action" rows="2" placeholder="">'+(r.action||'')+'</textarea></div>'+
+    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.abnormal.c+'">'+HR_LABELS.abnormal.l+'</label><textarea class="ta" id="hr-abnormal" rows="3" placeholder="">'+esc(r.abnormal||r.memo||'')+'</textarea></div>'+
+    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.normal.c+'">'+HR_LABELS.normal.l+'</label><textarea class="ta" id="hr-normal" rows="2" placeholder="">'+esc(r.normal||'')+'</textarea></div>'+
+    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.treatment.c+'">'+HR_LABELS.treatment.l+'</label><textarea class="ta" id="hr-treatment" rows="2" placeholder="">'+esc(r.treatment||'')+'</textarea></div>'+
+    '<div class="fg"><label class="fl" style="color:'+HR_LABELS.action.c+'">'+HR_LABELS.action.l+'</label><textarea class="ta" id="hr-action" rows="2" placeholder="">'+esc(r.action||'')+'</textarea></div>'+
     '<div class="fg"><label class="fl" style="color:'+HR_LABELS.nextAppt.c+'">'+HR_LABELS.nextAppt.l+'</label>'+
       '<div style="display:flex;gap:6px">'+
         '<input type="date" class="inp" id="hr-nextappt-date" style="flex:1" value="'+(r.nextApptDate||'')+'">'+
-        '<input class="inp" id="hr-nextappt-note" style="flex:1.4" placeholder="메모 (선택)" value="'+(r.nextApptNote||'')+'">'+
+        '<input class="inp" id="hr-nextappt-note" style="flex:1.4" placeholder="메모 (선택)" value="'+esc(r.nextApptNote||'')+'">'+
       '</div>'+
       '<div style="font-size:0.72em;color:var(--t3);margin-top:4px">날짜를 입력하면 저장 시 검진 일정에 자동으로 추가·동기화돼요</div>'+
     '</div>'+
-    '<div class="fg"><label class="fl">'+HR_LABELS.note.l+'</label><textarea class="ta" id="hr-note" rows="2" placeholder="">'+(r.note||'')+'</textarea></div>'+
-    '<div class="fg"><label class="fl">📈 수치 (추이로 모여요)</label><textarea class="ta" id="hr-metrics" rows="3" placeholder="한 줄에 하나: 자궁내막: 3.8 mm">'+hrMetricsToText(r.metrics)+'</textarea><div style="font-size:0.72em;color:var(--t3);margin-top:4px">‘이름: 값 단위’ 형식. 다음 검진에서 같은 이름으로 적으면 변화가 이어서 보여요</div></div>'+
+    '<div class="fg"><label class="fl">'+HR_LABELS.note.l+'</label><textarea class="ta" id="hr-note" rows="2" placeholder="">'+esc(r.note||'')+'</textarea></div>'+
+    '<div class="fg"><label class="fl">📈 수치 (추이로 모여요)</label><textarea class="ta" id="hr-metrics" rows="3" placeholder="한 줄에 하나: 자궁내막: 3.8 mm">'+esc(hrMetricsToText(r.metrics))+'</textarea><div style="font-size:0.72em;color:var(--t3);margin-top:4px">‘이름: 값 단위’ 형식. 다음 검진에서 같은 이름으로 적으면 변화가 이어서 보여요</div></div>'+
     '<div class="fg"><label class="fl">파일 첨부 (이미지/PDF)</label>'+
       '<label class="btn bg bsm" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px">📎 파일 선택<input type="file" id="hr-f" multiple accept="image/*,.pdf" style="display:none" onchange="previewHealthFiles(this)"></label>'+
       '<div id="hr-preview" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div></div>',
@@ -11974,7 +11989,7 @@ function openHealthRecModal(id, presetCondId){
     setTimeout(function(){
       var prev=document.getElementById('hr-preview');if(!prev)return;
       prev.innerHTML=r.files.map(function(f,i){
-        return '<div style="position:relative">'+(f.type&&f.type.startsWith('image/')?'<img src="'+f.data+'" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">':'<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:0.78em">📄 '+f.name+'</div>')+'<button onclick="removeHrFile('+i+')" style="position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:9px;cursor:pointer;padding:0">✕</button></div>';
+        return '<div style="position:relative">'+(f.type&&f.type.startsWith('image/')?'<img src="'+f.data+'" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">':'<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:0.78em">📄 '+esc(f.name)+'</div>')+'<button onclick="removeHrFile('+i+')" style="position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:9px;cursor:pointer;padding:0">✕</button></div>';
       }).join('');
     },100);
   }
@@ -12008,9 +12023,11 @@ function compressImage(file, maxW, maxH, quality){
 function previewHealthFiles(input){
   var files=Array.from(input.files);
   // 병렬 압축 후 순서 유지
+  if(files.some(function(f){return !/^image\//.test(f.type)&&f.size>4.4*1024*1024;})) alert('4.4MB가 넘는 PDF는 이 기기에만 저장돼요. 다른 기기에서도 보려면 용량을 줄여 주세요.');
   Promise.all(files.map(function(file){
     return compressImage(file, 1200, 1200, 0.72);
   })).then(function(results){
+    if(results.some(function(r){return !r;})) alert('열 수 없는 사진이 있어 빼고 첨부했어요. (아이폰 HEIC 사진은 JPG로 바꿔 주세요)');
     window._hrFiles=window._hrFiles||[];
     results.forEach(function(r){if(r) window._hrFiles.push(r);});
     refreshHrPreview();
@@ -12023,7 +12040,7 @@ function refreshHrPreview(){
     return '<div style="position:relative">'+
       (f.type&&f.type.startsWith('image/')?
         '<img src="'+f.data+'" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">':
-        '<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:0.78em">📄 '+f.name+'</div>')+
+        '<div style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:0.78em">📄 '+esc(f.name)+'</div>')+
       '<button onclick="removeHrFile('+i+')" style="position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:9px;cursor:pointer;padding:0">✕</button>'+
     '</div>';
   }).join('');
@@ -12046,25 +12063,36 @@ function toggleRecCond(el){
     el.style.background='var(--s2)';el.style.color='var(--t3)';el.style.border='1.5px solid transparent';
   }
 }
-// 검진 기록의 "다음 예약" 날짜를 검진 일정(S.health.schedules)에 자동으로 추가·동기화
-function syncNextApptSchedule(rec){
+// 검진 기록의 "다음 예약" ↔ 검진 일정. was = 수정하기 전의 기록 (새 기록이면 없음)
+// 일정 쪽에서 따로 바꾼 이름·병원·병명이나 완료 표시는 건드리지 않고, 기록에서 바뀐 것만 따라가게 한다
+function hrApptTitle(r){ return (r.title||'진료')+' 다음 예약'+(r.nextApptNote?' · '+r.nextApptNote:''); }
+function syncNextApptSchedule(rec,was){
   if(!S.health.schedules) S.health.schedules=[];
-  if(rec.nextApptDate){
-    var schedTitle=(rec.title||'진료')+' 다음 예약'+(rec.nextApptNote?' · '+rec.nextApptNote:'');
-    var cid=(rec.conditionIds&&rec.conditionIds[0])||'';
-    var s=rec.nextApptSchedId?S.health.schedules.find(function(x){return x.id===rec.nextApptSchedId;}):null;
-    if(s){
-      s.title=schedTitle;s.date=rec.nextApptDate;s.conditionId=cid;s.done=false;
-    } else {
-      var ns={id:gid(),title:schedTitle,date:rec.nextApptDate,memo:'',hospital:'',conditionId:cid,done:false,fromRecordId:rec.id};
-      S.health.schedules.push(ns);
-      rec.nextApptSchedId=ns.id;
-    }
-  } else if(rec.nextApptSchedId){
-    S.health.schedules=S.health.schedules.filter(function(x){return x.id!==rec.nextApptSchedId;});
+  var s=rec.nextApptSchedId?S.health.schedules.find(function(x){return x.id===rec.nextApptSchedId;}):null, cid0=function(r){return (r.conditionIds&&r.conditionIds[0])||'';};
+  if(!rec.nextApptDate){
+    if(s&&!s.done) S.health.schedules=S.health.schedules.filter(function(x){return x!==s;});
     rec.nextApptSchedId=null;
+    return;
+  }
+  if(s&&!s.done){
+    s.date=rec.nextApptDate;
+    if(!was||s.title===hrApptTitle(was)) s.title=hrApptTitle(rec);
+    if(!s.hospital||(was&&s.hospital===was.hospital)) s.hospital=rec.hospital||'';
+    if(!s.conditionId||(was&&s.conditionId===cid0(was))) s.conditionId=cid0(rec);
+  } else if(!was||was.nextApptDate!==rec.nextApptDate){   // 처음 잡았거나, 다녀온 뒤 날짜를 새로 잡음
+    var ns={id:gid(),title:hrApptTitle(rec),date:rec.nextApptDate,memo:'',hospital:rec.hospital||'',conditionId:cid0(rec),done:false,fromRecordId:rec.id};
+    S.health.schedules.push(ns);
+    rec.nextApptSchedId=ns.id;
   }
 }
+function hrOfSched(id){ return ((S.health&&S.health.records)||[]).find(function(r){return r.nextApptSchedId===id;}); }
+// 이 일정이 그 병명의 것인지 (기록에서 온 일정은 그 기록에 고른 병명 모두)
+function hsForCond(s,cid){
+  if(s.conditionId===cid) return true;
+  var r=s.fromRecordId&&((S.health&&S.health.records)||[]).find(function(x){return x.id===s.fromRecordId&&x.nextApptSchedId===s.id;});
+  return !!(r&&r.conditionIds&&r.conditionIds.indexOf(cid)!==-1);
+}
+function hsDday(dd){ return dd<0?'지남':dd===0?'오늘':'D-'+dd; }
 function saveHealthRec(id){
   const t=document.getElementById('hr-t').value.trim();
   const d=document.getElementById('hr-d').value;
@@ -12089,17 +12117,19 @@ function saveHealthRec(id){
   }
   const metrics=hrMetricsFromText((document.getElementById('hr-metrics')||{}).value);
   const entry={id:id||gid(),title:t,date:d,hospital,abnormal,normal,treatment,action,nextApptDate,nextApptNote,note,files,conditionIds,metrics};
-  var recRef;
-  if(id){const r=S.health.records.find(x=>x.id===id);if(r){Object.assign(r,entry);recRef=r;}}
+  var recRef,was=null;
+  if(id){const r=S.health.records.find(x=>x.id===id);if(r){was=Object.assign({},r);Object.assign(r,entry);recRef=r;}}
   else {S.health.records.push(entry);recRef=entry;}
-  if(recRef) syncNextApptSchedule(recRef);
+  if(recRef) syncNextApptSchedule(recRef,was);
   window._hrFiles=[];window._hrCondIds=[];window._hrEditId=null;save();closeMo();render();
 }
 function editHealthRec(id){openHealthRecModal(id);}
 function delHealthRec(id){
   if(!S.health)return;
-  var rec=(S.health.records||[]).find(function(x){return x.id===id;});
-  if(rec&&rec.nextApptSchedId){S.health.schedules=(S.health.schedules||[]).filter(function(x){return x.id!==rec.nextApptSchedId;});}
+  var rec=(S.health.records||[]).find(function(x){return x.id===id;});if(!rec)return;
+  var ap=rec.nextApptSchedId&&(S.health.schedules||[]).find(function(x){return x.id===rec.nextApptSchedId&&!x.done;});
+  if(!confirm("'"+(rec.title||'검진')+"' ("+rec.date+") 기록을 삭제할까요?"+(ap?'\n이 기록에서 잡은 다음 예약('+ap.date+')도 함께 지워져요.':'')))return;
+  if(ap)S.health.schedules=S.health.schedules.filter(function(x){return x!==ap;});
   S.health.records=S.health.records.filter(x=>x.id!==id);
   save();render();
 }
@@ -12115,8 +12145,8 @@ function openHealthMemoModal(id){
   if(!S.health.memos) S.health.memos=[];
   const m=id?S.health.memos.find(x=>x.id===id):{};
   openHealthMo((id?'메모 수정':'건강 메모 추가'),
-    '<div class="fg"><label class="fl">제목</label><input class="inp" id="hm-t" value="'+(m.title||'')+'"></div>'+
-    '<div class="fg"><label class="fl">내용</label><textarea class="ta" id="hm-c" rows="5" style="resize:vertical">'+(m.content||'')+'</textarea></div>',
+    '<div class="fg"><label class="fl">제목</label><input class="inp" id="hm-t" value="'+esc(m.title||'')+'"></div>'+
+    '<div class="fg"><label class="fl">내용</label><textarea class="ta" id="hm-c" rows="5" style="resize:vertical">'+esc(m.content||'')+'</textarea></div>',
     '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="saveHealthMemoCard('+(id?'\''+id+'\'':'null')+')">저장</button>'
   );
 }
@@ -12134,7 +12164,7 @@ function saveHealthMemoCard(id){
   save();closeMo();render();
 }
 function delHealthMemo(id){
-  if(!S.health||!S.health.memos) return;
+  if(!S.health||!S.health.memos||!confirm('이 메모를 삭제할까요?')) return;
   S.health.memos=S.health.memos.filter(x=>x.id!==id);
   save();render();
 }

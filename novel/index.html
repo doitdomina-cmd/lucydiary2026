@@ -298,6 +298,7 @@ body.pane-resizing.gut-row, body.pane-resizing.gut-row * { cursor: row-resize !i
 .crumb { flex: none; font-size: 11px; color: var(--muted); padding: 3px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
 .crumb .lock-badge { color: #c58b00; }
 .ed-wrap { flex: 1; overflow-y: auto; min-height: 0; position: relative; }
+.pos-mark { position: absolute; width: 2px; border-radius: 2px; background: #EC6A93; pointer-events: none; animation: twBlink2 1.05s steps(1) infinite; }
 .manuscript { max-width: calc(var(--ed-width, 720px) * var(--ed-zoom, 1)); margin: 0 auto; min-height: 100%; outline: none; padding: 20px 28px var(--ed-bottom, 45vh);
     font-family: var(--ed-font, 'Nanum Myeongjo', serif); font-size: calc(var(--ed-size, 16px) * var(--ed-zoom, 1)); line-height: var(--ed-lh, 1.8); text-align: var(--ed-align, justify); line-break: strict; text-justify: inter-character;
     white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); }
@@ -2874,7 +2875,7 @@ function touch(it) {
     it.rev = Math.max(Date.now(), (it.rev || 0) + 1);
     it.by = tabId;
     items[it.id] = it;
-    if (it.id === 'layout') saveView();
+    if (it.id === 'layout') { saveView(); if (!posArmed && it.workId && it.works?.[it.workId] && !$('.home')) { const d = posActive(); if (d && posItem()?.doc !== d) posNote(d, null); } }
     dirty.add(it.id);
     localDirty.add(it.id);
     scheduleSave();
@@ -5042,20 +5043,127 @@ document.addEventListener('selectionchange', () => {
         savePref();
     }, 500);
 });
-function focusManuscript(ed) {
+
+/* 마지막으로 보던 자리: 작품마다 하나(lastpos), 모든 기기가 함께 씀
+   - doc = 마지막에 보던 문서, docs[문서] = {p: 몇 번째 문단, q: 문단 안 글자, o: 전체 글자, t: 때}
+   - 이 기기에서 직접 누르거나 치거나 굴린 뒤에만 적음 (자리를 되돌리다가 다른 기기의 자리를 덮어쓰지 않게)
+   - 작품을 열거나 다른 창에 있다가 돌아온 뒤 아직 아무것도 안 건드렸으면, 늦게 도착한 자리도 따라감 */
+let posArmed = '', posUser = false, posPend = null, posTimer = 0, posCapTimer = 0, posGoTimer = 0;
+const posItem = (wid = curWorkId()) => items['pos_' + wid];
+const posDev = x => String(x || '').split('.')[0];
+const posActive = () => { const W = WL(); return W.panes[W.activeEditor]?.active || null; };
+const posEd = () => $(`.epane[data-pane="${WL().activeEditor}"] .ed-wrap[data-scroll] .manuscript`);
+function posOf(ed, node, at) {
+    let blk = null, p = -1, q = 0; const r = document.createRange();
+    r.selectNodeContents(ed); r.setEnd(node, at); const o = r.toString().length;
+    if (node === ed) blk = ed.children[Math.min(at, ed.children.length - 1)] || null;
+    else { blk = node; while (blk && blk.parentNode !== ed) blk = blk.parentNode; }
+    if (blk && blk.nodeType === 1) { p = [...ed.children].indexOf(blk); if (node !== ed) { r.selectNodeContents(blk); r.setEnd(node, at); q = r.toString().length; } }
+    return { p, q, o };
+}
+// 지금 보고 있는 자리: 커서가 화면 안에 있으면 커서, 굴려서 다른 데를 보고 있으면 화면 가운데쯤의 문단
+function posCapture() {
+    clearTimeout(posCapTimer);
+    if (!posUser || $('.home')) return;
+    const ed = posEd(), wrap = ed && ed.closest('.ed-wrap'); if (!ed || !wrap.clientHeight) return;
+    const wr = wrap.getBoundingClientRect(), sel = getSelection();
+    let at = null;
+    if (sel.rangeCount && sel.focusNode && ed.contains(sel.focusNode)) {
+        const r = document.createRange(); r.setStart(sel.focusNode, sel.focusOffset);
+        const n = sel.focusNode.nodeType === 1 ? (sel.focusNode === ed ? ed.children[Math.min(sel.focusOffset, ed.children.length - 1)] : sel.focusNode) : sel.focusNode.parentElement;
+        const c = r.getClientRects()[0] || (n && n.getBoundingClientRect());
+        if (c && c.bottom > wr.top && c.top < wr.bottom) at = posOf(ed, sel.focusNode, sel.focusOffset);
+    }
+    if (!at) {
+        const y = wr.top + wrap.clientHeight * 0.4, bs = [...ed.children].filter(b => b.offsetHeight), b = bs.find(x => x.getBoundingClientRect().bottom > y) || bs[bs.length - 1];
+        if (!b) return;
+        at = posOf(ed, b, 0);
+    }
+    posNote(ed.dataset.id, at);
+}
+function posNote(doc, at) {
+    if (posPend && (posPend.doc !== doc || posPend.wid !== curWorkId())) posFlush();
+    const P = posItem(), old = P && P.docs && P.docs[doc];
+    if (!posPend && P && P.doc === doc && posDev(P.by) === clientId && (!at || (old && old.p === at.p && old.q === at.q && old.o === at.o))) return;
+    posPend = { wid: curWorkId(), doc, at: at || (posPend && posPend.at) || null };
+    clearTimeout(posTimer); posTimer = setTimeout(posFlush, 2500);
+}
+function posFlush() {
+    clearTimeout(posTimer);
+    const x = posPend; posPend = null; if (!x || !get(x.wid)) return;
+    const P = posItem(x.wid) || { id: 'pos_' + x.wid, kind: 'lastpos', workId: x.wid, title: '', docs: {} };
+    P.docs ||= {}; P.doc = x.doc;
+    if (x.at) P.docs[x.doc] = { ...x.at, t: Date.now() };
+    const ks = Object.keys(P.docs); if (ks.length > 300) ks.sort((a, b) => (P.docs[a].t || 0) - (P.docs[b].t || 0)).slice(0, ks.length - 300).forEach(k => delete P.docs[k]);
+    touch(P);
+}
+// 두 기기의 기록을 합침: 문서마다 더 나중 자리
+function posMerge(a, b) {
+    const m = { ...(a.docs || {}) };
+    Object.entries(b.docs || {}).forEach(([k, v]) => { if (!m[k] || (v.t || 0) > (m[k].t || 0)) m[k] = v; });
+    a.docs = m; b.docs = { ...m };
+}
+// 작품을 열 때: 마지막에 보던 문서를 열고 그 자리로 (다른 기기에서 보던 문서면 이 기기의 배치는 그대로 두고 문서만 바꿈)
+function posGo() {
+    if ($('.home') || document.querySelector('.modal-bg')) return;
+    const P = posItem(), far = P && posDev(P.by) !== clientId;
+    if (far && openable(get(P.doc))) {
+        let redraw = false;
+        if (posActive() !== P.doc) {
+            setWL(W => {
+                const ps = W.panes.slice(0, W.editorN);
+                let i = ps.findIndex(p => p.active === P.doc); if (i < 0) i = ps.findIndex(p => p.tabs.includes(P.doc)); if (i < 0) i = W.activeEditor;
+                const p = W.panes[i];
+                if (p.single) p.tabs = [P.doc]; else if (!p.tabs.includes(P.doc)) p.tabs.push(P.doc);
+                p.active = P.doc; W.activeEditor = i;
+            });
+            redraw = true;
+        }
+        if (isPhone() && pref.mtab !== 'editor') { pref.mtab = 'editor'; savePref(); redraw = true; }
+        if (redraw) renderAll();
+    }
+    // 폰은 키보드가 갑자기 뜨지 않게 커서 대신 깜빡이는 표시만
+    const put = () => focusManuscript(posEd(), isPhone());
+    put(); clearTimeout(posGoTimer); posGoTimer = setTimeout(() => { if (posArmed && !$('.home')) put(); }, 450); // 글꼴·사진이 늦게 떠서 밀린 만큼 한 번 더
+}
+function posArm(how) { posFlush(); posUser = false; posArmed = how; clearTimeout(posCapTimer); }
+let posInT = 0;
+function posIncoming() { // 다른 기기의 자리나 글이 막 도착함
+    if (!posArmed || $('.home')) return;
+    const P = posItem(); if (posArmed === 'back' && (!P || posDev(P.by) === clientId)) return;
+    clearTimeout(posInT); posInT = setTimeout(() => { if (posArmed) posGo(); }, 60);
+}
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ty => document.addEventListener(ty, e => {
+    const inEd = !!(e.target.closest && e.target.closest('.ed-wrap[data-scroll]'));
+    if (posUser && !inEd && ty === 'pointerdown') posCapture();
+    posArmed = ''; if (inEd) posUser = true;
+    if (ty !== 'wheel') $('.pos-mark')?.remove();
+}, { capture: true, passive: true }));
+document.addEventListener('selectionchange', () => { if (posUser) { clearTimeout(posCapTimer); posCapTimer = setTimeout(posCapture, 500); } });
+document.addEventListener('scroll', e => { if (posUser && e.target.matches && e.target.matches('.ed-wrap[data-scroll]')) { clearTimeout(posCapTimer); posCapTimer = setTimeout(posCapture, 500); } }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('.home')) { posArm('back'); posIncoming(); } });
+
+function focusManuscript(ed, mark) {
     if (!ed) return;
-    ed.focus({ preventScroll: true });
-    let off = (pref.caret || {})[ed.dataset.id];
+    if (!mark) ed.focus({ preventScroll: true });
+    const id = ed.dataset.id, at = (posPend && posPend.doc === id && posPend.at) || posItem()?.docs?.[id];
+    let off = at ? at.o : (pref.caret || {})[id];
     if (off == null) return;
-    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n, acc = 0, node = null, at = 0;
-    while ((n = w.nextNode())) { const len = n.data.length; if (acc + len >= off) { node = n; at = off - acc; break; } acc += len; }
+    // 문단 번호까지 맞으면 그 문단에 (빈 줄에 있던 커서가 윗문단 끝으로 가지 않게)
+    let root = ed; const blk = at && ed.children[at.p];
+    if (blk) { const t = document.createRange(); t.setStart(ed, 0); t.setEnd(ed, [...ed.childNodes].indexOf(blk)); if (blk.textContent.length >= at.q && t.toString().length + at.q === at.o) { root = blk; off = at.q; } }
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n, acc = 0, node = null, k = 0;
+    while ((n = w.nextNode())) { const len = n.data.length; if (acc + len >= off) { node = n; k = off - acc; break; } acc += len; }
     const r = document.createRange();
-    if (node) { r.setStart(node, Math.max(0, Math.min(at, node.data.length))); } else { r.selectNodeContents(ed); r.collapse(false); } // 글이 줄었으면 맨 끝
+    if (node) { r.setStart(node, Math.max(0, Math.min(k, node.data.length))); } else if (root !== ed) { r.setStart(root, 0); } else { r.selectNodeContents(ed); r.collapse(false); } // 글이 줄었으면 맨 끝
     r.collapse(true);
-    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    if (!mark) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
     // 커서가 화면 가운데쯤 보이게 스크롤
-    const wrap = ed.closest('.ed-wrap'); const rc = (r.getClientRects()[0]) || (node && node.parentElement ? node.parentElement.getBoundingClientRect() : null);
-    if (wrap && rc) wrap.scrollTop += rc.top - wrap.getBoundingClientRect().top - wrap.clientHeight * 0.4;
+    const wrap = ed.closest('.ed-wrap'); const rc = (r.getClientRects()[0]) || (node && node.parentElement ? node.parentElement.getBoundingClientRect() : root !== ed ? root.getBoundingClientRect() : null);
+    if (!wrap || !rc) return;
+    const wr = wrap.getBoundingClientRect(), y = rc.top - wr.top + wrap.scrollTop, x = rc.left - wr.left + (root !== ed && !node ? parseFloat(getComputedStyle(root).textIndent) || 0 : 0);
+    wrap.scrollTop = y - wrap.clientHeight * 0.4;
+    if (mark) { $('.pos-mark')?.remove(); const m = document.createElement('i'); m.className = 'pos-mark'; m.style.cssText = `left:${x}px;top:${y}px;height:${Math.min(rc.height, 34)}px`; wrap.appendChild(m); }
 }
 function openDoc(id, how = 'auto') {
     const it = get(id); if (!it) return;
@@ -5770,7 +5878,7 @@ async function newWork() {
     renderAll();
     toast('작품 기획부터 채워 보세요. 로그라인·장르·줄거리·등장인물을 적는 곳이에요.');
 }
-function switchWork(id) { layout().workId = id; touch(layout()); renderAll(); }
+function switchWork(id) { posArm('open'); layout().workId = id; touch(layout()); renderAll(); setTimeout(posGo, 60); }
 
 const TYPO_AL = [['justify', 'align-justify', '양쪽'], ['left', 'align-left', '왼쪽'], ['center', 'align-center', '가운데'], ['right', 'align-right', '오른쪽']];
 // 원고 글자 · 문단 모양 입력칸 (팝업과 설정 '원고' 탭이 같이 씀)
@@ -5843,8 +5951,8 @@ $$('.resizer').forEach(r => r.addEventListener('pointerdown', e => {
    ===================================================================== */
 function setBadge(text, kind) { const b = $('#sync-badge'); b.textContent = text; b.className = 'sync-badge ' + (kind || ''); }
 const pendingRemote = new Map();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveLocal(); flushCloud(); } });
-window.addEventListener('pagehide', () => { saveLocal(); try { flushCloud(); } catch (e) {} });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { posCapture(); posFlush(); saveLocal(); flushCloud(); } });
+window.addEventListener('pagehide', () => { posCapture(); posFlush(); saveLocal(); try { flushCloud(); } catch (e) {} });
 document.addEventListener('freeze', () => { saveLocal(); try { flushCloud(); } catch (e) {} });
 window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderHeader, 150); });
 
@@ -8338,6 +8446,7 @@ function receiveItemRaw(r) {
     const local = items[r.id];
     if (!local) { items[r.id] = r; seenRev[r.id] = r.rev; return true; }
     if (r.rev === local.rev) { seenRev[r.id] = r.rev; return false; }
+    if (r.kind === 'lastpos') { posMerge(local, r); if (r.rev > local.rev) { items[r.id] = r; seenRev[r.id] = r.rev; if (r.workId === curWorkId()) posIncoming(); } return false; } // 자리만 바뀐 건 다시 그리지 않음
     if (r.kind !== 'episode') {
         if (r.rev < local.rev) return false;
         if (holdFor(r.id)) { pendingRemote.set(r.id, r); return false; }
@@ -8383,6 +8492,7 @@ function flushPendingRemote() {
     if (changed) refreshAfterRemote();
 }
 function refreshAfterRemote() {
+    posIncoming();
     const el = document.activeElement;
     if (!editingId()) { renderAll(); return; }
     $$('[data-id][data-field]').forEach(f => {
@@ -11120,7 +11230,7 @@ async function cloudStart(user) {
     if (prevUid !== user.uid) {
         // 이 계정으로 처음 동기화: 이 기기에 있던 원고를 모두 올림
         // 단, 처음 열 때 만든 예시 작품을 손대지 않았으면 클라우드 원고를 먼저 받아 보고 정함
-        if (untouchedSeed()) { cloud.pendingSeed = true; pref.seed.ids.forEach(id => dirty.delete(id)); Object.values(items).forEach(it => { if (it.kind === 'sbview' || it.kind === 'plview') dirty.delete(it.id); }); dirty.delete('layout'); if (items.layout) items.layout.rev = 0; }
+        if (untouchedSeed()) { cloud.pendingSeed = true; pref.seed.ids.forEach(id => dirty.delete(id)); Object.values(items).forEach(it => { if (it.kind === 'sbview' || it.kind === 'plview' || it.kind === 'lastpos') dirty.delete(it.id); }); dirty.delete('layout'); if (items.layout) items.layout.rev = 0; }
         else Object.keys(items).forEach(id => dirty.add(id));
         if (useIDB) { await store.setKV('cloud-uid', user.uid); await store.setKV('cloud-since', 0); }
     }
@@ -11151,7 +11261,7 @@ async function cloudStart(user) {
 // 예시 작품(첫 실행 때 자동으로 만든 것)을 손대지 않았는지
 function untouchedSeed() {
     const sd = pref.seed; if (!sd || !Array.isArray(sd.ids)) return false;
-    return Object.values(items).every(it => ['layout', 'settings', 'stats'].includes(it.id) || it.kind === 'sessday' || (it.kind === 'freenote' && !(it.body || '').trim()) || it.kind === 'sbview' || (sd.ids.includes(it.id) && (it.rev || 0) <= sd.at));
+    return Object.values(items).every(it => ['layout', 'settings', 'stats'].includes(it.id) || it.kind === 'sessday' || (it.kind === 'freenote' && !(it.body || '').trim()) || it.kind === 'sbview' || it.kind === 'lastpos' || (sd.ids.includes(it.id) && (it.rev || 0) <= sd.at));
 }
 // 첫 동기화에서 클라우드 원고를 받은 뒤: 클라우드에 작품이 있으면 예시 작품은 버리고, 없으면 예시 작품을 올림
 function settleSeed() {
@@ -11160,7 +11270,7 @@ function settleSeed() {
     const real = works().filter(w => !ids.has(w.id));
     if (real.length) {
         ids.forEach(id => { const it = items[id]; if (it && !dirty.has(id)) { it.deleted = true; localDirty.add(id); } });
-        Object.values(items).forEach(it => { if ((it.kind === 'sbview' || it.kind === 'plview') && ids.has(it.workId)) { it.deleted = true; dirty.delete(it.id); localDirty.add(it.id); } });
+        Object.values(items).forEach(it => { if ((it.kind === 'sbview' || it.kind === 'plview' || it.kind === 'lastpos') && ids.has(it.workId)) { it.deleted = true; dirty.delete(it.id); localDirty.add(it.id); } });
         if (!get(curWorkId())) { layout().workId = real[0].id; touch(layout()); }
     } else Object.keys(items).forEach(id => dirty.add(id));
     delete pref.seed; savePref();
@@ -12071,6 +12181,7 @@ function refreshLeads() {
 }
 let leadTimer = null;
 function openHome() {
+    posCapture(); posFlush();
     let h = $('.home');
     if (!h) {
         h = document.createElement('div'); h.className = 'home';
@@ -12450,11 +12561,11 @@ async function homeClick(e) {
     if (t.classList.contains('wcard')) enterWork(t.dataset.work);
 }
 function enterWork(id) {
+    posArm('open');
     closeHome();
     layout().workId = id; touch(layout());
     renderAll();
-    // 컴퓨터에서는 마지막에 쓰던 자리에서 바로 커서가 깜빡이게 (폰은 키보드가 갑자기 뜨지 않게 건너뜀)
-    if (!isPhone()) setTimeout(() => focusManuscript($(`.epane[data-pane="${WL().activeEditor}"] .ed-wrap[data-scroll] .manuscript`)), 60);
+    setTimeout(posGo, 60); // 어느 기기에서든 마지막에 보던 자리로
 }
 function workMenu(anchor, w) {
     const g = workGenre(w.id);

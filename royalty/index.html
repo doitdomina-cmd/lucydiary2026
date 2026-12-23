@@ -13996,7 +13996,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         // contactSortMode는 지금 어느 버튼이 눌려있는지 표시용으로만 쓰고, 정렬 로직에는 안 쓴다.
         let contactSortMode = 'date'; // 'date' or 'penName'
         let taskCalDate = new Date();
-        let writeGenreFilter = '전체';
         let taskGenreFilter = '전체';
 
         // 집필/스케줄 카드 설정
@@ -16351,7 +16350,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             if (activeId === 'tab-workmanage') renderWorkManage();
             if (activeId === 'tab-settlements') renderSettlementSchedule();
             if (activeId === 'tab-tax') renderTaxGoalTab();
-            if (activeId === 'tab-write') { renderWriteCalendarFilters(); renderWriteCalendar(); }
+            if (activeId === 'tab-write') { renderWriteCalendar(); }
             if (activeId === 'tab-task') { renderTaskCalendarFilters(); renderTaskCalendar(); }
             if (activeId === 'tab-daily') { if (!writerJumpToDate) writerViewDate = writerToday(); writerJumpToDate = false; writerRenderDaily(); requestAnimationFrame(writerFitDailyTable); setTimeout(writerFitDailyTable, 60); }
             if (activeId === 'tab-monthly') { writerRenderCalendar(); }
@@ -18206,7 +18205,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             return '출간 예정';
         }
         function getDateDisplay(w) {
-            const today = new Date().toISOString().slice(0, 10);
+            const today = localDateStr(new Date());
             if (!w.isPending) {
                 const d = w.publishDate || '';
                 if (d && d > today) {
@@ -19458,7 +19457,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
         // 출간 완료 여부 (출간일이 오늘 이전이고 출간예정 체크가 아닌 경우)
         function isWebtoonPublished(w) {
-            const today = new Date().toISOString().slice(0, 10);
+            const today = localDateStr(new Date());
             return !w.isPending && !!w.publishDate && w.publishDate <= today;
         }
         // 작품 수·권수 집계용 (본편·외전/후속권 각각): 출간일이 지났거나 '완결' 체크했으면 출간한 것으로 센다 (2026-11-29 사용자 요청)
@@ -19612,7 +19611,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         // 게이밍 웹툰 관리 카드 = 퀘스트 길 (계약 → 캐릭터 가이드 → 캐시트 → 1화·콘티 → 런칭). 창 색은 원작 장르 색
         function webtoonQuestCardHTML(w) {
             const info = webtoonManage[w.id] || {};
-            const today = new Date().toISOString().slice(0, 10);
+            const today = localDateStr(new Date());
             const esc = v => escapeHtml(String(v == null ? '' : v));
             const short = d => !d ? '' : (d.slice(0, 4) === today.slice(0, 4) ? d.slice(5) : d.slice(2));
             const href = u => u ? (u.startsWith('http') ? u : 'https://' + u) : '';
@@ -20503,7 +20502,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         function workManageDateDisplayHTML(w) {
             // '출간 예정 보기'에서 본편은 이미 나왔고 외전·후속권이 나올 예정이면 → 그 외전의 출간일을 보여준다
             if (workManageViewFilter === 'upcoming' && isWebtoonPublished(w)) {
-                const today = new Date().toISOString().slice(0, 10);
+                const today = localDateStr(new Date());
                 const nx = (w.extras || []).filter(e => e.publishDate && e.publishDate > today).sort((a, b) => a.publishDate.localeCompare(b.publishDate))[0];
                 if (nx) return `<span style="color:#ec4899;font-weight:500;">${escapeHtml(nx.name || '외전')} ${nx.publishDate}</span>`;
                 const pd = (w.extras || []).filter(e => !isWebtoonPublished(e) && !(e.publishDate > today)).sort((a, b) => (a.pendingMonth || '9999').localeCompare(b.pendingMonth || '9999'))[0];
@@ -20575,7 +20574,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         // 게이밍 작품 관리 카드 = 퀘스트 길 (계약 → 표지 제안서 → 완고 입고 → 출간, 지금 할 단계는 노랑)
         function workQuestCardHTML(w) {
             const info = workManage[w.id] || {};
-            const today = new Date().toISOString().slice(0, 10);
+            const today = localDateStr(new Date());
             const esc = v => escapeHtml(String(v == null ? '' : v));
             const short = d => !d ? '' : (d.slice(0, 4) === today.slice(0, 4) ? d.slice(5) : d.slice(2));
             const published = isWebtoonPublished(w);
@@ -20765,7 +20764,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             filtered = sortWorkManageWorks(filtered);
             if (workManageViewFilter === 'upcoming' && workManageSortMode !== 'genre') {
                 // 본편은 이미 나온 작품은 '다음 외전 출간일' 기준으로 끼워 넣는다
-                const today = new Date().toISOString().slice(0, 10);
+                const today = localDateStr(new Date());
                 const key = w => {
                     if (!isWebtoonPublished(w)) return sortKeyDate(w);
                     const next = (w.extras || []).map(e => e.publishDate && e.publishDate > today ? e.publishDate : (e.isPending && e.pendingMonth ?e.pendingMonth + '-01' : '')).filter(Boolean).sort()[0];
@@ -21506,8 +21505,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         function sortContactsInPlace(mode) {
             if (mode === 'date') {
                 contacts.sort((a,b) => {
-                    const aDate = a.contactDate || (a.createdAt ? new Date(a.createdAt).toISOString().slice(0,10) : '');
-                    const bDate = b.contactDate || (b.createdAt ? new Date(b.createdAt).toISOString().slice(0,10) : '');
+                    const aDate = a.contactDate || (a.createdAt ? localDateStr(new Date(a.createdAt)) : '');
+                    const bDate = b.contactDate || (b.createdAt ? localDateStr(new Date(b.createdAt)) : '');
                     return bDate.localeCompare(aDate); // 최신순
                 });
             } else if (mode === 'penName') {
@@ -21522,7 +21521,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
         // 새 컨택은 맨 뒤에 붙이지 않고, 지금 정렬 기준(날짜순/필명순)에 맞는 자리에 끼워 넣는다 — 다른 카드 순서(드래그로 바꾼 것 포함)는 그대로
         function contactInsertInPlace(item) {
-            const dateOf = c => c.contactDate || (c.createdAt ? new Date(c.createdAt).toISOString().slice(0, 10) : '');
+            const dateOf = c => c.contactDate || (c.createdAt ? localDateStr(new Date(c.createdAt)) : '');
             const cmp = contactSortMode === 'penName'
                 ? (a, b) => (a.penName || 'ㅎ').localeCompare(b.penName || 'ㅎ', 'ko') || ((b.stars || 0) - (a.stars || 0)) || (a.publisher || '').localeCompare(b.publisher || '', 'ko')
                 : (a, b) => dateOf(b).localeCompare(dateOf(a));
@@ -21588,7 +21587,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         <div class="flex-1 h-px bg-slate-200"></div>
                     </div>`;
                 }
-                const showDate = c.contactDate || (c.createdAt ? new Date(c.createdAt).toISOString().slice(0,10) : '');
+                const showDate = c.contactDate || (c.createdAt ? localDateStr(new Date(c.createdAt)) : '');
                 const dateStr = showDate ? showDate.replace(/^\d{2}(\d{2})-/, '$1-') : '';
                 const statusColors = { '대기': 'bg-slate-100 text-slate-500', '추후 연락': 'bg-amber-100 text-amber-700', '진행': 'bg-blue-100 text-blue-600', '계약': 'bg-emerald-100 text-emerald-600', '거절': 'bg-rose-50 text-rose-400' };
                 const statusBadge = c.status ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded ${statusColors[c.status]||'bg-slate-100 text-slate-500'}">${c.status}</span>` : '';
@@ -22551,7 +22550,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             document.getElementById('wsub-modal-title').textContent = entryId ? '투고 이력 수정' : '투고 이력 추가';
             const sortedSubs = [...submissions].sort((a, b) => (a.studio || '').localeCompare(b.studio || '', 'ko'));
             populateWsubStudioDropdown(sortedSubs, entry?.studio || '');
-            const todayStr = new Date().toISOString().slice(0, 10);
+            const todayStr = localDateStr(new Date());
             document.getElementById('wsub-date').value = entry?.date || todayStr;
             document.getElementById('wsub-accept-date').value = entry?.acceptDate || '';
             document.getElementById('wsub-expected-date').value = entry?.expectedDate || '';
@@ -25615,7 +25614,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const prevMonth2Date = new Date(targetMonthDate.getFullYear(), targetMonthDate.getMonth() - 2, 1);
             const prevMonth2Key = `${prevMonth2Date.getFullYear()}-${String(prevMonth2Date.getMonth() + 1).padStart(2,'0')}`;
             Object.entries(monthlyData).forEach(([mKey, data]) => { const parts = mKey.split('-'); if (parts.length !== 2) return; const y = parseInt(parts[0]), m = parseInt(parts[1]); Object.entries(data).forEach(([wId, val]) => { const w = masterWorks.find(x => x.id === wId); if (w) { const sales = calculateGrossSales(val, w.rate, w); totalProfit += val; totalSales += sales; genreStats[w.genre] = (genreStats[w.genre] || 0) + val; workStats[wId] = (workStats[wId] || 0) + (Number(val)||0); if (!workStatsByYear[y]) workStatsByYear[y] = {}; workStatsByYear[y][wId] = (workStatsByYear[y][wId] || 0) + (Number(val)||0); if (yearTotals[y]) yearTotals[y][w.genre] = (yearTotals[y][w.genre] || 0) + val; if (y === targetDashYear) { monthlyStats[m-1][w.genre] = (monthlyStats[m-1][w.genre] || 0) + val; yearProfit += val; yearSales += sales; } if (y === prevDashYear) { prevYearProfit += val; } if (mKey === targetDashMonthKey) { thisMonthProfit += val; thisMonthSales += sales; } if (mKey === prevMonthKey) { prevMonthProfit += val; } if (mKey === prevMonth2Key) { prevMonth2Profit += val; } } }); });
-            document.getElementById('stat-total').innerText = `₩ ${formatCurrency(totalProfit)}`; const _sts=document.getElementById('stat-total-sales'); if(_sts) _sts.innerText = `₩ ${formatCurrency(totalSales)}`; document.getElementById('stat-year-profit').innerText = `₩ ${formatCurrency(yearProfit)}`; const _sys=document.getElementById('stat-year-sales'); if(_sys) _sys.innerText = `₩ ${formatCurrency(yearSales)}`; document.getElementById('dashboard-year-label').innerText = targetDashYear; document.getElementById('dashboard-month-label').innerText = dashMonthOffset === 0 ? "이번 달" : `${targetMonthDate.getFullYear()}년 ${targetMonthDate.getMonth() + 1}월`; document.getElementById('stat-month-profit').innerText = `₩ ${formatCurrency(thisMonthProfit)}`; const _sms=document.getElementById('stat-month-sales'); if(_sms) _sms.innerText = `₩ ${formatCurrency(thisMonthSales)}`; const _liveWorks = masterWorks.filter(w => !w.contractBroken); /* 계약 파기 작품은 작품 수에서 뺀다 */ const _nonWt=_liveWorks.filter(w=>!(w.genre&&w.genre.includes('웹툰')));
+            document.getElementById('stat-total').innerText = `₩ ${formatCurrency(totalProfit)}`; document.getElementById('stat-year-profit').innerText = `₩ ${formatCurrency(yearProfit)}`; document.getElementById('dashboard-year-label').innerText = targetDashYear; document.getElementById('dashboard-month-label').innerText = dashMonthOffset === 0 ? "이번 달" : `${targetMonthDate.getFullYear()}년 ${targetMonthDate.getMonth() + 1}월`; document.getElementById('stat-month-profit').innerText = `₩ ${formatCurrency(thisMonthProfit)}`; const _liveWorks = masterWorks.filter(w => !w.contractBroken); /* 계약 파기 작품은 작품 수에서 뺀다 */ const _nonWt=_liveWorks.filter(w=>!(w.genre&&w.genre.includes('웹툰')));
             const _totalVols=_nonWt.reduce((s,w)=>s+(parseInt(w.volumes)||1)+(w.extras||[]).length,0);
             const _pubVols=_nonWt.reduce((s,w)=>s+releasedVolumes(w),0);
             const _pubAll=_nonWt.filter(w=>isCountedReleased(w)).length; /* 맨 아래 전체 줄은 웹툰 제외: 출간일이 지났거나 완결 체크 */
@@ -25943,15 +25942,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
         }
         // ═══════════════════
 
-        function renderWriteCalendarFilters() {
-            const container = document.getElementById('write-genre-tabs');
-            if (!container) return; // 탭 컨테이너 없으면 그냥 패스
-            const tabs = ['전체', ...genreList.map(g => g.name)];
-            container.innerHTML = tabs.map(t => 
-                `<button onclick="setWriteGenreFilter('${t}')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${writeGenreFilter === t ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 bg-slate-100 hover:bg-slate-200'}">${t}</button>`
-            ).join('');
-        }
-        function setWriteGenreFilter(tab) { writeGenreFilter = tab; renderWriteCalendarFilters(); renderWriteCalendar(); }
 
         function renderTaskCalendarFilters() {
             const container = document.getElementById('task-genre-tabs');
@@ -26340,7 +26330,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const _noWork = s.workId === WRITE_NOWORK_KEY;
                 const work = resolved.work || (_noWork ? { genre: '', title: '' } : null);
                 if(!work) return '';
-                if(writeGenreFilter !== '전체' && (_noWork || work.genre !== writeGenreFilter)) return '';
 
                 const color = _noWork ? '#cbd5e1' : getGenreColor(work.genre);
                 const titleForDisplay = _noWork ? (s.customTitle || ((s.checklist || []).find(it => it.text) || {}).text || '') : resolved.displayTitle;
@@ -33752,7 +33741,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             const diffCell = document.getElementById(`w-diff_${h}`); if (diffCell) diffCell.textContent = hData.diff;
             // 미니창도 동기화
             const miniDiff = document.getElementById(`mini-diff_${h}`); if (miniDiff) miniDiff.textContent = hData.diff;
-            if (writerMiniOpen) writerMiniUpdateStats();
             writerUpdateDailyStats(false);
             clearTimeout(writerDebounceTimer);
             writerDebounceTimer = setTimeout(() => { 
@@ -33762,28 +33750,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 if (document.getElementById('tab-write')?.classList.contains('active')) renderWriteCalendar();
             }, 300);
         }
-
-        // ════ 상세 기록 입력 미니창 모드 ════
-        let writerMiniOpen = false;
-
-
-
-
-
-
-
-
-        function writerMiniUpdateStats() {
-            const ds = writerGetYYYYMMDD(writerViewDate);
-            const dayTotal = writerGetDayTotal(ds);
-            // 그날 집필관리에 잡아둔 실제 목표를 쓴다 (없는 날은 쓴 글자수만)
-            const dayGoal = writerGetDayGoal(ds);
-            const goal = dayGoal;
-            document.getElementById('writer-mini-total').textContent = goal > 0 ? `${dayTotal.toLocaleString()} / ${goal.toLocaleString()}자` : `${dayTotal.toLocaleString()}자`;
-            const pct = goal > 0 ? Math.min((dayTotal / goal) * 100, 100) : 0;
-            document.getElementById('writer-mini-progress').style.width = pct + '%';
-        }
-
 
         // ═════════════════════════
 
@@ -33903,10 +33869,8 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             </table>`;
 
             const ti = document.getElementById('w-dailyTimeInput');
-            const ti2 = document.getElementById('w-dailyTimeInput2');
             const timeVal = writerDailyData[ds]?.time || '';
             if (ti) ti.value = timeVal;
-            if (ti2) ti2.value = timeVal;
             writerUpdateDailyStats(true);
             requestAnimationFrame(writerFitDailyTable); setTimeout(writerFitDailyTable, 60);
         }
@@ -34558,8 +34522,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
             // 오른쪽 네비 월 레이블
             const monthLbl = document.getElementById('w-cal-month-label');
             if (monthLbl) monthLbl.textContent = `${y}년 ${m+1}월`;
-            const goalInput = document.getElementById('w-monthlyGoalInput');
-            if (goalInput) goalInput.value = writerGlobalDailyGoal;
 
             const container = document.getElementById('w-calendarBody'); container.innerHTML = '';
             const today = writerGetYYYYMMDD(writerToday());
@@ -34861,7 +34823,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 cloudSaveNow(d.data, d.force);
             }
             // ── 다른 기기가 그사이 올린 것을 덮어쓰지 않기 위한 확인 ──
-            let _cloudSeenSig = '', _cloudConflict = false, _cloudLatest = null, _cloudLatestSubs = null;
+            let _cloudSeenSig = '', _cloudSeenMemos = {}, _cloudConflict = false, _cloudLatest = null, _cloudLatestSubs = null;
             const _cloudMine = new Set();   // 이 화면이 올린 _savedAt 들
             // 내용 지문: 저장 시각·키 순서·표지/계약서/메모를 빼고 비교한다 (PC 가 같은 내용을 다시 올린 것은 '바뀜'이 아님)
             function cloudSig(main, subs){
@@ -34871,6 +34833,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 if (Array.isArray(m.masterWorks)) m.masterWorks = m.masterWorks.map(w => { const c = Object.assign({}, w); delete c.coverImage; delete c.contractFile; delete c.memo; return c; });
                 return stable(m) + stable((subs && subs.webtoonSubs) || {}) + stable((subs && subs.webtoonSubOrder) || []);
             }
+            function cloudMemos(main){ const m = {}; ((main && main.masterWorks) || []).forEach(w => { if (w && w.id && w.memo) m[w.id] = w.memo; }); return m; }
             function cloudDocData(snap){
                 try { const d = snap && snap.exists && snap.data(); if (d && d.payload) return { at: Number(d._savedAt) || 0, obj: JSON.parse(d.payload) }; } catch (e) {}
                 return null;
@@ -34880,7 +34843,11 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const at = main.at, sAt = subs ? subs.at : 0;
                 if ((at === _cloudSeenAt || _cloudMine.has(at)) && (!sAt || sAt === at || _cloudMine.has(sAt))) return false;
                 const sig = cloudSig(main.obj, subs && subs.obj);
-                return sig !== _cloudSeenSig && sig !== cloudSig(JSON.parse(cloudPayload(dataToSave)), dataToSave);
+                const mine = JSON.parse(cloudPayload(dataToSave));
+                if (sig !== _cloudSeenSig && sig !== cloudSig(mine, dataToSave)) return true;
+                // 작품 메모만 고친 것도 '바뀜'이다 (메모가 아예 없는 것은 메모를 안 올리는 기기일 수 있어 빼고 본다)
+                const theirs = cloudMemos(main.obj), my = cloudMemos(mine);
+                return Object.keys(theirs).some(id => theirs[id] !== _cloudSeenMemos[id] && theirs[id] !== my[id]);
             }
             function cloudWarnConflict(){
                 cloudWarn('다른 기기(PC 등)에서 고친 내용이 있어 덮어쓰지 않았어요. 어느 쪽을 남길지 골라 주세요.',
@@ -34901,7 +34868,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 const _ts = Math.max(Date.now(), _cloudSeenAt + 1, ((_cloudLatest && _cloudLatest.at) || 0) + 1);
                 const subsObj = { webtoonSubs: dataToSave.webtoonSubs || {}, webtoonSubOrder: dataToSave.webtoonSubOrder || [] };
                 _cloudMine.add(_ts); _cloudPushing++; cloudInd('cloudSaving');
-                window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudSeenSig = cloudSig(JSON.parse(payload), subsObj); _cloudPushing--; markCloudActive(); cloudInd('cloud'); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패(빠른 저장)', e); cloudInd('cloudFail'); cloudRetrySoon(5000); });
+                window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; { const o = JSON.parse(payload); _cloudSeenSig = cloudSig(o, subsObj); _cloudSeenMemos = cloudMemos(o); } _cloudPushing--; markCloudActive(); cloudInd('cloud'); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패(빠른 저장)', e); cloudInd('cloudFail'); cloudRetrySoon(5000); });
                 if (window.__cloudSubsRef && dataToSave.webtoonSubs) {
                     try { const sp = JSON.stringify(subsObj); if (sp.length <= 1000000) window.__cloudSubsRef.set({ payload: sp, _savedAt: _ts }).catch(() => {}); } catch (e) {}
                 }
@@ -34912,6 +34879,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 // [FIX] 업로드 전, 클라우드에 있는 기존 데이터와 비교해서 지금 올리려는 데이터가
                 // 눈에 띄게 부실하면(예: 이 기기가 아직 다 로딩 안 된 상태) 업로드를 건너뜀
                 return Promise.all([window.__cloudDocRef.get(), window.__cloudSubsRef ? window.__cloudSubsRef.get() : Promise.resolve(null)]).then(([snap, subsSnap]) => {
+                    if (!_cloudDirty || _cloudDirty.data !== dataToSave) return;   // 확인하는 사이 더 새 내용이 저장(대기)됐으면 이 옛 내용은 올리지 않는다
                     const cur = cloudDocData(snap), curSubs = cloudDocData(subsSnap);
                     const cloudParsed = cur && cur.obj;
                     if (!force && !skipConflict && cloudChangedElsewhere(cur, curSubs, dataToSave)) {
@@ -34930,18 +34898,18 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     let _bytes = payload.length; try { _bytes = new Blob([payload]).size; } catch (e) {}
                     if (_bytes > 1040000) { console.error('클라우드 저장 보류: 데이터가 1MB를 초과 (' + _bytes + ')'); cloudWarn('데이터가 너무 커서(' + Math.round(_bytes/1024) + 'KB) 클라우드에 저장하지 못했어요. 개발자에게 알려 주세요.'); _cloudDirty = null; cloudInd('cloudFail'); return; }
                     const _cb = (snap && snap.exists && snap.data() && Number(snap.data()._savedAt)) || 0; const _ts = Math.max(Date.now(), _cb + 1); _cloudPushing++; _cloudMine.add(_ts);   // 기기 시계가 달라도 PC(main.js)가 '더 새 것'으로 인식하도록 클라우드의 현재 시각보다 항상 크게
-                    const mainSave = window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; _cloudSeenSig = cloudSig(JSON.parse(payload), dataToSave); _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; cloudInd(_cloudDirty ? 'cloudSaving' : 'cloud'); const b = document.getElementById('cloud-warn-banner'); if (b) b.remove(); }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패', e); cloudInd('cloudFail'); cloudWarn('클라우드에 저장하지 못했어요. 인터넷이 연결되면 자동으로 다시 올릴게요. (' + (e && (e.code || e.message) || '') + ')'); cloudRetrySoon(15000); });
+                    const mainSave = window.__cloudDocRef.set({ payload: payload, _savedAt: _ts }).then(() => { _cloudSeenAt = _ts; { const o = JSON.parse(payload); _cloudSeenSig = cloudSig(o, dataToSave); _cloudSeenMemos = cloudMemos(o); } _cloudPushing--; markCloudActive(); if (_cloudDirty && _cloudDirty.data === dataToSave) _cloudDirty = null; cloudInd(_cloudDirty ? 'cloudSaving' : 'cloud'); const b = document.getElementById('cloud-warn-banner'); if (b) b.remove(); }).catch(e => { _cloudPushing--; console.error('클라우드 저장 실패', e); cloudInd('cloudFail'); cloudWarn('클라우드에 저장하지 못했어요. 인터넷이 연결되면 자동으로 다시 올릴게요. (' + (e && (e.code || e.message) || '') + ')'); cloudRetrySoon(15000); });
                     // webtoonSubs 별도 doc에 저장
-                    let subsSave = Promise.resolve();
+                    let subsSave = Promise.resolve(), subsErr = '';
                     if (window.__cloudSubsRef) {
                         const subsPayload = JSON.stringify({ webtoonSubs: dataToSave.webtoonSubs || {}, webtoonSubOrder: dataToSave.webtoonSubOrder || [] });
                         if (subsPayload.length <= 1000000) {
-                            subsSave = window.__cloudSubsRef.set({ payload: subsPayload, _savedAt: _ts }).catch(e => console.error('webtoonSubs 클라우드 저장 실패', e));
+                            subsSave = window.__cloudSubsRef.set({ payload: subsPayload, _savedAt: _ts }).catch(e => { console.error('webtoonSubs 클라우드 저장 실패', e); subsErr = (e && (e.code || e.message)) || '오류'; });
                         } else {
-                            console.error('webtoonSubs 1MB 초과 (' + subsPayload.length + ')');
+                            console.error('webtoonSubs 1MB 초과 (' + subsPayload.length + ')'); subsErr = '1MB 초과';
                         }
                     }
-                    return Promise.all([mainSave, subsSave]);
+                    return Promise.all([mainSave, subsSave]).then(() => { if (subsErr) { cloudInd('cloudFail'); cloudWarn('투고·메일 기록이 클라우드에 저장되지 않았어요. 다른 내용은 저장됐어요. (' + subsErr + ')'); } });
                 }).catch(e => { console.error('[Cloud] 업로드 전 비교 조회 실패', e); cloudInd('cloudFail'); cloudWarn('클라우드에 연결하지 못해 저장이 밀렸어요. 연결되면 자동으로 다시 올릴게요.'); cloudRetrySoon(15000); });
             }
             window.cloudSaveNow = cloudSaveNow;
@@ -34963,11 +34931,12 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                     Promise.all([window.__cloudDocRef.get(), window.__cloudSubsRef ? window.__cloudSubsRef.get() : Promise.resolve(null)]).then(([snap, subsSnap]) => {
                         const d = snap && snap.exists ? snap.data() : null; if (!d || !d.payload) return;
                         if ((d._savedAt || 0) === _cloudSeenAt) return;
-                        if (saveTimeout || cloudTimer || _cloudPushing) return;   // 그 사이 내가 고쳤으면 내 것을 우선
+                        if (saveTimeout || cloudTimer || _cloudPushing || _cloudDirty) return;   // 그 사이 내가 고쳤으면 내 것을 우선
+                        const ae2 = document.activeElement; if (ae2 && (ae2.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae2.tagName))) { _cloudPullAt = 0; return; }   // 받는 사이 글을 쓰기 시작했으면 다음에
                         const parsed = JSON.parse(d.payload);
                         if (subsSnap && subsSnap.exists && subsSnap.data() && subsSnap.data().payload) { const sp = JSON.parse(subsSnap.data().payload); parsed.webtoonSubs = sp.webtoonSubs || {}; parsed.webtoonSubOrder = sp.webtoonSubOrder || []; }
                         _cloudSeenAt = d._savedAt || 0;
-                        _cloudSeenSig = cloudSig(parsed, parsed);
+                        _cloudSeenSig = cloudSig(parsed, parsed); _cloudSeenMemos = cloudMemos(parsed);
                         applyAndRender(parsed);
                         try { initRemoteCovers(); } catch (e) {}
                         try { _dgbSig = ''; _dmbSig = ''; renderDashGoalBoard(true); renderDashMemoBoard(true); } catch (e) {}
@@ -35040,7 +35009,7 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                         } else {
                             console.log('[Cloud] subsSnap 없음 → webtoonSubs doc 미존재');
                         }
-                        _cloudSeenSig = cloudSig(mainParsed, mainParsed);
+                        _cloudSeenSig = cloudSig(mainParsed, mainParsed); _cloudSeenMemos = cloudMemos(mainParsed);
                         applyAndRender(mainParsed);
                         try { initRemoteCovers(); } catch (e) {}   // 표지는 Storage에서 따로 (PC 앱이 올려둔 것)
                         // webtoonSubs 탭 강제 재렌더 (탭이 이미 열려있는 경우 대비)
@@ -35072,10 +35041,6 @@ body.theme-cozy.theme-galaxy.theme-galaxy :is(#publish-cal-body, #task-calendar-
                 setTheme(activeTheme); updateUI(); setupCustomAutocomplete();
                 const wdgi = document.getElementById('w-dailyGoalInput');
                 if (wdgi) wdgi.value = writerGlobalDailyGoal;
-                const wdgiV = document.getElementById('w-dailyGoalInputVisible');
-                if (wdgiV) wdgiV.value = writerGlobalDailyGoal;
-                const wmgi = document.getElementById('w-monthlyGoalInput');
-                if (wmgi) wmgi.value = writerGlobalDailyGoal;
             } catch(e) { console.error("Initialization error:", e); }
         };
         // ── D-Day 사이드바 장르 필터 ────────────────────────────

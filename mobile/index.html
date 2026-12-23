@@ -222,19 +222,31 @@ const TASK_COLORS = {
 };
 const WRITE_CATEGORY_COLORS = { "작교": "#e08a87", "시놉시스": "#6a9ba3", "기타": "#b89e78", "메모": "#d9a441" };
 
+// 정산에서 직접 만든 분류까지 보여 준다 (지금 카드의 분류가 목록에 없어도 넣어서 바뀌지 않게)
+function catList(kind, cur) {
+  const saved = kind === 'task' ? appData.taskCategoryList : appData.writeCategoryList;
+  const list = Array.isArray(saved) && saved.length ? saved.slice() : Object.keys(kind === 'task' ? TASK_COLORS : WRITE_CATEGORY_COLORS);
+  if (cur && !list.includes(cur)) list.unshift(cur);
+  return list.filter(c => c && (kind === 'task' || c !== '메모' || cur === '메모'));
+}
+function catColor(kind, c) {
+  return kind === 'task' ? (TASK_COLORS[c] || (appData.taskColors || {})[c] || '#64748b') : (WRITE_CATEGORY_COLORS[c] || (appData.writeColors || {})[c] || '#94a3b8');
+}
+const NOWORK = '__nowork__';   // 정산에서 작품을 고르지 않고 만든 카드 (작품명은 customTitle)
 function getGenreColor(name) {
   const g = (appData.genreList || []).find(x => x.name === name);
   return (g && g.color) || DEFAULT_COLORS[name] || '#94a3b8';
 }
 function toYMD(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function todayYMD() { return toYMD(new Date()); }
-function resolveWork(workId) {
+function resolveWork(workId, extraId) {
+  if (extraId && workId && !workId.includes('::')) workId += '::' + extraId;
   if (!workId) return { work: null, extra: null, title: '', genre: '' };
   if (workId.includes('::')) {
     const [wId, exId] = workId.split('::');
     const w = (appData.masterWorks||[]).find(x => x.id === wId);
     const ex = w?.extras?.find(e => e.id === exId);
-    return { work: w, extra: ex, title: w && ex ? `${w.title} [${ex.name}]` : '', genre: w?.genre || '' };
+    return { work: w, extra: ex, title: w ? (ex ? `${w.title} [${ex.name}]` : w.title) : '', genre: w?.genre || '' };
   }
   const w = (appData.masterWorks||[]).find(x => x.id === workId);
   return { work: w, extra: null, title: w?.title || '', genre: w?.genre || '' };
@@ -253,11 +265,21 @@ function activeWorkOptions(includeWebtoon) {
   });
   return items;
 }
+// 작품 고르기 목록: 이미 나온 작품이라 목록에 없어도 지금 연결된 작품은 넣어서, 저장할 때 연결이 끊기지 않게 한다
+function workSelectHtml(cur, customTitle) {
+  const list = activeWorkOptions(false);
+  let extra = '';
+  if (cur === NOWORK) extra = `<option value="${NOWORK}" selected>${escapeHtml(customTitle || '작품 없음')}</option>`;
+  else if (cur && !list.some(o => o.id === cur)) { const r = resolveWork(cur); extra = `<option value="${escapeHtml(cur)}" selected>${escapeHtml(r.title ? `[${r.genre}] ${r.title}` : '(지워진 작품)')}</option>`; }
+  return `<option value="">작품 미지정</option>` + extra + list.map(o => `<option value="${o.id}" ${o.id === cur ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+}
 
+let toastTimer = null;
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 1600);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
 }
 
 // ── 로그인 ──
@@ -278,10 +300,15 @@ let unsubscribeSnapshot = null;
 let lastAppliedSavedAt = 0;
 
 auth.onAuthStateChanged(user => {
-  if (!user) return;
-  currentUser = user;
+  if (!user) {
+    currentUser = null; cloudDocRef = null; appData = null;
+    if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+    document.getElementById('loginOverlay').classList.remove('hidden');
+    return;
+  }
+  currentUser = user; lastAppliedSavedAt = 0; loadOps();
   document.getElementById('loginOverlay').classList.add('hidden');
-  document.getElementById('userChip').innerHTML = `<img src="${user.photoURL||''}" onerror="this.style.display='none'">${(user.displayName||user.email||'').split(' ')[0]}`;
+  document.getElementById('userChip').innerHTML = `<img src="${user.photoURL||''}" onerror="this.style.display='none'">${escapeHtml((user.displayName||user.email||'').split(' ')[0])}`;
   cloudDocRef = db.collection('users').doc(user.uid).collection('appdata').doc('royalty');
 
   if (unsubscribeSnapshot) unsubscribeSnapshot();
@@ -290,9 +317,11 @@ auth.onAuthStateChanged(user => {
     const d = snap.data();
     if (!d || !d.payload) return;
     const sa = Number(d._savedAt) || 0;
-    if (sa <= lastAppliedSavedAt && appData) return; // 우리가 방금 쓴 변경이거나 이미 반영됨
+    if (sa === lastAppliedSavedAt && appData) return; // 우리가 방금 쓴 변경이거나 이미 반영됨
     try {
-      appData = JSON.parse(d.payload);
+      const parsed = JSON.parse(d.payload);
+      pendingOps.forEach(op => applyOp(parsed, op));   // 아직 못 올린 내 변경은 화면에 그대로 둔다
+      appData = parsed;
       lastAppliedSavedAt = sa;
       if (!firstLoadDone) {
         firstLoadDone = true;
@@ -302,31 +331,89 @@ auth.onAuthStateChanged(user => {
       }
     } catch(e) { console.error(e); }
   }, err => { console.error(err); showToast('불러오기 오류: ' + err.message); });
+  flushOps();
 });
 
-// ── 저장 (전체 payload를 다시 씀 — 데스크탑 cloudPayload()와 동일한 필드 제외 규칙) ──
-let saveTimer = null;
-function scheduleSave() {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(doSave, 400);
-}
-function doSave() {
-  if (!cloudDocRef || !appData) return;
-  const clone = Object.assign({}, appData);
-  if (Array.isArray(clone.masterWorks)) {
-    clone.masterWorks = clone.masterWorks.map(w => {
-      const c = Object.assign({}, w);
-      delete c.coverImage; delete c.contractFile; delete c.memo;
-      return c;
-    });
+// ── 저장: 내가 바꾼 것(op)만 모아 두었다가, 클라우드의 최신 내용에 얹어서 올린다 ──
+// 예전엔 이 폰이 들고 있던 전체 내용을 통째로 올려서, 그사이 PC에서 고친 것이나 작품 메모를 덮어썼다.
+// 못 올린 변경은 이 기기에 적어 두고(앱을 꺼도 남음) 연결되면 다시 올린다.
+let pendingOps = [], flushing = false, saveTimer = null, retryTimer = null, failShown = false;   // failShown: 실패 안내는 한 번만
+const opsKey = () => 'mobile_pending_v1_' + (currentUser ? currentUser.uid : '');
+function loadOps() { try { pendingOps = JSON.parse(localStorage.getItem(opsKey()) || '[]') || []; } catch (e) { pendingOps = []; } }
+function storeOps() { try { if (pendingOps.length) localStorage.setItem(opsKey(), JSON.stringify(pendingOps)); else localStorage.removeItem(opsKey()); } catch (e) {} }
+
+// 변경 하나를 데이터에 적용한다. 같은 변경을 두 번 적용해도 결과가 같다.
+function applyOp(data, op) {
+  if (op.t === 'pub') {
+    const w = (data.masterWorks || []).find(x => x.id === op.workId);
+    const target = w && (op.extraId ? (w.extras || []).find(e => e.id === op.extraId) : w);
+    if (target) { target.publishDate = op.date; target.isPending = false; target.pendingMonth = ''; }
+    return;
   }
-  delete clone.webtoonSubs; delete clone.webtoonSubOrder;
-  const payload = JSON.stringify(clone);
-  const savedAt = Date.now();
-  cloudDocRef.set({ payload, _savedAt: savedAt }, { merge: true })
-    .then(() => { lastAppliedSavedAt = savedAt; })
-    .catch(e => { console.error(e); showToast('저장 실패: ' + e.message); });
+  const store = data[op.store] || (data[op.store] = {});
+  let at = null, idx = -1;
+  Object.keys(store).forEach(d => { const i = (store[d] || []).findIndex(x => x.id === op.id); if (i >= 0) { at = d; idx = i; } });
+  if (op.t === 'done') {
+    const item = at && store[at][idx];
+    if (item) setDone(item, op.value);
+    return;
+  }
+  // put(추가·수정) / del(삭제)
+  if (op.t === 'put' && at === op.item.date) { store[at][idx] = JSON.parse(JSON.stringify(op.item)); }
+  else {
+    if (at) { store[at].splice(idx, 1); if (!store[at].length) delete store[at]; }
+    if (op.t === 'put') (store[op.item.date] || (store[op.item.date] = [])).push(JSON.parse(JSON.stringify(op.item)));
+  }
+  // '완고 입고' 자동 카드의 날짜를 옮기면 작품 정보의 완고 입고일도 같이 옮긴다 (정산과 같게)
+  if (op.t === 'put' && op.item.isAutoManuscript && op.item.category === '완고 입고') {
+    const [wid, exid] = String(op.item.workId || '').split('::'), xid = op.item.extraId || exid;
+    const w = (data.masterWorks || []).find(x => x.id === wid);
+    const target = w && (xid ? (w.extras || []).find(e => e.id === xid) : w);
+    if (target) target.manuscriptDate = op.item.date;
+  }
 }
+function setDone(item, value) {
+  item.isCompleted = value;
+  if (item.category === '메모' && item.checklist) item.checklist.forEach(c => { c.done = value; });
+}
+function commitOp(op) {
+  pendingOps.push(op); storeOps();
+  applyOp(appData, op);
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushOps, 400);
+}
+function retryLater() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => { retryTimer = null; flushOps(); }, 8000);
+}
+function flushOps() {
+  if (flushing || !pendingOps.length || !cloudDocRef) return;
+  flushing = true;
+  const ref = cloudDocRef, sending = pendingOps.slice();
+  let savedAt = 0;
+  db.runTransaction(tx => tx.get(ref).then(snap => {
+    const d = snap.exists ? snap.data() : null;
+    if (!d || !d.payload) throw new Error('클라우드에 데이터가 없어요');
+    const data = JSON.parse(d.payload);
+    sending.forEach(op => applyOp(data, op));
+    const payload = JSON.stringify(data);
+    if (new Blob([payload]).size > 1040000) throw new Error('데이터가 너무 커서 올릴 수 없어요');
+    savedAt = Math.max(Date.now(), (Number(d._savedAt) || 0) + 1);   // 기기 시계가 달라도 항상 더 새 것으로
+    tx.set(ref, { payload, _savedAt: savedAt }, { merge: true });
+  })).then(() => {
+    flushing = false;
+    if (failShown) { failShown = false; showToast('밀린 변경을 저장했어요'); }
+    pendingOps = pendingOps.filter(op => !sending.includes(op)); storeOps();
+    if (pendingOps.length) flushOps();
+  }).catch(e => {
+    flushing = false;
+    console.warn('저장이 밀림', e);
+    if (!failShown) showToast(navigator.onLine === false || (e && e.code === 'unavailable') ? '인터넷이 끊겨 있어요. 연결되면 자동으로 저장할게요' : '저장이 밀렸어요. 다시 올려 볼게요: ' + (e && e.message || ''));
+    failShown = true; retryLater();
+  });
+}
+window.addEventListener('online', flushOps);
+document.addEventListener('visibilitychange', () => { flushOps(); });
 
 // ════════════════════════════════════════════════════════
 // 탭 / 달력 상태
@@ -352,7 +439,7 @@ function switchMobileTab(tab) {
 }
 function changeMonth(delta) {
   if (delta === 0) { calDate = new Date(); selectedDate = todayYMD(); }
-  else calDate.setMonth(calDate.getMonth() + delta);
+  else calDate = new Date(calDate.getFullYear(), calDate.getMonth() + delta, 1);   // 31일에 넘겨도 한 달을 건너뛰지 않게
   renderAll();
 }
 
@@ -374,8 +461,8 @@ function itemsForTab(tab) {
   } else if (tab === 'task') {
     Object.entries(appData.taskSchedules||{}).forEach(([d, list]) => {
       (list||[]).forEach(t => {
-        const r = resolveWork(t.workId);
-        push(d, { kind:'task', id: t.id, date: d, title: `[${t.category}]${r.title ? ' '+r.title : ''}`, sub: t.memo||'', color: TASK_COLORS[t.category]||'#64748b', done: !!t.isCompleted, raw: t });
+        const r = resolveWork(t.workId, t.extraId);
+        push(d, { kind:'task', id: t.id, date: d, title: `[${t.category}]${r.title ? ' '+r.title : ''}`, sub: t.memo||'', color: catColor('task', t.category), done: !!t.isCompleted, raw: t });
       });
     });
   } else if (tab === 'write') {
@@ -383,7 +470,7 @@ function itemsForTab(tab) {
       (list||[]).forEach(s => {
         const r = resolveWork(s.workId);
         const catPrefix = s.category ? `[${s.category}] ` : '';
-        push(d, { kind:'write', id: s.id, date: d, title: `${catPrefix}${r.title || '(작품 미지정)'}`, sub: s.category === '메모' ? ((s.checklist||[]).length ? `${(s.checklist||[]).filter(c=>c.done).length}/${(s.checklist||[]).length} 완료 · ${(s.checklist||[]).map(c=>c.text).join(', ')}` : '') : s.category ? '' : `${(s.goal||0).toLocaleString()}자`, color: s.category ? (WRITE_CATEGORY_COLORS[s.category]||'#94a3b8') : (getGenreColor(r.genre)||'#94a3b8'), done: !!s.isCompleted, raw: s });
+        push(d, { kind:'write', id: s.id, date: d, title: `${catPrefix}${r.title || s.customTitle || (s.category === '메모' ? '' : '(작품 미지정)')}`.trim(), sub: s.category === '메모' ? ((s.checklist||[]).length ? `${(s.checklist||[]).filter(c=>c.done).length}/${(s.checklist||[]).length} 완료 · ${(s.checklist||[]).map(c=>c.text).join(', ')}` : '') : s.category ? '' : `${(s.goal||0).toLocaleString()}자`, color: s.category ? catColor('write', s.category) : (getGenreColor(r.genre)||'#94a3b8'), done: !!s.isCompleted, raw: s });
       });
     });
   }
@@ -454,18 +541,11 @@ function renderAgenda() {
 function escapeHtml(s) { return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 function toggleDone(kind, id, date) {
-  if (kind === 'task') {
-    const item = (appData.taskSchedules[date]||[]).find(x => x.id === id);
-    if (item) item.isCompleted = !item.isCompleted;
-  } else if (kind === 'write') {
-    const item = (appData.writeSchedules[date]||[]).find(x => x.id === id);
-    if (item) {
-      item.isCompleted = !item.isCompleted;
-      if (item.category === '메모' && item.checklist) item.checklist.forEach(c => { c.done = item.isCompleted; });
-    }
-  }
+  const store = kind === 'task' ? 'taskSchedules' : 'writeSchedules';
+  const item = ((appData[store] || {})[date] || []).find(x => x.id === id);
+  if (!item) return;
+  commitOp({ t: 'done', store, id, value: !item.isCompleted });
   renderAgenda();
-  scheduleSave();
 }
 
 // ════════════════════════════════════════════════════════
@@ -539,31 +619,29 @@ function savePublishDate(workId, extraId) {
   if (!val) { alert('날짜를 선택해주세요.'); return; }
   const w = (appData.masterWorks||[]).find(x=>x.id===workId);
   if (!w) return;
-  if (extraId) { const ex = w.extras.find(e=>e.id===extraId); if (ex) ex.publishDate = val; }
-  else { w.publishDate = val; w.isPending = false; }
-  closeSheet(); renderAll(); scheduleSave(); showToast('저장했어요');
+  commitOp({ t: 'pub', workId, extraId: extraId || '', date: val });
+  closeSheet(); renderAll(); showToast('저장했어요');
 }
 
 // 스케줄/집필 추가·수정
 function openEditSheet(kind, id, date) {
+  if (!appData) { showToast('아직 불러오는 중이에요'); return; }
   if (!kind) kind = currentTab === 'publish' ? null : currentTab; // + 버튼: 현재 탭 기준
   if (!kind || kind === 'publish') { showToast('출간 일정은 캘린더에서 작품을 눌러 날짜만 바꿀 수 있어요'); return; }
   const isNew = !id;
   const d = date || selectedDate;
-  const workOptions = activeWorkOptions(false);
-
   if (kind === 'task') {
-    const raw = isNew ? { category: Object.keys(TASK_COLORS)[0], workId: '', memo: '', isCompleted: false } :
-      (appData.taskSchedules[d]||[]).find(x=>x.id===id);
+    const raw = isNew ? { category: catList('task')[0], workId: '', memo: '', isCompleted: false } :
+      ((appData.taskSchedules||{})[d]||[]).find(x=>x.id===id);
     if (!raw) return;
     openSheet(`
       <h3>${isNew?'스케줄 추가':'스케줄 수정'}</h3>
       <label>날짜</label>
       <input type="date" id="f-date" value="${d}">
       <label>분류</label>
-      <select id="f-category">${Object.keys(TASK_COLORS).map(c=>`<option value="${c}" ${c===raw.category?'selected':''}>${c}</option>`).join('')}</select>
+      <select id="f-category">${catList('task', raw.category).map(c=>`<option value="${escapeHtml(c)}" ${c===raw.category?'selected':''}>${escapeHtml(c)}</option>`).join('')}</select>
       <label>작품 (선택)</label>
-      <select id="f-work"><option value="">작품 미지정</option>${workOptions.map(o=>`<option value="${o.id}" ${o.id===raw.workId?'selected':''}>${escapeHtml(o.label)}</option>`).join('')}</select>
+      <select id="f-work">${workSelectHtml(cardWorkId(raw), raw.customTitle)}</select>
       <label>메모</label>
       <textarea id="f-memo">${escapeHtml(raw.memo||'')}</textarea>
       <div class="checkrow"><input type="checkbox" id="f-done" ${raw.isCompleted?'checked':''}><span onclick="document.getElementById('f-done').click()">완료 처리</span></div>
@@ -575,14 +653,14 @@ function openEditSheet(kind, id, date) {
     `);
   } else if (kind === 'write') {
     const raw = isNew ? { workId: '', goal: 5000, category: '', isCompleted: false } :
-      (appData.writeSchedules[d]||[]).find(x=>x.id===id);
+      ((appData.writeSchedules||{})[d]||[]).find(x=>x.id===id);
     if (!raw) return;
     openSheet(`
       <h3>${isNew?'집필 카드 추가':'집필 카드 수정'}</h3>
       <label>날짜</label>
       <input type="date" id="f-date" value="${d}">
       <label>작품</label>
-      <select id="f-work"><option value="">작품 미지정</option>${workOptions.map(o=>`<option value="${o.id}" ${o.id===raw.workId?'selected':''}>${escapeHtml(o.label)}</option>`).join('')}</select>
+      <select id="f-work">${workSelectHtml(cardWorkId(raw), raw.customTitle)}</select>
       <div class="row2">
         <div>
           <label>글자수</label>
@@ -590,7 +668,7 @@ function openEditSheet(kind, id, date) {
         </div>
         <div>
           <label>분류 (선택)</label>
-          <select id="f-wcategory"><option value="">일반</option>${Object.keys(WRITE_CATEGORY_COLORS).filter(c=>c!=='메모'||raw.category==='메모').map(c=>`<option value="${c}" ${c===raw.category?'selected':''}>${c}</option>`).join('')}</select>
+          <select id="f-wcategory"><option value="">일반</option>${catList('write', raw.category).map(c=>`<option value="${escapeHtml(c)}" ${c===raw.category?'selected':''}>${escapeHtml(c)}</option>`).join('')}</select>
         </div>
       </div>
       <div class="checkrow"><input type="checkbox" id="f-done" ${raw.isCompleted?'checked':''}><span onclick="document.getElementById('f-done').click()">완료 처리</span></div>
@@ -603,61 +681,44 @@ function openEditSheet(kind, id, date) {
   }
 }
 
-function saveTaskItem(id, oldDate) {
+// 카드에 적힌 작품 (외전 카드는 작품과 외전이 따로 적혀 있기도 하다)
+function cardWorkId(raw) { return raw.workId && raw.extraId && !raw.workId.includes('::') ? raw.workId + '::' + raw.extraId : (raw.workId || ''); }
+// 추가·수정 공통: 이 화면에서 안 다루는 정보(메모·권·체크리스트·자동 표시 등)는 그대로 둔다
+function saveCard(store, id, oldDate, prefix, defaults, fields) {
   const newDate = document.getElementById('f-date').value;
-  const category = document.getElementById('f-category').value;
-  const workId = document.getElementById('f-work').value;
-  const memo = document.getElementById('f-memo').value;
-  const isCompleted = document.getElementById('f-done').checked;
   if (!newDate) { alert('날짜를 입력해주세요.'); return; }
-  if (!appData.taskSchedules) appData.taskSchedules = {};
-
-  if (id) {
-    // 기존 항목 제거 후 (날짜가 바뀌었을 수 있으니) 다시 삽입
-    appData.taskSchedules[oldDate] = (appData.taskSchedules[oldDate]||[]).filter(x=>x.id!==id);
-    if (appData.taskSchedules[oldDate].length===0) delete appData.taskSchedules[oldDate];
-  } else {
-    id = 'ts_' + Date.now() + Math.floor(Math.random()*1000);
+  const prev = id ? ((appData[store] || {})[oldDate] || []).find(x => x.id === id) : null;
+  const item = JSON.parse(JSON.stringify(Object.assign({}, defaults, prev || {})));
+  const workId = document.getElementById('f-work').value;
+  const isCompleted = document.getElementById('f-done').checked;
+  if (!prev || workId !== cardWorkId(prev)) {
+    item.workId = workId; delete item.extraId; delete item.isAutoManuscript;
+    if (workId !== NOWORK) delete item.customTitle;
   }
-  if (!appData.taskSchedules[newDate]) appData.taskSchedules[newDate] = [];
-  appData.taskSchedules[newDate].push({ id, date: newDate, category, workId, memo, isCompleted });
-
+  Object.assign(item, fields, { id: id || prefix + Date.now() + Math.floor(Math.random() * 1000), date: newDate });
+  if (!prev || !!prev.isCompleted !== isCompleted) setDone(item, isCompleted);
+  commitOp({ t: 'put', store, id: item.id, item });
   selectedDate = newDate;
-  closeSheet(); renderAll(); scheduleSave(); showToast('저장했어요');
+  const [y, m] = newDate.split('-').map(Number); calDate = new Date(y, m - 1, 1);   // 다른 달로 옮겼으면 그 달을 보여 준다
+  closeSheet(); renderAll(); showToast('저장했어요');
 }
-
+function saveTaskItem(id, oldDate) {
+  saveCard('taskSchedules', id, oldDate, 'ts_', {}, { category: document.getElementById('f-category').value, memo: document.getElementById('f-memo').value });
+}
 function saveWriteItem(id, oldDate) {
-  const newDate = document.getElementById('f-date').value;
-  const workId = document.getElementById('f-work').value;
   const category = document.getElementById('f-wcategory').value;
-  const goal = category ? 0 : (parseInt(document.getElementById('f-goal').value) || 0);
-  const isCompleted = document.getElementById('f-done').checked;
-  if (!newDate) { alert('날짜를 입력해주세요.'); return; }
-  if (!appData.writeSchedules) appData.writeSchedules = {};
-
-  const prev = id ? (appData.writeSchedules[oldDate]||[]).find(x=>x.id===id) : null;
-  if (id) {
-    appData.writeSchedules[oldDate] = (appData.writeSchedules[oldDate]||[]).filter(x=>x.id!==id);
-    if (appData.writeSchedules[oldDate].length===0) delete appData.writeSchedules[oldDate];
-  } else {
-    id = 'ws_' + Date.now() + Math.floor(Math.random()*1000);
-  }
-  if (!appData.writeSchedules[newDate]) appData.writeSchedules[newDate] = [];
-  // 기존 카드의 메모/권/체크리스트 등 이 화면에서 안 다루는 필드는 그대로 보존한다
-  appData.writeSchedules[newDate].push(Object.assign({ memo:'', volumeId:'' }, prev || {}, { id, date: newDate, workId, goal, category, isCompleted }));
-
-  selectedDate = newDate;
-  closeSheet(); renderAll(); scheduleSave(); showToast('저장했어요');
+  saveCard('writeSchedules', id, oldDate, 'ws_', { memo: '', volumeId: '' }, { category, goal: category ? 0 : (parseInt(document.getElementById('f-goal').value) || 0) });
 }
 
 function deleteItem(kind, id, date) {
   if (!confirm('삭제할까요?')) return;
-  const store = kind === 'task' ? appData.taskSchedules : appData.writeSchedules;
-  store[date] = (store[date]||[]).filter(x=>x.id!==id);
-  if (store[date].length===0) delete store[date];
-  closeSheet(); renderAll(); scheduleSave(); showToast('삭제했어요');
+  commitOp({ t: 'del', store: kind === 'task' ? 'taskSchedules' : 'writeSchedules', id });
+  closeSheet(); renderAll(); showToast('삭제했어요');
 }
 
+</script>
+<script>
+// 위쪽이 멈춰도(인터넷 끊김 등) 오프라인용 저장은 되게 따로 둔다
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(()=>{}); });
 }

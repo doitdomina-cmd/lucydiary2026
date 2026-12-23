@@ -3164,6 +3164,28 @@ body.cozy .mc-grid>div.dc-photo{background-blend-mode:normal}
 /* 코지: 건강 상태 관리 카드 */
 .cz-hide{}
 body.cozy .cz-hide{display:none}
+/* 건강 요약: 다녀온 예약 · 접은 기록 · 인바디 변화 */
+.hlx-b{border:0;border-radius:99px;padding:6px 13px;font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;background:var(--al);color:var(--accent);white-space:nowrap;cursor:pointer}
+.hlx-b:not(.p){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 28%,transparent)}
+.hlx-b.p{background:var(--accent);color:#fff}
+.hlx-visit{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#FFF6E3;color:#3D332B;border-radius:16px;padding:12px 16px;margin-bottom:10px}
+.hlx-visit>div{flex:1;min-width:170px;font-size:14px;line-height:1.45;word-break:keep-all}
+.hlx-visit small{display:block;color:#8F7D6E;font-size:12px;margin-top:2px}
+@media(hover:none){.spz-pill .spb{opacity:.8!important}}
+.hlx-more{font-size:12px;color:var(--t3);text-align:right;margin:-4px 4px 8px;cursor:pointer}
+.hlx-d{font-size:11px;color:var(--t2);margin-top:3px}
+.hlx-rec{border-bottom:1px solid var(--border)}
+.hlx-rec:last-of-type{border-bottom:0}
+.hlx-row{display:flex;align-items:center;gap:12px;padding:10px 0;cursor:pointer}
+.hlx-t{flex:1;min-width:0;font-size:1.03em;color:var(--text);line-height:1.45}
+.hlx-t i{font-style:normal;color:var(--t2)}
+.hlx-t small{display:block;font-size:12.5px;color:var(--t2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlx-ar{color:var(--t3);font-size:20px;line-height:1;transition:transform .15s;flex-shrink:0}
+.hlx-rec .hlx-full{display:none;padding:0 0 14px 60px}
+.hlx-rec.on .hlx-full{display:block}
+.hlx-rec.on .hlx-ar{transform:rotate(90deg)}
+.hlx-rec.on .hlx-t small{display:none}
+@media(max-width:640px){.hlx-rec .hlx-full{padding-left:4px}}
 body.cozy .cond-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr)) !important;gap:12px !important}
 body.cozy .cond-card{aspect-ratio:auto !important;min-height:112px;background:var(--surface) !important;border:1px solid var(--cz-line);border-radius:18px !important;align-items:flex-start !important;justify-content:flex-start !important;text-align:left !important;padding:16px 16px 14px !important;gap:6px !important;box-shadow:0 2px 10px rgba(120,80,60,.05);overflow:hidden}
 body.cozy .cond-card::before{content:'';position:absolute;left:0;top:0;right:0;height:5px;background:var(--cc);opacity:.55}
@@ -10317,14 +10339,20 @@ function renderHealth(){
     // 최신 인바디 수치
     const ibs=(H.inbody||[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
     const latest=ibs[ibs.length-1];
+    // 바로 앞 측정과의 차이 (그 수치가 적힌 기록끼리)
+    var ibDelta=function(k){
+      var pv=ibs.slice(0,-1).filter(function(r){return r[k];}).pop(); if(!pv) return '';
+      var d=Math.round((latest[k]-pv[k])*10)/10;
+      return '<div class="hlx-d" title="'+pv.date+' 측정과 비교">'+(d>0?'▲ '+d:d<0?'▼ '+(-d):'그대로')+'</div>';
+    };
     if(latest){
       html+='<div class="card" style="margin-bottom:14px">'+
-        '<div class="ct" style="margin-bottom:10px;gap:5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V12M9 20V8M13 20V4M17 20V10M21 20V14"/></svg><span class="hl-title">최근 인바디</span> <span style="font-size:0.88em;color:var(--t3);font-weight:400">'+latest.date+(latest.timing?' · '+latest.timing:'')+'</span></div>'+
-        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr'+(latest.bmi?' 1fr':'')+';gap:8px;text-align:center">'+
-          (latest.weight?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">체중</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.weight+'</span><span style="font-size:0.84em;color:var(--t3)">kg</span></div></div>':'')+
-          (latest.muscle?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">골격근량</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.muscle+'</span><span style="font-size:0.84em;color:var(--t3)">kg</span></div></div>':'')+
-          (latest.fat?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">체지방률</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.fat+'</span><span style="font-size:0.84em;color:var(--t3)">%</span></div></div>':'')+
-          (latest.bmi?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">BMI</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.bmi+'</span></div></div>':'')+
+        '<div class="ct" style="margin-bottom:10px;gap:5px;width:100%"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V12M9 20V8M13 20V4M17 20V10M21 20V14"/></svg><span class="hl-title" style="white-space:nowrap">최근 인바디</span> <span style="font-size:0.88em;color:var(--t3);font-weight:400">'+latest.date+(latest.timing?' · '+esc(latest.timing):'')+'</span><button type="button" class="hlx-b" style="margin-left:auto" onclick="openInbodyModal()">+ 추가</button></div>'+
+        '<div onclick="setHealthTab(\'inbody\')" title="인바디 전체 보기" style="cursor:pointer;display:grid;grid-template-columns:1fr 1fr 1fr'+(latest.bmi?' 1fr':'')+';gap:8px;text-align:center">'+
+          (latest.weight?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">체중</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.weight+'</span><span style="font-size:0.84em;color:var(--t3)">kg</span></div>'+ibDelta('weight')+'</div>':'')+
+          (latest.muscle?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">골격근량</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.muscle+'</span><span style="font-size:0.84em;color:var(--t3)">kg</span></div>'+ibDelta('muscle')+'</div>':'')+
+          (latest.fat?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">체지방률</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.fat+'</span><span style="font-size:0.84em;color:var(--t3)">%</span></div>'+ibDelta('fat')+'</div>':'')+
+          (latest.bmi?'<div style="background:var(--s2);border-radius:8px;padding:8px 6px"><div style="font-size:0.82em;color:var(--t3);margin-bottom:3px">BMI</div><div style="display:flex;align-items:baseline;justify-content:center;gap:2px"><span style="font-family:var(--serif);font-size:1.4em;font-weight:700;color:var(--text)">'+latest.bmi+'</span></div>'+ibDelta('bmi')+'</div>':'')+
         '</div>'+
       '</div>';
     }
@@ -10353,12 +10381,14 @@ function renderHealth(){
           var uc=dd<=7?'var(--red)':dd<=30?'var(--accent)':cp.text;
           ddBadge='<div style="position:absolute;top:6px;right:6px;font-size:0.73em;font-weight:800;color:'+uc+';background:rgba(255,255,255,.8);padding:1px 5px;border-radius:99px;line-height:1.5">'+hsDday(dd)+'</div>';
         }
-        var recCount=(H.records||[]).filter(function(r){return r.conditionIds&&r.conditionIds.indexOf(c.id)!==-1;}).length;
+        var cRecs=(H.records||[]).filter(function(r){return r.conditionIds&&r.conditionIds.indexOf(c.id)!==-1;}),recCount=cRecs.length;
+        var lastD=cRecs.map(function(r){return r.date||'';}).sort().pop()||'';
+        if(lastD) lastD=(lastD.slice(0,4)===todStr().slice(0,4)?'':lastD.slice(2,4)+'.')+(+lastD.slice(5,7))+'.'+(+lastD.slice(8,10));
         html+='<div class="cond-card" draggable="true" data-cid="'+c.id+'" ondragstart="condCardDragStart(event)" ondragend="condCardDragEnd(event)" ondragover="condCardDragOver(event)" ondragleave="condCardDragLeave(event)" ondrop="condCardDrop(event)" onclick="openCondReport(\''+c.id+'\')" title="클릭하면 상세 보고서를 볼 수 있어요 · 드래그해서 순서 변경" style="--cc:'+cp.text+';--cb:'+cp.bg+';position:relative;cursor:grab;aspect-ratio:1;border-radius:8px;background:'+cp.bg+';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 6px;text-align:center;transition:transform .15s,box-shadow .15s" onmouseenter="this.style.transform=\'translateY(-2px)\';this.style.boxShadow=\'0 6px 14px rgba(0,0,0,.1)\'" onmouseleave="this.style.transform=\'translateY(0)\';this.style.boxShadow=\'none\'">'+
           ddBadge+
           '<div class="cond-card-title" style="font-size:1.35em;font-weight:700;color:'+cp.text+';line-height:1.3;word-break:keep-all">'+esc(c.name)+'</div>'+
           (c.category?'<div class="cond-card-cat" style="font-size:0.76em;font-weight:600;color:'+cp.text+';opacity:.75;background:rgba(255,255,255,.55);padding:1px 7px;border-radius:99px">'+esc(c.category)+'</div>':'')+
-          (recCount?'<div class="cond-card-rec" style="font-size:0.73em;color:'+cp.text+';opacity:.65"><span class="cz-hide">📋 </span>기록 '+recCount+'건</div>':'')+
+          (recCount?'<div class="cond-card-rec" style="font-size:0.73em;color:'+cp.text+';opacity:.65"><span class="cz-hide">📋 </span>기록 '+recCount+'건'+(lastD?' · 최근 '+lastD:'')+'</div>':'')+
         '</div>';
       });
       html+='</div>';
@@ -10369,6 +10399,16 @@ function renderHealth(){
       '<div class="ch"><div class="ct" style="gap:5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span class="hl-title">검진 예정</span></div>'+
         '<button class="btn bp bsm" onclick="openHealthSchedModal()">+ 추가</button>'+
       '</div>';
+    // 날짜가 지났는데 아직 마무리하지 않은 예약
+    const missed=(H.schedules||[]).filter(s=>!s.done&&s.date&&dLeft(s.date)<0).sort((a,b)=>b.date.localeCompare(a.date));
+    missed.slice(0,2).forEach(function(s){
+      var cn=(H.conditions||[]).filter(function(c){return hsForCond(s,c.id);}).map(function(c){return c.name;}).join(', ');
+      html+='<div class="hlx-visit"><div>'+(s.date.slice(0,4)===todStr().slice(0,4)?'':s.date.slice(0,4)+'년 ')+(+s.date.slice(5,7))+'월 '+(+s.date.slice(8,10))+'일 '+esc(String(s.title||'').replace(/\s*다음 예약$/,''))+', 다녀오셨어요?'+
+        ((s.hospital||cn)?'<small>'+esc([s.hospital,cn].filter(Boolean).join(' · '))+'</small>':'')+'</div>'+
+        '<button type="button" class="hlx-b p" onclick="hsVisited(\''+s.id+'\')">다녀왔어요 · 기록 쓰기</button>'+
+        '<button type="button" class="hlx-b" onclick="editHealthSched(\''+s.id+'\')">날짜 바꾸기</button></div>';
+    });
+    if(missed.length>2) html+='<div class="hlx-more" onclick="setHealthTab(\'sched\')">지난 예약 '+(missed.length-2)+'개 더 보기 ›</div>';
     if(nextSched.length===0){
       html+='<div style="font-size:0.99em;color:var(--t3);padding:8px 0">예정된 검진이 없어요</div>';
     } else {
@@ -10383,7 +10423,7 @@ function renderHealth(){
         var _cp=[{bg:'#E8F0F2',text:'#6D898D'},{bg:'#F5E8D8',text:'#C17C3C'},{bg:'#E0EDEA',text:'#4A7C6F'},{bg:'#F5DDD8',text:'#C14A3C'},{bg:'#EDF3F5',text:'#5A8FA8'},{bg:'#F3EFEA',text:'#928980'},{bg:'#E6DFD0',text:'#7A6B50'},{bg:'#DFE3E8',text:'#838C94'}];
         var condColor=condObj?(condObj.color||_cp[condIdx%_cp.length]):null;
         var uc=dd<=7?'var(--red)':dd<=30?'var(--accent)':'var(--t2)';
-        html+='<div class="sched-row" style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);position:relative" onmouseenter="this.querySelector(\'.sched-hover-btns\').style.opacity=\'1\'" onmouseleave="this.querySelector(\'.sched-hover-btns\').style.opacity=\'0\'">'+
+        html+='<div class="sched-row" style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);position:relative">'+
           '<div style="background:var(--s3);border-radius:8px;padding:3px 7px;flex-shrink:0;text-align:center;min-width:42px">'+
             '<div style="font-size:0.7em;color:var(--t2);font-weight:600">'+yr+'</div>'+
             '<div style="font-size:0.96em;color:var(--t2);font-weight:600;line-height:1.2">'+f.monthNum+'월</div>'+
@@ -10397,9 +10437,9 @@ function renderHealth(){
             '</div>':'')+
           '</div>'+
           '<div style="font-family:var(--mono);font-size:1.3em;font-weight:800;color:'+uc+';flex-shrink:0;line-height:1">'+hsDday(dd)+'</div>'+
-          '<div class="sched-hover-btns" style="display:flex;gap:4px;flex-shrink:0;opacity:0;transition:opacity .15s">'+
-            '<button class="bi" onclick="editHealthSched(\''+s.id+'\')" style="font-size:0.94em" title="수정">✎</button>'+
-            '<button class="bi" onclick="delHealthSched(\''+s.id+'\')" style="font-size:0.94em;color:var(--red)" title="삭제">✕</button>'+
+          '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0">'+
+            '<button type="button" class="hlx-b" style="padding:5px 10px" onclick="hsVisited(\''+s.id+'\')" title="다녀왔어요 (기록 쓰기)">✓</button>'+
+            '<button class="bi" onclick="editHealthSched(\''+s.id+'\')" style="font-size:0.94em" title="수정 · 삭제">✎</button>'+
           '</div>'+
         '</div>';
       });
@@ -10414,20 +10454,22 @@ function renderHealth(){
 
     // 최신 검진 기록 소견
     const recs=(H.records||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
-    if(recs.length>0){
+    if(recs.length>0||conds.length>0){
       html+='<div class="card" style="margin-bottom:14px">'+
-        '<div class="ch"><div class="ct" style="gap:5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1h1a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h1V5a1 1 0 0 1 1-1z"/><rect x="8.5" y="2.5" width="7" height="3.5" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span class="hl-title">최근 검진 기록</span></div></div>';
+        '<div class="ch"><div class="ct" style="gap:5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1h1a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h1V5a1 1 0 0 1 1-1z"/><rect x="8.5" y="2.5" width="7" height="3.5" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span class="hl-title">최근 검진 기록</span></div><button class="btn bp bsm" onclick="openHealthRecModal()">+ 추가</button></div>';
+      if(!recs.length) html+='<div style="font-size:0.99em;color:var(--t3);padding:8px 0">아직 기록이 없어요</div>';
       recs.slice(0,3).forEach(function(r){
-        var rid='hrec-sum-'+r.id;
         var titleText=r.title||((r.conditionIds&&r.conditionIds.length)?(S.health.conditions||[]).filter(function(c){return r.conditionIds.indexOf(c.id)!==-1;}).map(function(c){return c.name;}).join(', '):'메모');
-        html+='<div id="'+rid+'" style="padding:10px 0;border-bottom:1px solid var(--border)">'+
-          '<div style="display:flex;align-items:center;gap:10px">'+
-            dateBadgeHtml(r.date)+
-            '<span style="font-size:1.05em;font-weight:700;color:var(--text);flex:1">'+esc(titleText)+(r.hospital?' <span style="font-weight:400;color:var(--t2);font-size:0.99em">· '+esc(r.hospital)+'</span>':'')+'</span>'+
-          '</div>'+
-          '<div style="padding:10px 0 2px 34px">'+hrRecFieldsHtml(r)+'</div>'+
+        // 한 줄 요약: 칸마다 첫 줄만
+        var one=['abnormal','normal','treatment','action','note','memo'].map(function(k){var v=String(r[k]||'').trim().split('\n')[0];return v?(HR_LABELS[k]?HR_LABELS[k].l.split(' ')[0]+' ':'')+v:'';}).filter(Boolean).join(' · ');
+        html+='<div class="hlx-rec'+(window._hrOpen&&window._hrOpen[r.id]?' on':'')+'">'+
+          '<div class="hlx-row" onclick="hrSumToggle(this,\''+r.id+'\')">'+dateBadgeHtml(r.date)+
+            '<div class="hlx-t">'+esc(titleText)+(r.hospital?' <i>· '+esc(r.hospital)+'</i>':'')+(one?'<small>'+esc(one)+'</small>':'')+'</div><span class="hlx-ar">›</span></div>'+
+          '<div class="hlx-full">'+hrRecFieldsHtml(r)+((r.files&&r.files.length)?'<div style="font-size:12px;color:var(--t3);margin-top:8px">📎 첨부 '+r.files.length+'개 (검진 기록에서 볼 수 있어요)</div>':'')+
+            '<div style="margin-top:10px"><button type="button" class="hlx-b" onclick="editHealthRec(\''+r.id+'\')">✎ 수정</button></div></div>'+
         '</div>';
       });
+      if(recs.length) html+='<div style="text-align:center;padding-top:10px"><button type="button" class="hlx-b" onclick="setHealthTab(\'records\')">전체 기록 보기'+(recs.length>3?' ('+recs.length+')':'')+'</button></div>';
       html+='</div>';
     }
 
@@ -10460,7 +10502,7 @@ function renderHealth(){
       var yr=s.date.slice(0,4);
       var uc=muted?'var(--t3)':(dd===0?'var(--red)':dd<=30?'var(--accent)':'var(--t2)');
       var ddLabel=dd<0?'지남':dd===0?'오늘':'D-'+dd;
-      var condName=s.conditionId?((S.health.conditions||[]).find(function(c){return c.id===s.conditionId;})||{}).name:'';
+      var condNames=(S.health.conditions||[]).filter(function(c){return hsForCond(s,c.id);});
       var titleColor=muted?'var(--t3)':'var(--text)';
       var tagColor=muted?'var(--t3)':'var(--t3)';
       return '<div style="background:'+(muted?'var(--s3)':'var(--s2)')+';border-radius:8px;padding:4px 8px;flex-shrink:0;text-align:center;min-width:48px">'+
@@ -10472,14 +10514,14 @@ function renderHealth(){
           '<div style="font-size:1.05em;font-weight:600;color:'+titleColor+'">'+esc(s.title)+'</div>'+
           '<div style="font-size:0.94em;color:'+tagColor+';margin-top:3px;display:flex;flex-wrap:wrap;gap:5px">'+
             (s.hospital?'<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+esc(s.hospital)+'</span>':'')+
-            (condName?'<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+esc(condName)+'</span>':'')+
+            condNames.map(function(c){return '<span style="padding:1px 7px;border:1px solid var(--border);border-radius:6px">'+esc(c.name)+'</span>';}).join('')+
             (s.memo?'<span>'+esc(s.memo)+'</span>':'')+
           '</div>'+
         '</div>'+
         '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">'+
           '<div style="font-family:var(--mono);font-size:0.99em;font-weight:700;color:'+uc+'">'+ddLabel+'</div>'+
           '<div style="display:flex;gap:4px">'+
-            '<button class="bi" onclick="completeHealthSched(\''+s.id+'\')" title="완료" style="font-size:0.94em;color:var(--accent)">✓</button>'+
+            '<button class="bi" onclick="hsVisited(\''+s.id+'\')" title="다녀왔어요 (기록 쓰기)" style="font-size:0.94em;color:var(--accent)">✓</button>'+
             '<button class="bi" onclick="editHealthSched(\''+s.id+'\')" style="font-size:0.94em">✎</button>'+
             '<button class="bi" onclick="delHealthSched(\''+s.id+'\')" style="font-size:0.94em;color:var(--red)">✕</button>'+
           '</div>'+
@@ -10495,7 +10537,7 @@ function renderHealth(){
     const activeScheds=(H.schedules||[]).filter(s=>!s.done);
     const future=activeScheds.filter(s=>dLeft(s.date)>=0).sort((a,b)=>a.date.localeCompare(b.date));
     const past=activeScheds.filter(s=>dLeft(s.date)<0).sort((a,b)=>b.date.localeCompare(a.date));
-    const doneList=(H.schedules||[]).filter(s=>s.done);
+    const doneList=(H.schedules||[]).filter(s=>s.done).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     if(future.length===0&&past.length===0){
       html+='<div class="empty" style="padding:14px 0">예정된 검진이 없어요</div>';
     } else {
@@ -10515,9 +10557,10 @@ function renderHealth(){
       html+='<details style="margin-top:8px"><summary style="font-size:0.96em;color:var(--t3);cursor:pointer;padding:4px 0">✓ 완료한 검진 ('+doneList.length+'개)</summary>';
       doneList.forEach(function(s){
         html+='<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);opacity:0.6">'+
-          '<div style="font-size:0.99em;color:var(--t3);flex-shrink:0">'+s.date.slice(5).replace('-','/')+'</div>'+
+          '<div style="font-size:0.99em;color:var(--t3);flex-shrink:0">'+(s.date||'').slice(2).replace(/-/g,'.')+'</div>'+
           '<div style="flex:1;font-size:1.05em;text-decoration:line-through;color:var(--t3)">'+esc(s.title)+'</div>'+
-          '<button class="bi" onclick="delHealthSched(\''+s.id+'\')" style="font-size:0.91em;color:var(--t3)">✕</button>'+
+          '<button class="bi" onclick="undoHealthSched(\''+s.id+'\')" title="완료 취소 (예정으로 되돌리기)" style="font-size:0.91em;color:var(--t3)">↩</button>'+
+          '<button class="bi" onclick="delHealthSched(\''+s.id+'\')" title="삭제" style="font-size:0.91em;color:var(--t3)">✕</button>'+
         '</div>';
       });
       html+='</details>';
@@ -10664,7 +10707,7 @@ function renderHealth(){
               '<button class="bi" onclick="event.stopPropagation();editInbody(\''+r.id+'\')" style="font-size:0.88em;padding:1px 4px">✎</button>'+
               '<button class="bi" onclick="event.stopPropagation();delInbody(\''+r.id+'\')" style="font-size:0.88em;padding:1px 4px;color:var(--red)">✕</button>'+
             '</span>'+
-          '</div>';
+          '</div>'+(r.note?'<div style="font-size:0.91em;color:var(--t2);padding:0 0 6px">📝 '+esc(r.note)+'</div>':'');
         }).join('');
         html+='<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:8px;overflow:hidden">'+
           // 월 카드 헤더 - 클릭 시 전체 펼침
@@ -10792,7 +10835,7 @@ function renderHealth(){
     ];
     const supps=H.supplements||{};
     const czSp=document.body.classList.contains('cozy');
-    if(czSp){html+=suppCozyDay()+suppCozyCal()+'<div class="spz-sec"><h3><em>my routine</em>복용 구성</h3><span>칩을 끌어서 시간대를 옮길 수 있어요</span></div>';}
+    if(czSp){html+=suppCozyDay()+suppCozyCal()+'<div class="spz-sec"><h3><em>my routine</em>복용 구성</h3><span>칩을 끌거나 ✎를 눌러 시간대를 옮길 수 있어요</span></div>';}
 
     html+='<div class="spz-slots" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">';
     suppSlots.forEach(function(slot,si){
@@ -10874,8 +10917,9 @@ function openSuppEditModal(slotKey,id){
   if(!it)return;
   openHealthMo('영양제 수정',
     '<div class="fg"><label class="fl">이름</label><input class="inp" id="supp-name" value="'+esc(it.name)+'"></div>'+
+    '<div class="fg"><label class="fl">먹는 때</label><select class="inp sel" id="supp-slot-sel">'+SUPP_SLOTS.map(function(sl){return '<option value="'+sl.key+'"'+(sl.key===slotKey?' selected':'')+'>'+sl.label+'</option>';}).join('')+'</select></div>'+
     '<div class="fg"><label class="fl">갯수 (알)</label><input class="inp" id="supp-count" type="number" min="1" value="'+it.count+'" style="max-width:80px"></div>'+
-    '<div class="fg"><label class="fl">효능</label><input class="inp" id="supp-effect" value="'+(it.effect||'')+'" placeholder="예: 면역력 강화"></div>',
+    '<div class="fg"><label class="fl">효능</label><input class="inp" id="supp-effect" value="'+esc(it.effect||'')+'" placeholder="예: 면역력 강화"></div>',
     '<button class="btn bg" onclick="closeMo()">취소</button>'+
     '<button class="btn bp" onclick="saveSuppEdit(\''+slotKey+'\',\''+id+'\')">저장</button>'
   );
@@ -10889,6 +10933,8 @@ function saveSuppEdit(slotKey,id){
   var idx=arr.findIndex(function(x){return x.id===id;});
   if(idx<0)return;
   arr[idx]={id:id,name:name,count:count,effect:effect};
+  var to=(document.getElementById('supp-slot-sel')||{}).value||slotKey;   // 먹는 때를 바꾸면 그 시간대로 옮김 (폰에서는 끌기가 안 됨)
+  if(to!==slotKey){var mv=arr.splice(idx,1)[0];(S.health.supplements[to]=S.health.supplements[to]||[]).push(mv);}
   save();closeMo();render();
 }
 // 복용 달력에서 날짜를 클릭하면 아래 체크 패널이 그 날짜로 전환됨
@@ -10906,15 +10952,24 @@ function togSuppCheck(ds,id){
 // ═══════════ 식품 정리 · 코지 ═══════════
 var SUPP_IC={morning_empty:'☼',morning_meal:'☕',lunch:'◐',dinner:'☾',bedtime:'✦'};
 var SUPP_SLOTS=[{key:'morning_empty',label:'기상 직후'},{key:'morning_meal',label:'아침 식사 후'},{key:'lunch',label:'점심 식사 후'},{key:'dinner',label:'저녁 식사 후'},{key:'bedtime',label:'취침 전'}];
+// 그날 이미 먹고 있던 것만 셈: 나중에 추가한 영양제 때문에 지난날 달성이 깎이지 않게 (id 앞부분이 만든 시각)
+function suppDue(ds,items){
+  var ck=(S.suppChecks||{})[ds]||{};
+  return items.filter(function(x){
+    var id=String((x.it||x).id||''),ts=parseInt(id.slice(0,8),36);
+    return ck[id]||!(id.length>=9&&ts>1.55e12&&ts<=Date.now()+864e5)||dateStr(new Date(ts))<=ds;
+  });
+}
 function suppAllItems(){var a=[];SUPP_SLOTS.forEach(function(sl){((S.health&&S.health.supplements&&S.health.supplements[sl.key])||[]).forEach(function(it){a.push({slot:sl,it:it});});});return a;}
 function suppCozyDay(){
   var all=suppAllItems();if(!all.length)return '<div class="card spz-day spz-empty">아래 <b>복용 구성</b>에서 시간대별로 영양제를 추가하면, 여기서 매일 체크할 수 있어요.</div>';
   var t=todStr(),sel=window._suppSelectedDate||t,ck=(S.suppChecks||{})[sel]||{};
-  var done=all.filter(function(x){return ck[x.it.id];}).length,pc=Math.round(done/all.length*100);
+  var due=suppDue(sel,all);if(!due.length)due=all;
+  var done=all.filter(function(x){return ck[x.it.id];}).length,pc=Math.round(done/due.length*100);
   var mo=parseInt(sel.slice(5,7),10),dy=parseInt(sel.slice(8,10),10);
   var h='<div class="card spz-day"><div class="spz-dh"><div><div class="spz-t"><em>'+(sel===t?'today':'that day')+'</em>'+(sel===t?'오늘 복용':mo+'월 '+dy+'일 복용')+'</div>'+
-    '<div class="spz-msg">'+(pc===100?'✿ 다 챙겨 먹었어요. 잘했어요!':done?'잘하고 있어요, '+(all.length-done)+'개 남았어요':'하나씩 체크해 볼까요?')+'</div></div>'+
-    '<div class="spz-ring" style="--p:'+pc+'"><b>'+done+'</b><small>/ '+all.length+'</small></div></div>';
+    '<div class="spz-msg">'+(pc===100?'✿ 다 챙겨 먹었어요. 잘했어요!':done?'잘하고 있어요, '+(due.length-done)+'개 남았어요':'하나씩 체크해 볼까요?')+'</div></div>'+
+    '<div class="spz-ring" style="--p:'+pc+'"><b>'+done+'</b><small>/ '+due.length+'</small></div></div>';
   if(sel!==t) h+='<button type="button" class="spz-back" onclick="selectSuppDay(\''+t+'\')">← 오늘로</button>';
   h+='<div class="spz-groups">';
   SUPP_SLOTS.forEach(function(sl){
@@ -10936,9 +10991,9 @@ function suppCozyCal(){
   h+='<div class="spz-dn">'+['일','월','화','수','목','금','토'].map(function(d){return '<span>'+d+'</span>';}).join('')+'</div><div class="spz-grid">';
   for(var i=0;i<first;i++)h+='<span></span>';
   for(var d=1;d<=dim;d++){
-    var ds=yr+'-'+String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),ck=sc[ds]||{},dn=all.filter(function(x){return ck[x.it.id];}).length,pc=Math.round(dn/all.length*100),fut=ds>t;
-    if(!fut){past++;if(pc===100)full++;}
-    h+='<button type="button" class="spz-d'+(ds===t?' today':'')+(ds===sel?' sel':'')+(fut?' fut':'')+(pc===100?' full':'')+'" onclick="selectSuppDay(\''+ds+'\')" title="'+dn+'/'+all.length+'"><span class="spz-mr" style="--p:'+(fut?0:pc)+'"><b>'+d+'</b></span></button>';
+    var ds=yr+'-'+String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),ck=sc[ds]||{},dn=all.filter(function(x){return ck[x.it.id];}).length,du=suppDue(ds,all).length,pc=du?Math.round(dn/du*100):0,fut=ds>t;
+    if(!fut&&du){past++;if(pc===100)full++;}
+    h+='<button type="button" class="spz-d'+(ds===t?' today':'')+(ds===sel?' sel':'')+(fut?' fut':'')+(pc===100?' full':'')+'" onclick="selectSuppDay(\''+ds+'\')" title="'+dn+'/'+du+'"><span class="spz-mr" style="--p:'+(fut?0:pc)+'"><b>'+d+'</b></span></button>';
   }
   h+='</div><div class="spz-cf">이번 달 다 챙긴 날 <b>'+full+'일</b>'+(past?' · '+Math.round(full/past*100)+'%':'')+'</div></div>';
   return h;
@@ -11001,7 +11056,8 @@ function renderSuppCalendar(){
     var ds=yr+'-'+(mo+1<10?'0':'')+(mo+1)+'-'+(d<10?'0':'')+d;
     var checks=sc[ds]||{};
     var doneCnt=allItemsFull.filter(function(x){return checks[x.it.id];}).length;
-    var pct=allItemsFull.length?Math.round(doneCnt/allItemsFull.length*100):0;
+    var dueCnt=suppDue(ds,allItemsFull).length;
+    var pct=dueCnt?Math.round(doneCnt/dueCnt*100):0;
     var isToday=ds===today;
     var isFuture=ds>today;
     var isLastCol=col===6;
@@ -11025,7 +11081,7 @@ function renderSuppCalendar(){
             'border:1.2px solid '+(done?pc.color:'var(--border2)')+';'+
             'background:'+(done?pc.color:'transparent')+';transition:all .12s"></span>'+
             '<span style="font-size:0.6em;font-weight:500;color:'+(done?pc.color:'var(--t2)')+';line-height:1.3;transition:all .12s;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:'+(done?'line-through':'none')+'">'+
-              x.it.name+
+              esc(x.it.name)+
             '</span>'+
           '</div>';
         });
@@ -11051,17 +11107,17 @@ function renderSuppCalendar(){
           'background:'+(isToday?'var(--accent)':'transparent')+';'+
           'font-size:0.75em;font-weight:'+(isToday?'700':'500')+';'+
           'color:'+(isToday?'#fff':col===0?'#E06060':col===6?'var(--accent)':'var(--text)')+'">'+d+'</div>'+
-        (!isFuture&&allItemsFull.length?
+        (!isFuture&&dueCnt?
           '<span style="display:inline-flex;align-items:center;justify-content:center;'+
           'font-size:0.55em;font-weight:700;'+
           'padding:1px 5px;border-radius:8px;'+
           'background:'+(pct===100?'var(--green)':pct>0?'var(--accent)':'var(--border)')+';'+
           'color:'+(pct===100||pct>0?'#fff':'var(--t3)')+'">'+
-            (pct===100?'✓':doneCnt+'/'+allItemsFull.length)+
+            (pct===100?'✓':doneCnt+'/'+dueCnt)+
           '</span>':'')+
       '</div>'+
       // 진행바
-      (!isFuture&&allItemsFull.length?
+      (!isFuture&&dueCnt?
         '<div style="height:2px;background:var(--border);border-radius:1px;overflow:hidden;margin-bottom:5px">'+
           '<div style="height:100%;width:'+pct+'%;background:'+(pct===100?'var(--green)':'var(--accent)')+';border-radius:1px;transition:width .3s"></div>'+
         '</div>':'')+
@@ -11081,7 +11137,7 @@ function renderSuppCalendar(){
   ['morning_empty','morning_meal','lunch','dinner','bedtime'].forEach(function(slKey){
     ((S.health.supplements[slKey])||[]).forEach(function(it){selAllItems.push({slotKey:slKey,slotLabel:slotLabelsCal[slKey],it:it});});
   });
-  var selTotal=selAllItems.length;
+  var selTotal=suppDue(selDate,selAllItems).length||selAllItems.length;
   var selDone=selAllItems.filter(function(x){return selChecks[x.it.id];}).length;
   var selPct=selTotal?Math.round(selDone/selTotal*100):0;
   // 슬롯별로 그룹핑
@@ -11112,7 +11168,7 @@ function renderSuppCalendar(){
         +'<span style="width:14px;height:14px;border-radius:50%;border:1.5px solid '+(done2?p2.color:'var(--border)')+';display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:'+(done2?p2.color:'transparent')+';transition:all .15s">'
           +(done2?'<svg width="8" height="8" viewBox="0 0 10 10"><path d="M2 5l2.5 2.5 3.5-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':'')
         +'</span>'
-        +'<span style="font-size:0.8em;font-weight:500;color:'+(done2?p2.color:'var(--text)')+';text-decoration:'+(done2?'line-through':'none')+';opacity:'+(done2?'0.7':'1')+';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:all .15s">'+x.it.name+' <span style="font-size:0.85em;opacity:0.6">'+x.it.count+'알</span></span>'
+        +'<span style="font-size:0.8em;font-weight:500;color:'+(done2?p2.color:'var(--text)')+';text-decoration:'+(done2?'line-through':'none')+';opacity:'+(done2?'0.7':'1')+';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:all .15s">'+esc(x.it.name)+' <span style="font-size:0.85em;opacity:0.6">'+x.it.count+'알</span></span>'
         +'</div>';
     });
     selPanelRows+='</div></div>';
@@ -11252,6 +11308,7 @@ function delSupp(slotKey,id){
   S.health.supplements[slotKey]=S.health.supplements[slotKey].filter(x=>x.id!==id);
   save();render();
 }
+function hrSumToggle(el,id){var o=window._hrOpen=window._hrOpen||{};o[id]=el.parentNode.classList.toggle('on');}
 function setHealthTab(t){
   if(!S.health) S.health={schedules:[],records:[],memo:'',inbody:[],tab:'summary'};
   S.health.tab=t;
@@ -11367,9 +11424,9 @@ function delInbody(id){
 
 
 
-function openHealthSchedModal(id){
+function openHealthSchedModal(id,presetCid){
   if(!S.health) S.health={schedules:[],records:[],memo:'',inbody:[],tab:'summary',conditions:[],memos:[],height:''};
-  const s=id?(S.health.schedules||[]).find(x=>x.id===id):{};
+  const s=id?(S.health.schedules||[]).find(x=>x.id===id):{conditionId:presetCid||''};
   const conds=(S.health.conditions||[]);
   const condSelect=conds.length?
     '<div class="fg"><label class="fl">연관 건강 상태 (선택)</label>'+
@@ -11385,7 +11442,7 @@ function openHealthSchedModal(id){
     '</div>'+
     condSelect+
     '<div class="fg"><label class="fl">메모</label><input class="inp" id="hs-m" value="'+esc(s.memo||'')+'"></div>',
-    '<button class="btn bg bsm" onclick="closeMo()">취소</button><button class="btn bp bsm" onclick="saveHealthSched('+(id?'\''+id+'\'':'null')+')">저장</button>'
+    (id?'<button class="btn bg bsm" style="color:var(--red)" onclick="if(delHealthSched(\''+id+'\'))closeMo()">삭제</button>':'')+'<button class="btn bg bsm" onclick="closeMo()">취소</button><button class="btn bp bsm" onclick="saveHealthSched('+(id?'\''+id+'\'':'null')+')">저장</button>'
   );
 }
 function saveHealthSched(id){
@@ -11410,9 +11467,9 @@ function completeHealthSched(id){if(!S.health)return;const s=S.health.schedules.
 function toggleHealthSchedDone(id){if(!S.health)return;const s=S.health.schedules.find(x=>x.id===id);if(s){s.done=!s.done;save();render();}}
 function delHealthSched(id){
   if(!S.health)return;
-  var s=(S.health.schedules||[]).find(x=>x.id===id);if(!s||!confirm("'"+s.title+"' 일정을 삭제할까요?"))return;
+  var s=(S.health.schedules||[]).find(x=>x.id===id);if(!s||!confirm("'"+s.title+"' 일정을 삭제할까요?"))return false;
   var r=hrOfSched(id);if(r){r.nextApptSchedId=null;if(!s.done){r.nextApptDate='';r.nextApptNote='';}}   // 기록에 남은 '다음 예약'도 비움
-  S.health.schedules=S.health.schedules.filter(x=>x.id!==id);save();render();
+  S.health.schedules=S.health.schedules.filter(x=>x.id!==id);save();render();return true;
 }
 
 // ── 건강 상태 관리 ──
@@ -11548,7 +11605,7 @@ function openCondReport(id){
 
   if(tab==='basic'){
     body+='<div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--s2);margin-bottom:18px">'+
-      '<div style="flex:1;min-width:0;padding:10px 14px;border-right:1px solid var(--border)"><div style="font-size:0.8em;font-weight:700;color:var(--t3);letter-spacing:.03em;margin-bottom:4px">관련 과 / 분류</div><div style="font-size:1.05em;font-weight:600;color:'+(c.category?'var(--text)':'var(--t3)')+'">'+(c.category||'미입력')+'</div></div>'+
+      '<div style="flex:1;min-width:0;padding:10px 14px;border-right:1px solid var(--border)"><div style="font-size:0.8em;font-weight:700;color:var(--t3);letter-spacing:.03em;margin-bottom:4px">관련 과 / 분류</div><div style="font-size:1.05em;font-weight:600;color:'+(c.category?'var(--text)':'var(--t3)')+'">'+esc(c.category||'미입력')+'</div></div>'+
       '<div style="flex:1;min-width:0;padding:10px 14px;border-right:1px solid var(--border)"><div style="font-size:0.8em;font-weight:700;color:var(--t3);letter-spacing:.03em;margin-bottom:4px">최초 발병일</div><div style="font-size:1.05em;font-weight:600;color:'+(c.onsetDate?'var(--text)':'var(--t3)')+'">'+(c.onsetDate||'미입력')+'</div></div>'+
       '<div style="flex:1;min-width:0;padding:10px 14px"><div style="font-size:0.8em;font-weight:700;color:var(--t3);letter-spacing:.03em;margin-bottom:4px">진단일</div><div style="font-size:1.05em;font-weight:600;color:'+(c.diagDate?'var(--text)':'var(--t3)')+'">'+(c.diagDate||'미입력')+'</div></div>'+
     '</div>';
@@ -11595,6 +11652,7 @@ function openCondReport(id){
     }
     body+='</div>';
   } else if(tab==='sched'){
+    body+='<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn bg bsm" onclick="closeMo();openHealthSchedModal(null,\''+c.id+'\')">+ 검진 일정</button></div>';
     if(!upcoming.length){
       body+='<div style="font-size:0.96em;color:var(--t3);padding:4px 0">예정된 검진이 없어요</div>';
     } else {
@@ -11606,6 +11664,7 @@ function openCondReport(id){
           '<span style="flex:1;font-weight:500">'+esc(s.title)+'</span>'+
           (s.hospital?'<span style="color:var(--t3);font-size:1.05em">'+esc(s.hospital)+'</span>':'')+
           '<span style="color:'+uc+';font-weight:700;flex-shrink:0">'+hsDday(dd)+'</span>'+
+          '<button class="bi" onclick="closeMo();editHealthSched(\''+s.id+'\')" style="font-size:0.88em;flex-shrink:0" title="수정">✎</button>'+
         '</div>';
       });
     }
@@ -11724,6 +11783,7 @@ function hrChartSummaryText(){
       [['abnormal','이상 소견'],['normal','정상 범위'],['treatment','처치/처방'],['action','추후 조치'],['note','진료 내용']].forEach(function(k){
         if(r[k[0]]) L.push('  '+k[1]+': '+String(r[k[0]]).split('\n').map(function(x){return x.replace(/^[\s•·]+/,'').trim();}).filter(Boolean).join(' / '));
       });
+      if(!r.abnormal&&!r.normal&&!r.treatment&&!r.action&&!r.note&&r.memo) L.push('  메모: '+String(r.memo).split('\n').map(function(x){return x.trim();}).filter(Boolean).join(' / '));
       if(r.nextApptDate) L.push('  다음 예약: '+d8(r.nextApptDate)+(r.nextApptNote?' ('+r.nextApptNote+')':''));
     });
   });
@@ -11740,7 +11800,7 @@ function hrCopyChartSummary(btn){
 // ══ 종합 차트: 모든 병원·분야의 검진 결과를 한 화면에 (병명별 상태 + 수치 한눈에 + 추이) ══
 function hrFirstLine(t,n){
   var l=String(t||'').split('\n').map(function(x){return x.replace(/^[\s•·\-]+/,'').trim();}).filter(Boolean)[0]||'';
-  return l.length>(n||60)?l.slice(0,n||60)+'…':l;
+  return esc(l.length>(n||60)?l.slice(0,n||60)+'…':l);
 }
 function hrChartHtml(){
   var H=S.health||{},recs=(H.records||[]).slice().sort(function(a,b){return b.date.localeCompare(a.date);}),conds=H.conditions||[];
@@ -11752,7 +11812,7 @@ function hrChartHtml(){
   out+='<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn bp bsm" onclick="hrCopyChartSummary(this)" title="상담 때 쓸 수 있게 모든 검진 기록과 수치 변화를 글로 복사해요">📋 요약 복사 (상담용)</button></div>';
   // 요약 줄
   out+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'+
-    [['검진 기록',recs.length+'건'],['병원',Object.keys(hospitals).length+'곳'],['마지막 검진',recs[0].date],['다음 예약',upcoming.length?upcoming[0].date+' (D-'+dLeft(upcoming[0].date)+')':'없음']].map(function(x){
+    [['검진 기록',recs.length+'건'],['병원',Object.keys(hospitals).length+'곳'],['마지막 검진',recs[0].date],['다음 예약',upcoming.length?upcoming[0].date+' ('+hsDday(dLeft(upcoming[0].date))+')':'없음']].map(function(x){
       return '<div style="flex:1;min-width:120px;background:var(--s2);border-radius:10px;padding:8px 12px"><div style="font-size:0.8em;color:var(--t3);font-weight:700">'+x[0]+'</div><div style="font-size:1.05em;font-weight:700">'+x[1]+'</div></div>';
     }).join('')+'</div>';
   // 수치 한눈에: 이름 × 날짜 표 (최근 6번 검진 날짜)
@@ -11765,7 +11825,7 @@ function hrChartHtml(){
       names.map(function(n){
         var pts=map[n],byD={};pts.forEach(function(p){byD[p.date]=p;});
         var cur=pts[pts.length-1],prev=pts.length>1?pts[pts.length-2]:null;
-        return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 6px;font-weight:600;white-space:nowrap">'+n+'</td>'+dl.map(function(d){var p=byD[d];return '<td style="padding:5px 6px;text-align:center;'+(p&&p===cur?'font-weight:800':'color:var(--t2)')+'">'+(p?hrFmtNum(p.value)+'<span style="font-size:0.88em;color:var(--t3)">'+(p.unit||'')+'</span>':'<span style="color:var(--t3)">·</span>')+'</td>';}).join('')+'<td style="padding:5px 6px;text-align:center;white-space:nowrap;font-size:1.05em">'+(prev?hrDeltaHtml(prev.value,cur.value,cur.unit):'<span style="color:var(--t3)">첫 기록</span>')+'</td></tr>';
+        return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px 6px;font-weight:600;white-space:nowrap">'+esc(n)+'</td>'+dl.map(function(d){var p=byD[d];return '<td style="padding:5px 6px;text-align:center;'+(p&&p===cur?'font-weight:800':'color:var(--t2)')+'">'+(p?hrFmtNum(p.value)+'<span style="font-size:0.88em;color:var(--t3)">'+esc(p.unit||'')+'</span>':'<span style="color:var(--t3)">·</span>')+'</td>';}).join('')+'<td style="padding:5px 6px;text-align:center;white-space:nowrap;font-size:1.05em">'+(prev?hrDeltaHtml(prev.value,cur.value,cur.unit):'<span style="color:var(--t3)">첫 기록</span>')+'</td></tr>';
       }).join('')+'</table></div>';
   }
   // 병명(분야)별 카드
@@ -11775,18 +11835,18 @@ function hrChartHtml(){
   var none=recs.filter(function(r){return !r.conditionIds||!r.conditionIds.length;});
   if(none.length) groups.push({c:null,name:'병명 없음',cat:'',cp:{bg:'var(--s2)',text:'var(--t3)'},recs:none});
   groups.forEach(function(g){
-    var last=g.recs[0],sched=g.c?upcoming.filter(function(x){return x.conditionId===g.c.id;})[0]:null;
+    var last=g.recs[0],sched=g.c?upcoming.filter(function(x){return hsForCond(x,g.c.id);})[0]:null;
     var lastAbn=g.recs.filter(function(r){return r.abnormal;})[0],lastAct=g.recs.filter(function(r){return r.action;})[0];
     out+='<div style="border:1px solid var(--border);border-left:5px solid '+g.cp.text+';border-radius:10px;padding:10px 14px;margin-bottom:12px;background:var(--surface,transparent)">'+
-      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:800;font-size:1.02em;color:'+g.cp.text+'">'+g.name+'</span>'+
-        (g.cat?'<span style="font-size:0.82em;background:'+g.cp.bg+';color:'+g.cp.text+';padding:1px 8px;border-radius:99px;font-weight:700">'+g.cat+'</span>':'')+
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:800;font-size:1.02em;color:'+g.cp.text+'">'+esc(g.name)+'</span>'+
+        (g.cat?'<span style="font-size:0.82em;background:'+g.cp.bg+';color:'+g.cp.text+';padding:1px 8px;border-radius:99px;font-weight:700">'+esc(g.cat)+'</span>':'')+
         '<span style="flex:1"></span><span style="font-size:0.87em;color:var(--t3)">기록 '+g.recs.length+'건 · 마지막 '+last.date+'</span>'+
-        (sched?'<span style="font-size:0.87em;font-weight:700;color:var(--accent)">다음 '+sched.date+' (D-'+dLeft(sched.date)+')</span>':'')+'</div>'+
+        (sched?'<span style="font-size:0.87em;font-weight:700;color:var(--accent)">다음 '+sched.date+' ('+hsDday(dLeft(sched.date))+')</span>':'')+'</div>'+
       (lastAbn?'<div style="margin-top:7px;font-size:0.96em"><span style="font-size:0.84em;font-weight:600;color:'+HR_LABELS.abnormal.c+';background:'+HR_LABELS.abnormal.bg+';padding:1px 6px;border-radius:4px">이상 소견</span> '+hrFirstLine(lastAbn.abnormal,90)+' <span style="color:var(--t3);font-size:1.05em">('+lastAbn.date.slice(2).replace(/-/g,'.')+')</span></div>':'')+
       (lastAct?'<div style="margin-top:5px;font-size:0.96em"><span style="font-size:0.84em;font-weight:600;color:'+HR_LABELS.action.c+';background:'+HR_LABELS.action.bg+';padding:1px 6px;border-radius:4px">추후 조치</span> '+hrFirstLine(lastAct.action,90)+' <span style="color:var(--t3);font-size:1.05em">('+lastAct.date.slice(2).replace(/-/g,'.')+')</span></div>':'')+
       (g.recs.some(function(r){return r.metrics&&r.metrics.length;})?'<div style="margin-top:8px">'+hrTrendHtml(g.recs).replace('margin-bottom:12px','margin-bottom:0;border:0;padding:0')+'</div>':'')+
       '<div style="margin-top:8px;border-top:1px dashed var(--border);padding-top:6px">'+g.recs.slice(0,5).map(function(r){
-        return '<div onclick="editHealthRec(\''+r.id+'\')" style="cursor:pointer;display:flex;gap:8px;font-size:0.91em;padding:2px 0;color:var(--t2)"><span style="color:var(--t3);flex-shrink:0">'+r.date.slice(2).replace(/-/g,'.')+'</span><span style="font-weight:600;flex-shrink:0">'+(r.title||'기록')+'</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+hrFirstLine(r.abnormal||r.normal||r.note||r.treatment||'',50)+'</span></div>';
+        return '<div onclick="editHealthRec(\''+r.id+'\')" style="cursor:pointer;display:flex;gap:8px;font-size:0.91em;padding:2px 0;color:var(--t2)"><span style="color:var(--t3);flex-shrink:0">'+r.date.slice(2).replace(/-/g,'.')+'</span><span style="font-weight:600;flex-shrink:0">'+esc(r.title||'기록')+'</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+hrFirstLine(r.abnormal||r.normal||r.note||r.treatment||r.memo||'',50)+'</span></div>';
       }).join('')+(g.recs.length>5?'<div style="font-size:0.84em;color:var(--t3);padding-top:2px">외 '+(g.recs.length-5)+'건 · 검진 기록 탭에서 전체 보기</div>':'')+'</div>'+
     '</div>';
   });
@@ -11837,28 +11897,41 @@ function hrMetricsToText(ms){return (ms||[]).map(function(m){return m.name+': '+
 function hrMetricsFromText(t){
   var out=[];
   String(t||'').split('\n').forEach(function(line){
-    var m=/^(.+?)\s*[:：]\s*(-?\d+(?:\.\d+)?)\s*(.*)$/.exec(line.trim());
-    if(m) out.push({name:m[1].trim(),value:parseFloat(m[2]),unit:m[3].trim()});
+    line=line.trim().replace(/^[•·*\-]\s*/,'');
+    var N='(-?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)';   // 6,200 처럼 쉼표가 있어도 읽음
+    var m=new RegExp('^(.+?)\\s*[:：=]\\s*'+N+'\\s*(.*)$').exec(line)||new RegExp('^(.+?)\\s+'+N+'\\s*(\\D*)$').exec(line);   // 콜론 없이 '자궁내막 3.8 mm'도
+    if(m) out.push({name:m[1].trim(),value:parseFloat(m[2].replace(/,/g,'')),unit:m[3].trim()});
   });
   return out;
 }
 // 같은 이름의 수치를 날짜순으로 모음
+// 띄어쓰기·대소문자만 다른 이름은 같은 수치로, mm↔cm는 같은 단위로 맞춤
+function hrMKey(n){return String(n||'').replace(/\s+/g,'').toLowerCase();}
+function hrToUnit(v,from,to){
+  if(from===to) return v;
+  if(from==='cm'&&to==='mm') return Math.round(v*1000)/100;
+  if(from==='mm'&&to==='cm') return Math.round(v*10)/100;
+  return v;
+}
 function hrCollectMetrics(recs){
-  var map={};
+  var map={},nm={};
   (recs||[]).forEach(function(r){
     (r.metrics||[]).forEach(function(m){
-      if(!map[m.name]) map[m.name]=[];
-      map[m.name].push({date:r.date,value:m.value,unit:m.unit,rid:r.id});
+      var k=hrMKey(m.name),n=nm[k]||(nm[k]=m.name);
+      if(!map[n]) map[n]=[];
+      map[n].push({date:r.date,value:m.value,unit:m.unit,rid:r.id});
     });
   });
-  Object.keys(map).forEach(function(k){map[k].sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});});
+  Object.keys(map).forEach(function(k){map[k].sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+    var u=map[k][map[k].length-1].unit;map[k].forEach(function(p){if(p.unit!==u&&/^[cm]m$/.test(p.unit)&&/^[cm]m$/.test(u)){p.value=hrToUnit(p.value,p.unit,u);p.unit=u;}});
+  });
   return map;
 }
 function hrFmtNum(v){return (Math.round(v*100)/100).toString();}
 function hrDeltaHtml(prev,cur,unit){
   if(prev==null) return '';
   var d=Math.round((cur-prev)*100)/100; if(d===0) return '<span style="color:var(--t3)">변화 없음</span>';
-  return '<span style="color:'+(d<0?'#2d8653':'#C17C3C')+'">'+(d<0?'▼':'▲')+' '+hrFmtNum(Math.abs(d))+(unit||'')+'</span>';
+  return '<span style="color:'+(d<0?'#2d8653':'#C17C3C')+'">'+(d<0?'▼':'▲')+' '+hrFmtNum(Math.abs(d))+esc(unit||'')+'</span>';
 }
 function hrSpark(pts){
   if(pts.length<2) return '';
@@ -11874,18 +11947,30 @@ function hrTrendHtml(recs){
   var rows=names.map(function(n){
     var pts=map[n],cur=pts[pts.length-1],prev=pts.length>1?pts[pts.length-2]:null,u=cur.unit||'';
     return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">'+
-      '<div style="flex:1;min-width:0"><div style="font-size:0.99em;font-weight:600">'+n+'</div>'+
-        '<div style="font-size:0.84em;color:var(--t3);margin-top:2px">'+pts.map(function(p){return p.date.slice(2).replace(/-/g,'.')+' '+hrFmtNum(p.value);}).join(' → ')+(u?' '+u:'')+'</div></div>'+
+      '<div style="flex:1;min-width:0"><div style="font-size:0.99em;font-weight:600">'+esc(n)+'</div>'+
+        '<div style="font-size:0.84em;color:var(--t3);margin-top:2px">'+pts.map(function(p){return p.date.slice(2).replace(/-/g,'.')+' '+hrFmtNum(p.value);}).join(' → ')+(u?' '+esc(u):'')+'</div></div>'+
       hrSpark(pts)+
-      '<div style="text-align:right;flex-shrink:0;min-width:64px"><div style="font-size:1.05em;font-weight:800">'+hrFmtNum(cur.value)+'<span style="font-size:0.82em;font-weight:500;color:var(--t3)"> '+u+'</span></div>'+
+      '<div style="text-align:right;flex-shrink:0;min-width:64px"><div style="font-size:1.05em;font-weight:800">'+hrFmtNum(cur.value)+'<span style="font-size:0.82em;font-weight:500;color:var(--t3)"> '+esc(u)+'</span></div>'+
         '<div style="font-size:0.82em">'+(prev?hrDeltaHtml(prev.value,cur.value,u):'')+'</div></div></div>';
   }).join('');
   return '<div style="border:1px solid var(--border);border-radius:10px;padding:4px 14px 2px;margin-bottom:12px"><div style="font-size:0.91em;font-weight:700;color:var(--t2);margin:8px 0 2px">📈 수치 추이 <span style="font-weight:400;color:var(--t3)">· 검진마다 같은 이름의 수치를 모아서 보여요</span></div>'+rows+'</div>';
 }
 // 붙여넣은 글에서 칸 나누기 (⚠️ 이상 소견 / ✅ 정상 / 처치 / 조치 / 다음 예약 / 메모, 제목·날짜·병원)
+// 글 속의 날짜: 2026-11-20 · 26.11.20 · 11월 20일 (연도가 없으면 base 날짜 뒤로 오는 가장 가까운 날)
+function hrFindDate(t,base){
+  t=String(t||'');
+  var p2=function(n){return ('0'+n).slice(-2);},ok=function(m,d){return m>=1&&m<=12&&d>=1&&d<=31;};
+  var m=/(?:^|[^\d.])((?:20)?\d\d)\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})(?![\d.]*\d)/.exec(t);
+  if(m&&m[1].length===2&&(+m[1]<20||m[0].indexOf('/')>=0)) m=null;   // '12/10/8mm' 같은 크기 나열은 날짜가 아님
+  if(m&&ok(+m[2],+m[3])) return (m[1].length===2?'20':'')+m[1]+'-'+p2(m[2])+'-'+p2(m[3]);
+  m=base&&/(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(t);
+  if(m&&ok(+m[1],+m[2])){var md=p2(m[1])+'-'+p2(m[2]),y=+base.slice(0,4);return (y+'-'+md<base?y+1:y)+'-'+md;}
+  return '';
+}
+var HR_DATE_RE=/(?:20)?\d\d\s*[.\-\/년]\s*\d{1,2}\s*[.\-\/월]\s*\d{1,2}\s*일?\.?|\d{1,2}\s*월\s*\d{1,2}\s*일/;
 function hrParsePaste(text){
   var res={title:'',date:'',hospital:'',abnormal:'',normal:'',treatment:'',action:'',nextAppt:'',note:'',metricsText:''};
-  var heads=[['abnormal','이상\\s*소견'],['normal','정상\\s*(?:소견|범위)'],['treatment','(?:처치|처방|치료)(?:\\s*[\\/·]\\s*(?:처치|처방|치료))?'],['action','(?:추후\\s*)?조치'],['nextAppt','다음\\s*(?:예약|진료)'],['note','(?:진료\\s*내용|메모)'],['title','(?:제목|이름)(?:\\s*\\/\\s*날짜)?'],['hospital','병원'],['metrics','수치(?:\\s*추이)?']];
+  var heads=[['abnormal','이상\\s*소견'],['normal','정상(?:\\s*(?:소견|범위))?'],['treatment','(?:처치|처방|치료)(?:\\s*[\\/·]\\s*(?:처치|처방|치료))?'],['action','(?:추후\\s*)?조치'],['nextAppt','다음\\s*(?:예약|진료)'],['note','(?:진료\\s*내용|메모)'],['title','(?:제목|이름)(?:\\s*\\/\\s*날짜)?'],['hospital','병원'],['metrics','수치(?:\\s*추이)?']];
   var lines=String(text||'').replace(/\r/g,'').split('\n'),cur=null,buf={},found=false;
   lines.forEach(function(raw){
     var line=raw.replace(/[*#]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu,'').replace(/^\s*[\-•·]\s*/,'').trim();
@@ -11893,7 +11978,7 @@ function hrParsePaste(text){
     var hit=null,rest='';
     heads.forEach(function(h){
       if(hit) return;
-      var m=new RegExp('^(?:'+h[1]+')\\s*[:：]\\s*(.*)$').exec(line)||new RegExp('^(?:'+h[1]+')\\s*$').exec(line);
+      var m=new RegExp('^(?:'+h[1]+')\\s*[:：]\\s*(.*)$').exec(line)||(!/^정상$/.test(line)||raw.indexOf('✅')>=0?new RegExp('^(?:'+h[1]+')\\s*$').exec(line):null);
       if(m){hit=h[0];rest=m[1]||'';}
     });
     if(hit){found=true;cur=hit;buf[cur]=(buf[cur]||'')+(rest?rest+'\n':'');return;}
@@ -11901,14 +11986,28 @@ function hrParsePaste(text){
   });
   Object.keys(res).forEach(function(k){if(buf[k]) res[k]=buf[k].replace(/^\s*[\-•·]\s*/gm,'• ').trim();});
   // 제목 줄 "제목 / 날짜: 산부인과 / 2026-11-20" 형태 정리
-  var dm=/(20\d\d)\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/.exec(text);
-  if(dm) res.date=dm[1]+'-'+('0'+dm[2]).slice(-2)+'-'+('0'+dm[3]).slice(-2);
+  // 진료 날짜는 '다음 예약' 칸을 뺀 나머지에서만 찾음
+  res.date=hrFindDate(String(text).split('\n').filter(function(l){return !/다음\s*(?:예약|진료)/.test(l)&&(!l.trim()||(buf.nextAppt||'').indexOf(l.replace(/[*#]/g,'').trim())<0);}).join('\n'));
   res.hasTitle=!!res.title;
   if(res.title){res.title=res.title.split(/\s*\/\s*/)[0].replace(/\s*(20\d\d)[.\-\/년][^]*$/,'').trim();}
-  if(res.nextAppt&&!res.action) { /* 다음 예약 글은 조치 칸으로 */ res.action=res.nextAppt; }
+  // 다음 예약: 날짜를 읽으면 예약 칸으로, 못 읽으면 추후 조치에 글로 남김
+  res.nextApptDate='';res.nextApptNote='';
+  if(res.nextAppt){
+    res.nextApptDate=hrFindDate(res.nextAppt,res.date||todStr());
+    if(res.nextApptDate) res.nextApptNote=res.nextAppt.replace(HR_DATE_RE,'').replace(/\s+/g,' ').replace(/^[\s•·,:\/()\-]+|[\s,·(\-]+$/g,'');
+    else res.action=(res.action?res.action+'\n':'')+'다음 예약: '+res.nextAppt;
+  }
   delete res.nextAppt;
   if(!found){ res.note=String(text).trim(); res.abnormal=''; }
   if(!res.title){var tm=/([가-힣]{2,6}과)/.exec(text); res.title=tm?(tm[1]+' 진료'):'검진 기록';}
+  // 머리말보다 앞에 적힌 글도 버리지 않고 진료 내용에 (제목·날짜뿐인 줄은 제외)
+  if(found&&buf._pre){
+    var pre=buf._pre.split('\n').filter(function(l){
+      var x=l.replace(HR_DATE_RE,'').replace(/^(?:진료일|검진일|방문일|날짜|일자)\s*[:：]?/,'').replace(/[\s:：\/·,()\-]+/g,'');
+      return x&&x!==res.title.replace(/\s+/g,'')&&!(res.hasTitle&&res.title.indexOf(x)>=0);
+    }).join('\n');
+    if(pre) res.note=pre+(res.note?'\n'+res.note:'');
+  }
   // '📈 수치' 머리말 아래에 '이름: 값 단위' 로 적은 줄은 그대로 수치로 (글에서 뽑은 것보다 우선)
   var own=hrMetricsFromText(buf.metrics||''),names={};
   own.forEach(function(m){names[m.name]=1;});
@@ -11925,21 +12024,33 @@ function hrApplyPaste(){
   if(!window._hrEditId) set('hr-d',r.date);
   set('hr-hospital',r.hospital);
   set('hr-abnormal',r.abnormal); set('hr-normal',r.normal); set('hr-treatment',r.treatment); set('hr-action',r.action); set('hr-note',r.note);
+  set('hr-nextappt-date',r.nextApptDate); set('hr-nextappt-note',r.nextApptNote);
+  ta._done=ta.value;
   set('hr-metrics',hrMetricsToText(r.metrics));
-  var msg=document.getElementById('hr-paste-msg'); if(msg) msg.textContent='칸을 채웠어요. 아래에서 확인하고 고친 뒤 저장해 주세요 · 수치 '+r.metrics.length+'개';
+  var msg=document.getElementById('hr-paste-msg'); if(msg) msg.textContent='칸을 채웠어요. 아래에서 확인하고 고친 뒤 저장해 주세요 · 수치 '+r.metrics.length+'개'+(r.nextApptDate?' · 다음 예약 '+r.nextApptDate:'');
 }
 function hrMetricChipsHtml(r){
   if(!r.metrics||!r.metrics.length) return '';
   var all=(S.health&&S.health.records)||[];
   return '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">'+r.metrics.map(function(m){
     var prev=null;
-    all.forEach(function(o){ if(o.id!==r.id&&o.date<r.date&&o.metrics) o.metrics.forEach(function(x){ if(x.name===m.name&&(!prev||o.date>prev.date)) prev={date:o.date,value:x.value}; }); });
-    return '<span style="font-size:0.95em;background:var(--s2);border-radius:99px;padding:2px 9px;color:var(--t2)"><b style="color:var(--text)">'+esc(m.name)+'</b> '+hrFmtNum(m.value)+(m.unit||'')+(prev?' <span style="font-size:1.05em">('+hrDeltaHtml(prev.value,m.value,m.unit)+')</span>':'')+'</span>';
+    all.forEach(function(o){ if(o.id!==r.id&&o.date<r.date&&o.metrics) o.metrics.forEach(function(x){ if(hrMKey(x.name)===hrMKey(m.name)&&(!prev||o.date>prev.date)) prev={date:o.date,value:hrToUnit(x.value,x.unit,m.unit)}; }); });
+    return '<span style="font-size:0.95em;background:var(--s2);border-radius:99px;padding:2px 9px;color:var(--t2)"><b style="color:var(--text)">'+esc(m.name)+'</b> '+hrFmtNum(m.value)+esc(m.unit||'')+(prev?' <span style="font-size:1.05em">('+hrDeltaHtml(prev.value,m.value,m.unit)+')</span>':'')+'</span>';
   }).join('')+'</div>';
 }
-function openHealthRecModal(id, presetCondId){
+// 다녀온 예약 → 이름·날짜·병원·병명을 채운 기록 창. 저장하면 예약도 완료 처리 (기록 없이 '완료만'도 됨)
+function hsVisited(id){
+  var s=((S.health&&S.health.schedules)||[]).find(function(x){return x.id===id;});if(!s)return;
+  var src=s.fromRecordId&&(S.health.records||[]).find(function(r){return r.id===s.fromRecordId;}),t=todStr();
+  openHealthRecModal(null,null,{schedId:id,title:src&&s.title===hrApptTitle(src)?(src.title||'진료'):s.title,date:s.date<t?s.date:t,hospital:s.hospital||'',note:s.memo||'',
+    conditionIds:(S.health.conditions||[]).filter(function(c){return hsForCond(s,c.id);}).map(function(c){return c.id;})});
+}
+function undoHealthSched(id){var s=((S.health&&S.health.schedules)||[]).find(function(x){return x.id===id;});if(!s)return;s.done=false;save();render();}
+function hsDoneOnly(id){ completeHealthSched(id);closeMo(); }
+function openHealthRecModal(id, presetCondId, preset){
   if(!S.health) S.health={schedules:[],records:[],memo:''};
-  const r=id?S.health.records.find(x=>x.id===id):{};
+  const r=id?S.health.records.find(x=>x.id===id):(preset||{});
+  window._hrSchedId=preset?preset.schedId:null;
   window._hrCondIds=r.conditionIds?r.conditionIds.slice():(presetCondId?[presetCondId]:[]);
   var conds=(S.health.conditions||[]);
   var condPalette=[
@@ -11982,7 +12093,7 @@ function openHealthRecModal(id, presetCondId){
     '<div class="fg"><label class="fl">파일 첨부 (이미지/PDF)</label>'+
       '<label class="btn bg bsm" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px">📎 파일 선택<input type="file" id="hr-f" multiple accept="image/*,.pdf" style="display:none" onchange="previewHealthFiles(this)"></label>'+
       '<div id="hr-preview" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div></div>',
-    '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="saveHealthRec('+(id?'\''+id+'\'':'null')+')">저장</button>'
+    '<button class="btn bg" onclick="closeMo()">취소</button>'+(preset?'<button class="btn bg" onclick="hsDoneOnly(\''+preset.schedId+'\')" title="기록은 쓰지 않고 다녀온 것으로만 표시">완료만</button>':'')+'<button class="btn bp" onclick="saveHealthRec('+(id?'\''+id+'\'':'null')+')">저장</button>'
   );
   window._hrFiles=r.files?r.files.slice():[];
   if(r.files&&r.files.length){
@@ -12094,6 +12205,10 @@ function hsForCond(s,cid){
 }
 function hsDday(dd){ return dd<0?'지남':dd===0?'오늘':'D-'+dd; }
 function saveHealthRec(id){
+  var pta=document.getElementById('hr-paste');   // 붙여넣고 [칸 채우기]를 안 눌렀으면 그 글이 사라지므로 물어봄
+  if(pta&&pta.value.trim()&&pta._done!==pta.value){
+    if(confirm('붙여넣은 글이 아직 칸에 안 들어갔어요. 지금 칸을 채울까요?\n(취소를 누르면 붙여넣은 글은 빼고 저장해요)')){hrApplyPaste();pta.scrollIntoView({block:'nearest'});return;}
+  }
   const t=document.getElementById('hr-t').value.trim();
   const d=document.getElementById('hr-d').value;
   const hospital=document.getElementById('hr-hospital').value.trim();
@@ -12115,11 +12230,16 @@ function saveHealthRec(id){
     if(chips){chips.scrollIntoView({block:'center',behavior:'smooth'});chips.style.outline='2px solid var(--red)';chips.style.outlineOffset='4px';chips.style.borderRadius='10px';setTimeout(function(){chips.style.outline='';},2500);}
     return;
   }
-  const metrics=hrMetricsFromText((document.getElementById('hr-metrics')||{}).value);
+  var mtx=(document.getElementById('hr-metrics')||{}).value||'';
+  const metrics=hrMetricsFromText(mtx);
+  var lost=mtx.split('\n').filter(function(l){return l.trim()&&!hrMetricsFromText(l).length;});
+  if(lost.length&&!confirm('수치 칸에서 읽지 못한 줄이 있어요. 저장하면 이 줄은 빠져요.\n\n'+lost.join('\n')+'\n\n그대로 저장할까요? (‘이름: 값 단위’로 적으면 읽을 수 있어요)')) return;
   const entry={id:id||gid(),title:t,date:d,hospital,abnormal,normal,treatment,action,nextApptDate,nextApptNote,note,files,conditionIds,metrics};
   var recRef,was=null;
   if(id){const r=S.health.records.find(x=>x.id===id);if(r){was=Object.assign({},r);Object.assign(r,entry);recRef=r;}}
   else {S.health.records.push(entry);recRef=entry;}
+  if(!id&&window._hrSchedId){var vs=(S.health.schedules||[]).find(function(x){return x.id===window._hrSchedId;});if(vs)vs.done=true;}   // 다녀온 예약은 완료로
+  window._hrSchedId=null;
   if(recRef) syncNextApptSchedule(recRef,was);
   window._hrFiles=[];window._hrCondIds=[];window._hrEditId=null;save();closeMo();render();
 }

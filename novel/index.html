@@ -10818,7 +10818,7 @@ function openSym() {
         }
         if (b.dataset.sy) insertSym(b.dataset.sy);
     });
-    document.body.appendChild(p); symPop = p; $('#btn-sym').classList.add('on');
+    document.body.appendChild(p); symPop = p; $('#btn-sym').classList.add('on'); symWatchFrames();
     placeSym(true); setTimeout(symReveal, 0);
 }
 function closeSym() { if (!symPop) return; symPop.remove(); symPop = null; $('#btn-sym').classList.remove('on'); }
@@ -10883,11 +10883,14 @@ document.addEventListener('keydown', e => {
     if (e.key === 'F10' && e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (!$('.modal-bg') && $('#btn-sym').offsetParent) openSym(); return; }
     if (e.key === 'Escape' && symPop && !curPop && !$('.modal-bg')) { e.preventDefault(); e.stopImmediatePropagation(); closeSym(); }
 }, true);
-// 글 칸을 눌러 커서를 옮길 때는 그대로, 다른 데를 누르면 닫음
-document.addEventListener('mousedown', e => {
-    if (!symPop || symPop.contains(e.target) || !e.target.closest || e.target.closest('#btn-sym')) return;
-    if (!e.target.closest('textarea, input, [contenteditable="true"], .ed-wrap')) closeSym();
-});
+// 창 밖이면 원고든 어디든 누르면 닫음 (안에 끼운 시놉 보드를 눌러도)
+['mousedown', 'click'].forEach(ev => document.addEventListener(ev, e => {   // click: 서식 버튼은 mousedown 이 막혀 있음
+    if (!symPop || symPop.contains(e.target) || (e.target.closest && e.target.closest('#btn-sym'))) return;
+    closeSym();
+}, true));
+function symWatchFrames() {
+    $$('iframe').forEach(f => { try { const d = f.contentDocument; if (d && !d._symW) { d._symW = 1; d.addEventListener('mousedown', closeSym, true); } } catch (_) {} });
+}
 document.addEventListener('selectionchange', () => { if (!symPop) return; clearTimeout(symMvT); symMvT = setTimeout(() => { placeSym(); symReveal(); }, 250); });
 window.addEventListener('resize', () => { if (symPop) { if (symPop.classList.contains('ph') !== isPhone()) closeSym(); else placeSym(); } });
 if (window.visualViewport) ['resize', 'scroll'].forEach(ev => visualViewport.addEventListener(ev, () => { if (symPop) { placeSym(); symReveal(); } }));

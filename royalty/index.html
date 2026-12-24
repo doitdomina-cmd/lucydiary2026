@@ -14,6 +14,20 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+    // 크롬 128부터 CSS zoom(설정의 글자 크기)이 걸린 곳의 getBoundingClientRect 가 '화면에 보이는 크기'로 바뀌어, Chart.js 가 배율을 두 번 곱해 그래프가 틀과 다르게 그려진다 → 틀의 원래 크기를 넘겨준다 (2026-12-24)
+    try {
+        const P = Chart.platforms.DomPlatform.prototype, maxSize = P.getMaximumSize;
+        P.getMaximumSize = function (cv, w, h, ar) {
+            const box = cv.parentNode;
+            if ((w === undefined || h === undefined) && box && box.clientWidth && (cv.currentCSSZoom || 1) !== 1) {
+                const s = getComputedStyle(box), n = v => parseFloat(v) || 0;
+                w = box.clientWidth - n(s.paddingLeft) - n(s.paddingRight); h = box.clientHeight - n(s.paddingTop) - n(s.paddingBottom);
+            }
+            return maxSize.call(this, cv, w, h, ar);
+        };
+    } catch (e) {}
+    </script>
     <!-- 3.3% 공제 계산기의 이미지(정산서) OCR용 -->
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <!-- Firebase (웹 동기화용; 데스크톱에서는 미사용) -->
@@ -19886,7 +19900,7 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
             el.style.maxHeight = 'none'; // 표 아래 실제 여백을 재기 위해 잠시 제한 해제
             const top = el.getBoundingClientRect().top;
             const afterSpace = document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY);
-            const h = window.innerHeight - top - afterSpace;
+            const h = (window.innerHeight - top - afterSpace) / (el.currentCSSZoom || 1);   // 글자 크기(zoom)가 걸려 있으면 배율 전 값으로
             el.style.maxHeight = Math.max(h, 200) + 'px';
         }
         window.addEventListener('resize', () => {
@@ -25713,6 +25727,8 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
             if (changed) dmbSave();
         }
         // 메모 윗부분(테이프 자리)을 잡고 끌어서 마음대로 옮기기
+        // 글자 크기(zoom) 배율: 크롬 128부터 마우스·getBoundingClientRect 는 화면 값, offset·style 은 배율 전 값이라 나눠서 맞춘다 (예전 크롬은 1)
+        const dmbZ = el => (el && el.currentCSSZoom) || 1;
         let _dmbDrag = null;
         function dmbGripDown(e, id) {
             if (e.button !== undefined && e.button !== 0) return;
@@ -25720,7 +25736,7 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
             const n = e.currentTarget.closest('.dmb-note'), canvas = n.parentElement, cr = canvas.getBoundingClientRect();
             e.preventDefault();
             // 잡은 자리와 메모 왼쪽 위 모서리의 간격 (기울기·들뜸 효과와 상관없는 실제 위치 기준)
-            _dmbDrag = { m, n, canvas, moved: false, sx: e.clientX, sy: e.clientY, offX: e.clientX - (cr.left + n.offsetLeft), offY: e.clientY - (cr.top + n.offsetTop), W: n.offsetWidth };
+            _dmbDrag = { m, n, canvas, moved: false, sx: e.clientX, sy: e.clientY, offX: (e.clientX - cr.left) / dmbZ(canvas) - n.offsetLeft, offY: (e.clientY - cr.top) / dmbZ(canvas) - n.offsetTop, W: n.offsetWidth };
             try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
         }
         function dmbGripMove(e) {
@@ -25731,9 +25747,9 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
                 d.m.z = 1 + Math.max(0, ...dashMemos.map(x => x.z || 0)); d.n.style.zIndex = d.m.z;
                 d.n.classList.add('dragging');
             }
-            const cr = d.canvas.getBoundingClientRect(), maxL = cr.width - d.W;
-            const l = Math.max(0, Math.min(maxL, e.clientX - cr.left - d.offX));
-            const t = Math.max(0, e.clientY - cr.top - d.offY);
+            const cr = d.canvas.getBoundingClientRect(), z = dmbZ(d.canvas), maxL = cr.width / z - d.W;
+            const l = Math.max(0, Math.min(maxL, (e.clientX - cr.left) / z - d.offX));
+            const t = Math.max(0, (e.clientY - cr.top) / z - d.offY);
             d.m.fx = maxL > 0 ? l / maxL : 0; d.m.y = Math.round(t);
             d.n.style.setProperty('--fx', d.m.fx); d.n.style.setProperty('--y', d.m.y + 'px');
             dmbResize();
@@ -25759,7 +25775,7 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
             d.moved = true;
             const cw = d.canvas.clientWidth;
             const maxW = Math.max(150, cw - d.left);   // 왼쪽 끝은 그대로 두니 오른쪽 벽까지만
-            const W = Math.round(Math.max(150, Math.min(maxW, d.W0 + e.clientX - d.sx)));
+            const W = Math.round(Math.max(150, Math.min(maxW, d.W0 + (e.clientX - d.sx) / dmbZ(d.canvas))));
             d.m.w = W;
             d.m.fx = cw - W > 0 ? Math.min(1, d.left / (cw - W)) : 0;
             d.n.style.setProperty('--w', W + 'px'); d.n.style.setProperty('--ps', dmbPinScale(W)); d.n.style.setProperty('--fx', d.m.fx);
@@ -26001,7 +26017,7 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
             const dy = e.clientY - d.sy;
             if (!d.on) { if (Math.abs(dy) < 6) return; d.on = true; d.el.classList.add('dragging'); }
             e.preventDefault();
-            d.el.style.transform = `translateY(${dy}px)`;
+            d.el.style.transform = `translateY(${dy / dmbZ(d.note)}px)`;
             const bl = [...d.note.querySelectorAll('[data-bi]')].filter(x => x !== d.el);
             bl.forEach(x => x.classList.remove('drop-before', 'drop-after'));
             let line = document.getElementById('dmb-dropline'); d.split = null;
@@ -26068,7 +26084,7 @@ html body.theme-candy:not(#_a):not(#_b):not(#_c) #tax-panel .in-folder > .in-car
             let r = p.getBoundingClientRect(); let sh = 0;
             if (window.matchMedia && matchMedia('(min-width: 768px)').matches && r.top < 8) { p.classList.add('below'); r = p.getBoundingClientRect(); }
             if (r.left < 8) sh = r.left - 8; else if (r.right > innerWidth - 8) sh = r.right - (innerWidth - 8);
-            if (sh) p.style.right = (6 + sh) + 'px';
+            if (sh) p.style.right = (6 + sh / dmbZ(n)) + 'px';
         }
         function dmbPal(btn) {
             const n = btn.closest('.dmb-note'); const was = n.classList.contains('pal-open');

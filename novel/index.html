@@ -2822,7 +2822,8 @@ async function loadLocal() {
     if (!useIDB) {
         try { const raw = localStorage.getItem(LEGACY_LS_KEY); if (raw) items = JSON.parse(raw).items || {}; } catch (e) { items = {}; }
     }
-    Object.values(items).forEach(it => { if (normalize(it)) localDirty.add(it.id); seenRev[it.id] = it.rev; });
+    // 껐다 켜기 전에 못 올린 원고는 '마지막으로 받은 판'을 그대로 기억 (그 뒤 다른 기기에서 고친 글과 겹치는지 가리려고)
+    Object.values(items).forEach(it => { if (normalize(it)) localDirty.add(it.id); loadedRev[it.id] = it.rev; seenRev[it.id] = it.kind === 'episode' && dirty.has(it.id) && it.base != null ? it.base : it.rev; });
     applyView(items.layout);
 }
 
@@ -8426,6 +8427,8 @@ const typedAt = new Map(); // 문서별 마지막으로 직접 입력한 시각
 const holdFor = id => !!id && editingId() === id && Date.now() - (typedAt.get(id) || 0) < 8000;
 function editingId() { if (document.hidden || !document.hasFocus()) return null; const el = document.activeElement; return el && el.dataset ? el.dataset.id : null; }
 function stamp(d) { return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`; }
+const loadedRev = {};         // 켤 때 이 기기에 저장돼 있던 판 (껐다 켜기 전에 올린 옛 판이 돌아오면 가려냄)
+const sameClient = by => String(by || '').startsWith(clientId + '.');
 const heldConflicts = new Set(); // 쓰는 중이라 이쪽 글을 지킨 회차: 손을 떼면 다시 알려서 양쪽이 같은 판으로 모이게 함
 function saveConflictCopy(main, body, fromBy) {
     const key = main.id + '|' + fromBy;
@@ -8489,8 +8492,10 @@ function receiveItemRaw(r) {
     }
     // 이 창이 올렸던 옛 판이 늦게 돌아왔거나(클라우드 다시 연결 때 최근 10분치를 또 받음),
     // 이쪽이 이미 받아서 이어 쓴 판보다 오래된 판이면: 충돌이 아니라 그냥 지난 판
-    if (r.rev < local.rev && (r.by === tabId || r.rev <= (local.base || 0))) return false;
-    const diverged = local.by === tabId && r.base !== local.rev && local.body !== r.body;
+    if (r.rev < local.rev && (r.by === tabId || r.rev <= (local.base || 0) || (sameClient(r.by) && r.rev <= (loadedRev[r.id] || 0)))) return false;
+    // 이 기기에서 고쳐 놓고 아직 못 올린 글(고치자마자 껐다 켠 경우)도 '내 글'로 봄 → 다른 기기 글이 와도 말없이 덮이지 않게
+    const mine = local.by === tabId || (dirty.has(r.id) && sameClient(local.by) && !sameClient(r.by));
+    const diverged = mine && r.base !== local.rev && local.body !== r.body;
     if (!diverged) {
         if (r.rev < local.rev) return false;
         if (holdFor(r.id) && local.body !== r.body) { pendingRemote.set(r.id, r); return false; }
@@ -8510,6 +8515,14 @@ function receiveItemRaw(r) {
         if (fresh) noticeConflict(r, copy, true);
         return true;
     }
+    // 상대가 한참 전에 쓰고 꺼 둔 글이면 상대가 사본을 못 남기므로 이쪽에서 남김
+    if (!sameClient(r.by) && Date.now() - r.rev > 60000) {
+        const fresh = !conflictCopyOf[r.id + '|' + r.by];
+        const copy = saveConflictCopy(local, r.body, r.by);
+        seenRev[r.id] = local.base = Math.max(local.base || 0, r.rev);
+        if (fresh) noticeConflict(local, copy);
+        return true;
+    }
     broadcast([local]); // 이쪽이 더 나중 판: 상대가 자기 글을 사본으로 남기고 이쪽 판을 받도록 다시 알림
     return false;
 }
@@ -8521,9 +8534,9 @@ function flushPendingRemote() {
     for (const [id, r] of [...pendingRemote]) {
         if (holdFor(id)) continue;
         pendingRemote.delete(id);
-        if (receiveItem(r)) changed = true;
+        if (cloudReceive(r)) changed = true; // 미뤄 둔 글도 이 기기에 저장 (안 하면 다음에 켤 때 옛 글로 돌아감)
     }
-    if (changed) refreshAfterRemote();
+    if (changed) { refreshAfterRemote(); scheduleSave(); }
 }
 function refreshAfterRemote() {
     posIncoming();
@@ -11016,11 +11029,18 @@ function findingAtCaret(ed) {
 }
 function replaceFinding(ed, f, text) {
     if (ed.getAttribute('contenteditable') !== 'true') return;
+    // 그 사이 손으로 고친 자리면 덮어쓰지 않음 (고친 글자가 사라지던 문제)
+    let rg = f.range; if (!rg) { try { rg = new Range(); rg.setStart(f.node, f.start); rg.setEnd(f.node, f.end); } catch (_) { rg = null; } }
+    if (!rg || !ed.contains(rg.commonAncestorContainer) || rg.toString() !== f.wrong) { refreshLiveSpell(); return; }
     ed.focus();
-    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(f.range || (() => { const r = new Range(); r.setStart(f.node, f.start); r.setEnd(f.node, f.end); return r; })());
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     document.execCommand('insertText', false, text);
     refreshLiveSpell();
 }
+// 맞춤법 창이 떠 있어도 직접 고치기 시작하면 닫음 (안 닫히면 다음 줄을 누르려다 창을 눌러, 고친 글자가 덮임)
+['beforeinput', 'compositionstart'].forEach(ev => document.addEventListener(ev, e => {
+    if (curPop && curPop.querySelector('.sp-pop') && e.target.closest && e.target.closest('.manuscript')) closePop();
+}, true));
 document.addEventListener('click', e => {
     if (!LIVE_SPELL_OK || !liveSpellOn()) return;
     const ed = e.target.closest && e.target.closest('.ed-wrap[data-scroll] .manuscript[contenteditable="true"]'); if (!ed) return;
@@ -11421,7 +11441,9 @@ async function cloudStart(user) {
     if (cloud.unsub) cloud.unsub();
     cloud.unsub = q.onSnapshot(snap => {
         let changed = false, maxAt = cloud.since;
-        snap.docChanges().forEach(ch => {
+        // 충돌 사본을 먼저 받음: 같은 사본을 두 기기가 따로 만들지 않게
+        const isCopy = ch => /"conflictOf":"/.test(ch.doc.data().json || '');
+        const list = snap.docChanges(); [...list.filter(isCopy), ...list.filter(ch => !isCopy(ch))].forEach(ch => {
             if (ch.type === 'removed') return;
             const d = ch.doc.data();
             if (d.at && d.at.toMillis) maxAt = Math.max(maxAt, d.at.toMillis());
@@ -11456,10 +11478,12 @@ function settleSeed() {
     delete pref.seed; savePref();
 }
 // 클라우드에서 온 아이템 하나. 화면을 다시 그려야 하면 true
+const cloudMet = new Map();   // 회차마다 클라우드와 마지막으로 주고받은 시각
 function cloudReceive(r) {
-    const changed = receiveItem(r);
+    const rev = r.rev, changed = receiveItem(r);
+    cloudMet.set(r.id, Date.now());
     const now = items[r.id];
-    if (now === r) localDirty.add(r.id);                       // 받아들였으면 이 기기에도 저장
+    if (now === r) { localDirty.add(r.id); if (r.rev === rev) dirty.delete(r.id); } // 받아들였으면 이 기기에도 저장 (받은 글을 되올리지는 않음)
     else if (now && now.rev > r.rev && !pendingRemote.has(r.id)) dirty.add(r.id); // 이쪽이 더 나중 판이면 다시 올림
     return changed;
 }
@@ -11483,11 +11507,25 @@ function scheduleCloudPush() {
     clearTimeout(cloud.timer);
     cloud.timer = setTimeout(flushCloud, 1500);
 }
+// 한동안(1분) 주고받지 않은 회차는 올리기 전에 클라우드 판을 먼저 받아 봄:
+// 잠자던 기기에서 바로 고치면, 그사이 다른 기기에서 고친 글을 못 본 채 덮어쓰던 문제. 창을 닫는 중이면 기다리지 않고 바로 올림
+async function cloudPeek() {
+    if (document.hidden) return;
+    const cold = [...dirty].filter(id => items[id] && items[id].kind === 'episode' && Date.now() - (cloudMet.get(id) || 0) > 60000).slice(0, 20);
+    if (!cold.length) return;
+    let changed = false;
+    const got = Promise.all(cold.map(id => Promise.resolve(cloud.col.doc(id).get()).then(d => d.exists ? JSON.parse(d.data().json) : null).catch(() => null)));
+    const list = await Promise.race([got, new Promise(res => setTimeout(() => res([]), 4000))]);
+    cold.forEach(id => cloudMet.set(id, Date.now()));
+    list.forEach(r => { if (r && r.id && items[r.id] && r.rev !== items[r.id].rev && cloudReceive(r)) changed = true; });
+    if (changed) { refreshAfterRemote(); if ($('.home')) renderHome(); scheduleSave(); }
+}
 async function flushCloud() {
     if (!cloud.col || cloud.pushing || cloud.pendingSeed || !dirty.size) return;
     if (!navigator.onLine) { cloud.state = 'offline'; renderCloudBadge(); return; }
     cloud.pushing = true; renderCloudBadge();
     try {
+        await cloudPeek();
         const ids = [...dirty].filter(id => items[id]);
         [...dirty].forEach(id => { if (!items[id]) dirty.delete(id); });
         for (let i = 0; i < ids.length; i += 400) {
@@ -11500,6 +11538,7 @@ async function flushCloud() {
             });
             if (!sent.length) continue;
             await batch.commit();
+            sent.forEach(([id]) => cloudMet.set(id, Date.now()));
             sent.forEach(([id, rev]) => { if (items[id] && items[id].rev === rev) dirty.delete(id); });
         }
         if (cloud.state !== 'error') cloud.state = 'on';

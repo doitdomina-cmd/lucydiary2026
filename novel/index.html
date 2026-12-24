@@ -4748,6 +4748,8 @@ document.addEventListener('selectionchange', () => { clearTimeout(selCountTimer)
 let selTimer = null;
 document.addEventListener('selectionchange', () => { clearTimeout(selTimer); selTimer = setTimeout(updateSelbar, 120); });
 document.addEventListener('scroll', () => $('#selbar').classList.add('hidden'), true);
+// 고른 글자를 바꿔 치기 시작하면 바로 치움 (남아 있는 동안 원고 대신 막대가 눌리지 않게)
+document.addEventListener('beforeinput', e => { if (/^insert/.test(e.inputType || '') && e.target.closest && e.target.closest('.manuscript')) { $('#selbar').classList.add('hidden'); if (document.body.classList.contains('revise-full')) closePvBar(); } }, true);
 
 /* =====================================================================
    팝업 메뉴 · 모달 · 토스트
@@ -9609,6 +9611,27 @@ document.addEventListener('input', e => {
 // 한글 조합이 끝난 뒤에도 문단에 곧은 따옴표가 남아 있으면 바꿈 (맥 2벌식 등)
 let imeComposing = false;
 document.addEventListener('compositionstart', () => { imeComposing = true; }, true);
+/* 한 글자 고치고 곧장 다른 데를 누를 때: 조합이 안 끝난 채 커서만 옮겨지면, 다음에 치는 글자가 방금 고친 글자를 밀어내고 들어감
+   (긴 원고에서 오타만 톡톡 고치고 넘어가면 앞의 고친 글자가 사라지던 문제) → 누르는 순간 그 글자를 먼저 확정함.
+   입력기가 스스로 끝냈으면 imeComposing 이 이미 꺼져 있어서 아무 일도 안 함 */
+function finishCompose(back) { // back = 누른 자리로 브라우저가 커서를 옮겨 주지 않을 때(폰) 커서를 되돌려 놓음
+    const ed = document.activeElement; if (!imeComposing || !ed || !ed.matches('.manuscript[contenteditable="true"]')) return;
+    const s = getSelection(), keep = s.rangeCount ? [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] : null;
+    const wrap = ed.closest('.ed-wrap'), top = wrap ? wrap.scrollTop : 0;
+    ed.blur();
+    if (back) { ed.focus({ preventScroll: true }); if (keep && ed.contains(keep[0])) try { s.setBaseAndExtent(...keep); } catch (_) {} }
+    if (wrap && wrap.scrollTop !== top) wrap.scrollTop = top; // 확정하면서 화면이 옛 자리로 밀리면 누른 곳이 어긋남
+    imeComposing = false;
+}
+let composeAt = null; // 조합 중인 글자가 있는 곳 (글 조각 · 끝 자리)
+document.addEventListener('input', e => { if (e.isComposing) { const s = getSelection(); composeAt = [s.anchorNode, s.anchorOffset]; } }, true);
+document.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' && imeComposing && e.target.closest && e.target.closest('.manuscript')) finishCompose(); }, true);
+// 폰: 키보드가 스스로 끝낼 틈을 주고, 그래도 옛 자리의 조합이 남아 있으면 끝냄
+document.addEventListener('click', e => {
+    if (!imeComposing || !composeAt || !(e.target.closest && e.target.closest('.manuscript'))) return;
+    const was = composeAt;
+    setTimeout(() => { const s = getSelection(); if (imeComposing && composeAt === was && (s.anchorNode !== was[0] || Math.abs(s.anchorOffset - was[1]) > 12)) finishCompose(true); }, 120);
+}, true);
 document.addEventListener('compositionend', e => {
     imeComposing = false;
     const ed = e.target.closest && e.target.closest('.manuscript[contenteditable="true"], .sb-text'); if (!ed) return;

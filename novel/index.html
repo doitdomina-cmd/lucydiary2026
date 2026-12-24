@@ -523,20 +523,18 @@ body.tw-ov .manuscript[contenteditable="true"] { caret-color: transparent; }
 .epane-foot::-webkit-scrollbar { display: none; }
 .epane-foot b { color: var(--text); font-weight: 700; }
 .epane-foot .ft-l1 { display: none; }
-/* 폰: 글자 수 줄을 두 줄로 — 첫 줄 전체·이 화 공포/공미, 둘째 줄 목표·저장·복사 */
+.epane-foot .ft-all { order: -1; padding-right: 10px; border-right: 1px solid var(--line); }
+@media (max-width: 700px) { .epane-foot .ft-all { display: none; } }
+/* 폰: 글자 수 줄을 두 줄로 — 첫 줄 전체·이 화 공포/공미, 둘째 줄 저장·복사 */
 @media (max-width: 700px) {
     body:not(.focus-mode):not(.revise-full) .epane-foot { flex-wrap: wrap; row-gap: 4px; overflow-x: hidden; }
     body:not(.focus-mode):not(.revise-full) .epane-foot .ft-l1 { display: flex; order: -1; flex: 0 0 100%; gap: 14px; }
     body:not(.focus-mode):not(.revise-full) .epane-foot .ft-l1 small { color: var(--muted); font-size: inherit; }
     body:not(.focus-mode):not(.revise-full) .epane-foot > .ft-c { display: none; }
     /* 둘째 줄이 넘쳐 세 줄이 되지 않게: 폰에선 목표 막대·폰 미리보기 단추를 빼고 간격을 좁힘 */
-    .epane-foot [data-a="mobile"], body:not(.focus-mode):not(.revise-full) .epane-foot .goal-bar { display: none; }
+    .epane-foot [data-a="mobile"] { display: none; }
     body:not(.focus-mode):not(.revise-full) .epane-foot { column-gap: 8px; }
-    body:not(.focus-mode):not(.revise-full) .epane-foot .goal-input { width: 64px; }
 }
-.goal-bar { width: 70px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
-.goal-bar i { display: block; height: 100%; background: var(--accent); }
-.goal-input { width: 58px; border: 1px solid var(--line); border-radius: 4px; background: transparent; padding: 0 4px; font-size: 11px; }
 
 /* 노트 */
 .free-note { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
@@ -1921,8 +1919,8 @@ body:is(.th-label, .th-polaroid) .tab.on { background: var(--lb-yellow); border:
 body:is(.th-label, .th-polaroid) .epane-foot { background: #fffdf6; border-top: 1.5px dashed var(--lb-dash); }
 /* 노트 칸 */
 /* 글자 수가 차오르는 막대: 민트 */
-body:is(.th-label, .th-polaroid) :is(.tf-bar, .goal-bar) { background: color-mix(in srgb, var(--lb-mint) 70%, #fff); box-shadow: inset 0 0 0 1px rgba(80,150,110,.18); }
-body:is(.th-label, .th-polaroid) :is(.tf-bar, .goal-bar) i { background: #86d3ae; }
+body:is(.th-label, .th-polaroid) .tf-bar { background: color-mix(in srgb, var(--lb-mint) 70%, #fff); box-shadow: inset 0 0 0 1px rgba(80,150,110,.18); }
+body:is(.th-label, .th-polaroid) .tf-bar i { background: #86d3ae; }
 /* 스티치: 안쪽에 바느질 점선 */
 body:is(.th-label, .th-polaroid) .fn-head { background: var(--lb-mint); border-bottom: 1px dashed var(--lb-dash); }
 body:is(.th-label, .th-polaroid) .fn-head b { font: 700 15px var(--home-font, 'Gaegu'), cursive; background: linear-gradient(transparent 56%, #bfe3cb 56% 90%, transparent 90%); }
@@ -3431,8 +3429,7 @@ function renderFoot(it) { scStats(it);
     $$(`[data-foot="${it.id}"]`).forEach(el => {
         const edEl = $(`.manuscript[data-id="${it.id}"]`);
         const c = edEl ? countChars(editorText(edEl)) : docCount(it);
-        const goal = it.goal || 0;
-        const pct = goal ? Math.min(100, Math.round(c.all / goal * 100)) : 0;   // 목표는 공포(공백 포함) 기준
+        const goal = it.goal || 0; // 위쪽 바의 '남은' 글자 수에 씀
         { const W = WL(), act = W.panes[W.activeEditor] && W.panes[W.activeEditor].active, chip = $('#cur-chip');   // 위쪽 바에 지금 회차 글자 수를 크게
           if (chip && (it.id === act || !act)) { if (isRefDoc(it)) chip.classList.add('hidden'); else { chip.classList.remove('hidden'); const pl0 = get(planId()), wGoal = isShortWork() ? 0 : (parseInt(String(pl0 && pl0.goalAll || '').replace(/[^\d]/g, ''), 10) || 0); const wd = flatDocs().filter(d => !isRefDoc(d)).map(d => d.id === it.id ? c : docCount(d)), wt = wd.reduce((n, x) => n + x.all, 0), wtNo = wd.reduce((n, x) => n + x.noSpace, 0), wGoalNo = wGoal ? (parseInt(String(pl0 && pl0.goalNo || '').replace(/[^\d]/g, ''), 10) || 0) : 0; const wLeft = wGoal ? Math.max(0, wGoal - wt) : null; chip.innerHTML = `<span class="cc-t">${esc(it.title || '이 회차')}</span>공포 <b>${fmt(c.all)}</b>자 <small>공미 ${fmt(c.noSpace)}</small>${goal ? `<span class="cc-r" title="이 ${isShortWork() ? '권' : '회차'} 목표(${fmt(goal)}자)까지 남은 글자 수 (공포)">${c.all >= goal ? `· 목표 달성 +${fmt(c.all - goal)}` : `· 남은 <b>${fmt(goal - c.all)}</b>자`}</span>` : ''}<span class="cc-w" title="이 작품 원고 전체 글자 수 (공포, 자료 폴더 제외)"> / 작품 전체 <b>${fmt(wt)}</b>자 <small>(공미 ${fmt(wtNo)})</small></span>${wLeft != null ? `<span class="cc-r" title="완결 목표 분량(${fmt(wGoal)}자)까지 남은 글자 수 (공포)">· 전체 남은 <b>${fmt(wLeft)}</b>자${wGoalNo ? ` <small>(공미 ${fmt(Math.max(0, wGoalNo - wtNo))})</small>` : ''}</span>` : ''}`; } } }
         // 폰: 첫 줄 = 작품 전체 공포·공미 + 이 화 공포·공미, 둘째 줄 = 나머지
@@ -3440,14 +3437,12 @@ function renderFoot(it) { scStats(it);
         const l1 = `<span class="ft-l1"><span>전체 공포 <b>${fmt(wAll)}</b> <small>공미 ${fmt(wNo)}</small></span><span>이 화 공포 <b>${fmt(c.all)}</b> <small>공미 ${fmt(c.noSpace)}</small></span></span>`;
         el.innerHTML = `<span class="ft-c">공백 포함 <b>${fmt(c.all)}</b></span><span class="ft-c">공백 제외 <b>${fmt(c.noSpace)}</b></span><span class="sel-foot hidden" data-selfoot></span><span class="fz-ph"><select data-fzph title="집필모드 글자 크기">${[120, 130, 140, 150, 160, 170, 180, 190, 200].map(v => `<option value="${v}" ${v === fzPhVal() ? 'selected' : ''}>${v}%</option>`).join('')}</select></span>
             <span style="flex:1"></span>
-            <span title="목표는 공백 포함(공포) 기준">목표(공포)</span><input class="goal-input" type="number" min="0" step="500" data-goal="${it.id}" value="${goal || ''}" placeholder="글자">
-            ${goal ? `<span class="goal-bar"><i style="width:${pct}%"></i></span><span>${pct}%</span>` : ''}
             <span class="saved-at"></span>
             <span class="zoom-ctl hide-phone"><button class="mini" data-zoom="-10" title="축소 (Ctrl+-)">－</button><button class="mini zoom-v" data-zoom="menu" title="보기 배율"><i class="ic ic-search"></i> ${pref.zoom || 100}%</button><button class="mini" data-zoom="10" title="확대 (Ctrl++)">＋</button></span>
             <button class="mini" data-a="copy" title="줄바꿈 규칙대로 클립보드에 복사"><i class="ic ic-copy"></i> 복사</button>
             <button class="mini" data-a="mobile" title="폰 화면으로 미리보기"><i class="ic ic-smartphone"></i></button>
             <button class="mini hide-phone" data-a="edw" title="원고 폭 (A4·A5·문고판·폰 화면…)"><i class="ic ic-arrow-up-down" style="transform:rotate(90deg)"></i> ${edWidthLabel()}</button>
-            <button class="mini hide-phone" data-a="pages" title="폰·책 크기로 쪽 나눠 보기"><i class="ic ic-book-open-text"></i> 쪽 보기</button>${l1}`;
+            <button class="mini hide-phone" data-a="pages" title="폰·책 크기로 쪽 나눠 보기"><i class="ic ic-book-open-text"></i> 쪽 보기</button>${l1}${isRefDoc(it) ? '' : `<span class="ft-all" title="이 작품 원고 전체 (자료 폴더 빼고) · 공백 제외 ${fmt(wNo)}자">작품 전체 <b>${fmt(wAll)}</b>자</span>`}`;
     });
     renderSavedAt();
     updateSelCount();
@@ -3522,13 +3517,6 @@ const lastCount = new Map(), lastCountA = new Map();   // 문서별 마지막 �
 
 document.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset.goal) {
-        const it = get(t.dataset.goal); if (!it) return;
-        it.goal = Math.max(0, parseInt(t.value, 10) || 0); touch(it);
-        const caret = t.selectionStart; renderFoot(it);
-        const n = $(`[data-goal="${it.id}"]`); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (_) {} }
-        return;
-    }
     const ed = t.closest && t.closest('.manuscript[data-id]');
     if (ed) { onEditorInput(ed); return; }
     const id = t.dataset.id, field = t.dataset.field;

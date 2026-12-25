@@ -5099,7 +5099,7 @@ function posOf(ed, node, at) {
 }
 // 지금 보고 있는 자리: 커서가 화면 안에 있으면 커서, 굴려서 다른 데를 보고 있으면 화면 가운데쯤의 문단
 function posCapture() {
-    clearTimeout(posCapTimer);
+    clearTimeout(posCapTimer); posCapTimer = 0;
     if (!posUser || $('.home')) return;
     const ed = posEd(), wrap = ed && ed.closest('.ed-wrap'); if (!ed || !wrap.clientHeight) return;
     const wr = wrap.getBoundingClientRect(), sel = getSelection();
@@ -5162,11 +5162,14 @@ function posGo() {
     const put = () => focusManuscript(posEd(), isPhone());
     put(); clearTimeout(posGoTimer); posGoTimer = setTimeout(() => { if (posArmed && !$('.home')) put(); }, 450); // 글꼴·사진이 늦게 떠서 밀린 만큼 한 번 더
 }
-function posArm(how) { posFlush(); posUser = false; posArmed = how; clearTimeout(posCapTimer); }
-let posInT = 0;
+function posArm(how) { posFlush(); posUser = false; posArmed = how; clearTimeout(posCapTimer); posCapTimer = 0; }
+// 다른 기기의 글이나 자리가 들어오면: 여기서 다시 직접 만질 때까지는 자리를 적지 않음
+// (켜 두기만 한 기기가 화면을 다시 그리면서 밀린 자리를 '마지막 자리'로 올려, 쓰던 기기의 커서를 끌고 가던 문제)
+function posYield() { if (posUser && posCapTimer) posCapture(); posUser = false; }
+let posInT = 0, posAway = 0; // posAway = 이 창을 떠날 때 알고 있던 자리의 판 (그 뒤에 새로 온 자리만 따라감)
 function posIncoming() { // 다른 기기의 자리나 글이 막 도착함
     if (!posArmed || $('.home')) return;
-    const P = posItem(); if (posArmed === 'back' && (!P || posDev(P.by) === clientId)) return;
+    const P = posItem(); if (posArmed === 'back' && (!P || posDev(P.by) === clientId || P.rev === posAway)) return;
     clearTimeout(posInT); posInT = setTimeout(() => { if (posArmed) posGo(); }, 60);
 }
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ty => document.addEventListener(ty, e => {
@@ -5981,7 +5984,7 @@ $$('.resizer').forEach(r => r.addEventListener('pointerdown', e => {
    ===================================================================== */
 function setBadge(text, kind) { const b = $('#sync-badge'); b.textContent = text; b.className = 'sync-badge ' + (kind || ''); }
 const pendingRemote = new Map();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { posCapture(); posFlush(); saveLocal(); flushCloud(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { posCapture(); posFlush(); posAway = posItem()?.rev || 0; saveLocal(); flushCloud(); } });
 window.addEventListener('pagehide', () => { posCapture(); posFlush(); rescueSave(); saveLocal(); try { flushCloud(); } catch (e) {} });
 document.addEventListener('freeze', () => { saveLocal(); try { flushCloud(); } catch (e) {} });
 window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderHeader, 150); });
@@ -8473,7 +8476,7 @@ function receiveItemRaw(r) {
     const local = items[r.id];
     if (!local) { items[r.id] = r; seenRev[r.id] = r.rev; return true; }
     if (r.rev === local.rev) { seenRev[r.id] = r.rev; return false; }
-    if (r.kind === 'lastpos') { posMerge(local, r); if (r.rev > local.rev) { items[r.id] = r; seenRev[r.id] = r.rev; if (r.workId === curWorkId()) posIncoming(); } return false; } // 자리만 바뀐 건 다시 그리지 않음
+    if (r.kind === 'lastpos') { posMerge(local, r); if (r.rev > local.rev) { if (posDev(r.by) !== clientId) posYield(); items[r.id] = r; seenRev[r.id] = r.rev; if (r.workId === curWorkId()) posIncoming(); } return false; } // 자리만 바뀐 건 다시 그리지 않음
     if (r.kind !== 'episode') {
         if (r.rev < local.rev) return false;
         if (holdFor(r.id)) { pendingRemote.set(r.id, r); return false; }
@@ -8528,7 +8531,48 @@ function flushPendingRemote() {
     }
     if (changed) { refreshAfterRemote(); scheduleSave(); }
 }
+// 받은 글로 화면을 다시 그려도 커서는 있던 글자에: 부르면 지금 자리를 외우고, 돌려준 함수를 부르면 되돌림
+function keepCaret() {
+    const el = document.activeElement; if (!el || !el.dataset || !el.dataset.id || $('.home')) return () => {};
+    const pane = el.closest('.epane[data-pane]'), ms = el.classList.contains('manuscript');
+    const q = `${pane ? `.epane[data-pane="${pane.dataset.pane}"] ` : ''}${ms ? (el.closest('.ref-box') ? '.ref-box ' : '.ed-wrap[data-scroll] ') : ''}[data-id="${el.dataset.id}"]${el.dataset.field ? `[data-field="${el.dataset.field}"]` : ''}`;
+    if (!ms) {
+        const at = $$(q).indexOf(el); let a, b; try { a = el.selectionStart; b = el.selectionEnd; } catch (_) {}
+        return () => { if (el.isConnected) return; const n = $$(q)[at]; if (!n) return; n.focus({ preventScroll: true }); if (a != null) try { n.setSelectionRange(a, b); } catch (_) {} };
+    }
+    const sel = getSelection(), node = sel.focusNode; if (!sel.rangeCount || !el.contains(sel.anchorNode) || !el.contains(node)) return () => {};
+    const A = posOf(el, sel.anchorNode, sel.anchorOffset), F = posOf(el, node, sel.focusOffset), old = [...el.children].map(x => x.textContent);
+    const yIn = b => { const w = b && b.closest('.ed-wrap'); return w ? b.getBoundingClientRect().top - w.getBoundingClientRect().top : null; }, y = yIn(el.children[F.p]);
+    return () => {
+        if (el.isConnected && node.isConnected && getSelection().focusNode === node) return; // 그대로 살아 있으면 건드리지 않음
+        const ed = $(q); if (!ed) return;
+        const now = [...ed.children].map(x => x.textContent), n1 = old.length, n2 = now.length;
+        let same = 0; while (same < n1 && same < n2 && old[same] === now[same]) same++;
+        let tail = 0; while (tail < n1 - same && tail < n2 - same && old[n1 - 1 - tail] === now[n2 - 1 - tail]) tail++;
+        const like = (a, b) => { let i = 0, j = 0; const m = Math.min(a.length, b.length); while (i < m && a[i] === b[i]) i++; while (j < m - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; return i + j; };
+        const blockOf = x => { // 위쪽에 문단이 늘거나 줄었으면 그만큼 밀고, 바뀐 곳 안이면 가장 닮은 문단으로
+            let k = x.p >= n1 - tail ? x.p + n2 - n1 : x.p;
+            if (x.p >= same && x.p < n1 - tail && old[x.p]) { let top = 0; for (let i = same; i < n2 - tail; i++) { const v = like(old[x.p], now[i]); if (v > top || (v === top && v && Math.abs(i - x.p) < Math.abs(k - x.p))) { top = v; k = i; } } }
+            return ed.children[Math.max(0, Math.min(k, n2 - 1))];
+        };
+        const spot = x => {
+            const b = blockOf(x); if (!b) return [ed, 0];
+            const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let n, last = null, left = x.q;
+            while ((n = w.nextNode())) { if (left <= n.data.length) return [n, left]; left -= n.data.length; last = n; }
+            return last ? [last, last.data.length] : [b, 0];
+        };
+        ed.focus({ preventScroll: true });
+        try { getSelection().setBaseAndExtent(...spot(A), ...spot(F)); } catch (_) {}
+        const y2 = yIn(blockOf(F)); if (y != null && y2 != null) ed.closest('.ed-wrap').scrollTop += y2 - y;
+    };
+}
 function refreshAfterRemote() {
+    posYield();
+    const back = keepCaret();
+    refreshView();
+    back();
+}
+function refreshView() {
     posIncoming();
     const el = document.activeElement;
     if (!editingId()) { renderAll(); return; }

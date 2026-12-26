@@ -11508,7 +11508,7 @@ async function cloudStart(user) {
         });
         if (maxAt > cloud.since) { cloud.since = maxAt; if (useIDB) store.setKV('cloud-since', maxAt).catch(() => {}); }
         if (cloud.pendingSeed && !snap.metadata.fromCache) { settleSeed(); changed = true; }
-        if (changed) { refreshAfterRemote(); if ($('.home')) renderHome(); }
+        if (changed) { refreshAfterRemote(); if ($('.home')) renderHome(); backupHush(); }
         if (cloud.state === 'loading' || cloud.state === 'offline') cloud.state = 'on';
         renderCloudBadge(); scheduleSave(); scheduleCloudPush();
     }, err => cloudError(err));
@@ -11647,36 +11647,45 @@ async function driveList() {
 async function driveBackupNow() {
     const folder = await driveFolderId();
     const name = `루시의작업실_백업_${stamp(new Date())}${String(new Date().getSeconds()).padStart(2, '0')}.json`;
-    const body = JSON.stringify({ app: 'novel-writer', version: 3, items });
+    const sig = backupSig(), body = JSON.stringify({ app: 'novel-writer', version: 3, items }); // sig = 이 백업에 담긴 데까지 (올리는 사이에 쓴 글은 다음 백업에)
     const bd = 'lucy' + Date.now();
     const multipart = `--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder], mimeType: 'application/json' })}\r\n--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${body}\r\n--${bd}--`;
     await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bd }, body: multipart });
     // 최근 10개만 남기기
     const list = await driveList();
     for (const f of list.slice(DRIVE_KEEP)) await driveFetch(`https://www.googleapis.com/drive/v3/files/${f.id}`, { method: 'DELETE' }).catch(() => {});
-    pref.driveAt = Date.now();
-    { const S = settings(); S.driveAt = pref.driveAt; touch(S); } // 다른 기기(폰 등)의 알림도 '방금 백업함'으로 알 수 있게 동기화되는 설정에도 남김
-    pref.driveSig = backupSig(); savePref(); // (설정을 고친 뒤의 값으로 기억해야 '바뀐 게 없음' 판단이 맞음)
+    backupDone('드라이브', sig);
     renderCloudBadge();
     return name;
 }
-const backupSig = () => Object.values(items).reduce((m, it) => Math.max(m, it.rev || 0), 0);
+/* 백업 기록은 모든 기기가 하나를 같이 씀 (동기화되는 설정에 남김)
+   driveAt = 마지막 백업 때 (어느 기기든, 드라이브든 PC 폴더든) · driveBy = 어디서 · driveSig = 그때까지의 글 · driveSnooze = '나중에' */
+const backupSig = () => Object.values(items).reduce((m, it) => it.kind === 'settings' || it.kind === 'layout' || it.kind === 'lastpos' ? m : Math.max(m, it.rev || 0), 0); // 화면 배치·커서 자리만 바뀐 건 빼고
+const deviceName = () => { const u = navigator.userAgent; return /Android|iPhone/.test(u) ? '폰' : /iPad/.test(u) ? '패드' : /Mac/.test(u) ? '맥' : /Windows/.test(u) ? '윈도우' : '컴퓨터'; };
+const backupAt = () => Math.max(pref.driveAt || 0, settings().driveAt || 0);
+const backupFresh = () => (settings().driveSig || 0) >= backupSig(); // 마지막 백업 뒤로 바뀐 글이 없음
+const backupDue = () => Date.now() - backupAt() >= 24 * 60 * 60 * 1000 && !backupFresh() && Date.now() >= (settings().driveSnooze || 0);
+function backupDone(how, sig) {
+    const S = settings(); S.driveAt = Date.now(); S.driveBy = `${deviceName()} · ${how}`; S.driveSig = sig; S.driveSnooze = 0; touch(S);
+    backupHush();
+}
+function backupHush() { if (!backupDue()) document.getElementById('drv-nudge')?.remove(); } // 다른 기기에서 백업했거나 '나중에'를 눌렀으면 떠 있던 알림도 치움
 let driveBusy = false;
 async function maybeDriveBackup() {
     if (driveBusy || !cloud.user || !driveToken()) return;
-    if (pref.driveAt && Date.now() - pref.driveAt < DRIVE_EVERY) return;
-    if (pref.driveSig && pref.driveSig === backupSig()) return; // 바뀐 게 없음
+    if (Date.now() - backupAt() < DRIVE_EVERY || backupFresh()) return; // 어느 기기에서든 방금 했거나 바뀐 게 없음
     driveBusy = true;
     try { await driveBackupNow(); } catch (e) { if (e.code !== 'no-token') console.warn('드라이브 백업 실패', e); }
     driveBusy = false;
 }
 setInterval(maybeDriveBackup, 5 * 60 * 1000);
 // 마지막 드라이브 백업이 하루 넘었으면 '지금 백업' 알림 띄우기 (권한 창은 버튼을 눌러야 열 수 있어서)
-function driveNudge() {
-    if (!cloud.user || document.getElementById('drv-nudge')) return;
-    const last = Math.max(pref.driveAt || 0, settings().driveAt || 0), day = 24 * 60 * 60 * 1000; // 이 기기 기록과 다른 기기에서 한 백업 중 최근 것
-    if (Date.now() - last < day || (pref.driveSnooze && Date.now() < pref.driveSnooze)) return;
-    if (pref.driveSig && pref.driveSig === backupSig()) return; // 바뀐 게 없으면 묻지 않음
+async function driveNudge() {
+    if (!cloud.user || document.getElementById('drv-nudge') || !backupDue()) return;
+    // 물어보기 전에 다른 기기의 백업 기록부터 받아 봄 (오래 꺼 뒀다 켠 기기가 옛 기록으로 묻지 않게)
+    try { const d = await Promise.race([cloud.col.doc('settings').get(), new Promise(res => setTimeout(res, 4000))]); if (d && d.exists && cloudReceive(JSON.parse(d.data().json))) { refreshAfterRemote(); scheduleSave(); } } catch (_) {}
+    if (!cloud.user || document.getElementById('drv-nudge') || !backupDue()) return;
+    const last = backupAt(), day = 24 * 60 * 60 * 1000;
     const days = last ? Math.floor((Date.now() - last) / day) : 0;
     const el = document.createElement('div'); el.id = 'drv-nudge';
     el.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:10px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 8px 28px rgba(0,0,0,.14);font-size:13px;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box';
@@ -11686,7 +11695,7 @@ function driveNudge() {
     el.onclick = async (e) => {
         const a = e.target.dataset && e.target.dataset.a; if (!a) return;
         el.remove();
-        if (a === 'later') { pref.driveSnooze = Date.now() + 12 * 60 * 60 * 1000; savePref(); return; }
+        if (a === 'later') { const S = settings(); S.driveSnooze = Date.now() + 12 * 60 * 60 * 1000; touch(S); return; } // 모든 기기에서 12시간 조용히
         if (!await ensureDriveToken()) return;
         try { await driveBackupNow(); toast('드라이브에 백업했어요 ✓'); } catch (err) { toast('백업하지 못했어요. ' + (err.message || '')); }
     };
@@ -11717,7 +11726,7 @@ async function folderBackupNow() {
     if (await dirPerm(false) !== 'granted') throw new Error('폴더에 쓰는 걸 허용해 주세요.');
     const d = new Date(), p2 = n => String(n).padStart(2, '0');
     const tail = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.json`;
-    const data = JSON.stringify({ app: 'novel-writer', version: 3, items });
+    const sig = backupSig(), data = JSON.stringify({ app: 'novel-writer', version: 3, items });
     const put = async n => { const fh = await backupDir.getFileHandle(n, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); };
     let name = FOLDER_PREFIX + tail;
     try { await put(name); await put(FOLDER_LATEST); }
@@ -11729,7 +11738,8 @@ async function folderBackupNow() {
         const k = Object.keys(lists).find(p => n.startsWith(p)); if (k) lists[k].push(n);
     }
     for (const arr of Object.values(lists)) { arr.sort().reverse(); for (const n of arr.slice(FOLDER_KEEP)) await backupDir.removeEntry(n).catch(() => {}); }
-    pref.folderAt = Date.now(); pref.folderSig = backupSig(); savePref();
+    pref.folderAt = Date.now(); pref.folderSig = sig; savePref();
+    backupDone('PC 폴더', sig);
     return name;
 }
 async function maybeFolderBackup() {
@@ -11738,7 +11748,7 @@ async function maybeFolderBackup() {
     if (pref.folderSig && pref.folderSig === backupSig()) return; // 바뀐 게 없음
     if (await dirPerm(false) !== 'granted') {
         // 크롬을 껐다 켜면 다시 허용이 필요할 때가 있음 (누르는 동작이 있어야 물어볼 수 있음)
-        if (!folderAsked) { folderAsked = true; toast('PC 백업 폴더에 저장하려면 한 번 허용해 주세요.', '허용', async () => { if (await dirPerm(true) === 'granted') { folderBackupNow().then(n => toast(`백업 폴더에 저장했어요. (${n})`)).catch(() => {}); } }); }
+        if (!folderAsked && backupDue()) { folderAsked = true; toast('PC 백업 폴더에 저장하려면 한 번 허용해 주세요.', '허용', async () => { if (await dirPerm(true) === 'granted') { folderBackupNow().then(n => toast(`백업 폴더에 저장했어요. (${n})`)).catch(() => {}); } }); }
         return;
     }
     folderBusy = true;
@@ -11795,7 +11805,7 @@ function openCloud() {
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-x="pushall">이 기기 원고 전부 올리기</button><button class="btn" data-x="pullall">클라우드에서 전부 다시 받기</button></div>
                 <p class="modal-note">다른 기기에서 쓴 글이 안 보이면: 쓴 기기에서 ‘전부 올리기’ → 보는 기기에서 ‘다시 받기’.</p></div>
             <div class="cl-sec"><div class="cl-h">구글 드라이브 백업 <small>· ‘${DRIVE_FOLDER}’ 폴더 · 최근 ${DRIVE_KEEP}개</small></div>
-                <div class="cl-stat">마지막 백업: ${timeAgo(pref.driveAt)} ${driveToken() ? '<span class="modal-note">· 바뀐 게 있으면 1시간마다 자동</span>' : ''}</div>
+                <div class="cl-stat">마지막 백업: ${timeAgo(backupAt())}${settings().driveBy ? ` (${esc(settings().driveBy)})` : ''} <span class="modal-note">· 모든 기기 합해서</span> ${driveToken() ? '<span class="modal-note">· 바뀐 게 있으면 1시간마다 자동</span>' : ''}</div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-x="backup">지금 드라이브에 백업</button><button class="btn" data-x="list">백업 목록 보기</button></div>
                 ${filesErr ? `<div class="cl-stat err">${esc(filesErr)}${/Drive API/.test(filesErr) ? `<br><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com?project=writer-routine" target="_blank" rel="noopener">Google Drive API 켜러 가기</a> → ‘사용’ 누르고 몇 분 뒤 다시 시도` : ''}</div>` : ''}
                 ${files ? `<div class="cl-files">${files.map(f => `<div class="cl-file"><span>${esc(f.name.replace('루시의작업실_백업_', '').replace('.json', ''))}</span><small>${Math.round((+f.size || 0) / 1024)}KB</small><button class="mini" data-dr="${f.id}">불러오기</button></div>`).join('') || '<div class="modal-note">아직 백업이 없어요.</div>'}</div>` : ''}

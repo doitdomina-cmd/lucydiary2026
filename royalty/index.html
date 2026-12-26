@@ -23148,6 +23148,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                                 <button onclick="writerCalNext()" class="w-8 h-8 flex items-center justify-center text-slate-500 hover:bg-white rounded-md transition-all"><i class="fa-solid fa-chevron-right"></i></button>
                                 <button onclick="writerCalToday()" class="ml-2 px-3 py-1 bg-white text-xs font-bold text-slate-600 rounded-md shadow-sm">Today</button>
                                 <button onclick="openWriterBulkMonthModal()" class="ml-2 w-8 h-8 flex items-center justify-center bg-white text-slate-500 rounded-md shadow-sm" title="이번 달 글자수 일괄 입력"><i class="fa-solid fa-pen text-xs"></i></button>
+                                <button type="button" id="wc-novel-import-btn" class="wr-timeline-btn" onclick="openNovelImportModal('month')" title="작업실에서 가져오기 (이 달 전체)"><i class="fa-solid fa-feather-pointed"></i></button>
                             </div>
                         </div>
                         <div class="cal-weekhead grid grid-cols-7 gap-1 mb-1">
@@ -23196,7 +23197,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                 <h3 class="text-base font-bold text-slate-700 flex items-center gap-2"><i class="fa-solid fa-feather-pointed" style="color:var(--primary)"></i> 작업실에서 가져오기</h3>
                 <button onclick="closeNovelImportModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-times"></i></button>
             </div>
-            <p class="text-xs text-slate-500 leading-relaxed mb-3">루시의 작업실에서 쓴 기록(자동 세션)을 시간대별 집필량으로 채워요.<br>· 직접 적은 칸은 그대로 두고, 전에 가져온 칸만 새 값으로 바꿔요.<br>· 새벽 0~5시에 쓴 건 전날 '0시' 칸에 합쳐요.</p>
+            <p class="text-xs text-slate-500 leading-relaxed mb-3">루시의 작업실에서 쓴 기록(자동 세션)을 시간대별 집필량으로 채워요.<br>· 직접 적은 칸은 그대로 두고, 전에 가져온 칸만 새 값으로 바꿔요.<br>· 새벽 0~4시에 쓴 건 전날 칸에 들어가요.</p>
             <div class="flex gap-2 mb-3">
                 <button data-nrange="day" onclick="novelImportLoad('day')" class="novel-range-btn flex-1 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 transition-all">보고 있는 날</button>
                 <button data-nrange="month" onclick="novelImportLoad('month')" class="novel-range-btn flex-1 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 transition-all">이번 달 전체</button>
@@ -25932,14 +25933,13 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
         
         // [WRITER] 집필 기록 데이터
         let writerWorks = [], writerDailyData = {}, writerGlobalDailyGoal = 12000;        const WRITER_BULK_UNASSIGNED_KEY = '__unassigned__'; // 작품 미지정 월간 글자수 일괄 입력용 고정 키
-        // 집필 하루는 새벽 2시에 넘어간다 (새벽 0~1시 = 전날 '0시'·'1시' 칸). 작업실도 같은 기준 (2026-11-22)
-        function writerToday() { return new Date(Date.now() - 2 * 3600000); }
+        // 집필 하루는 새벽 5시에 넘어간다 (새벽 0~4시 = 전날 '0시'~'4시' 칸). 작업실도 같은 기준 (2026-12-27부터, 그 전 기록은 새벽 2시 기준)
+        function writerToday() { return new Date(Date.now() - 5 * 3600000); }
         let writerViewDate = writerToday(), writerCalDate = writerToday();
         let writerJumpToDate = false; // [NEW] 글자수 관리 달력에서 날짜를 클릭해 이동할 때, 오늘 날짜로 리셋되지 않도록 하는 플래그
         let writerJumpToWorkKey = null; // [NEW] 글자수 관리 달력에서 날짜를 클릭했을 때, 그 날짜에 기록된 작품으로 자동 선택하기 위한 플래그
-        const WRITER_HOURS = [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,0,1];   // 아침 6시 ~ 새벽 1시(2시 전까지 그날)
-        // 예전에 새벽 2시에 적어둔 기록도 계속 읽을 수 있게 (표에는 안 보이지만 글자수 계산엔 반영)
-        const WRITER_HOURS_SCAN = [...WRITER_HOURS, 2];
+        const WRITER_HOURS = [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,0,1,2,3,4];   // 아침 6시 ~ 새벽 4시(5시 전까지 그날)
+        const WRITER_HOURS_SCAN = WRITER_HOURS;
         let writerDebounceTimer;
         let writerLastWorkKey = localStorage.getItem('writerLastWorkKey_v6') || '';
         let writerLastFocusedHour = null, writerLastFocusedField = 'prev';
@@ -37129,7 +37129,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             const put = (s, v) => { const e = box.querySelector(s); if (e && e.textContent !== v) e.textContent = v; };
             box.dataset.rb = ['lilac', 'green', 'lilac', 'red'][Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5) % 4];   // 루시 리본: 보라가 기본, 가끔 초록·빨강(날마다)
             if (!box._ro) { box._ro = new ResizeObserver(() => { if (box.offsetWidth) box.toggleAttribute('data-sm', box.offsetWidth < 1568); }); box._ro.observe(box); }   // 글자를 키워서 방이 좁으면 말풍선을 루시 발밑으로
-            const ds = getYYYYMMDD(new Date()); let tot = 0, goal = 0;
+            const ds = getYYYYMMDD(writerToday()); let tot = 0, goal = 0;
             try { tot = writerGetDayTotal(ds) || 0; goal = writerGetDayGoal(ds) || 0; } catch (e) {}
             put('.pg-today b', Number(tot).toLocaleString());
             put('.pg-say', greet + '\n' + (goal > 0 ? (tot >= goal ? '오늘 목표\n다 채웠어요!' : '오늘 목표는\n' + Number(goal).toLocaleString() + '자예요') : '오늘은\n쉬는 날이에요'));
@@ -37190,7 +37190,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             if (!document.body.classList.contains('theme-pinkgame')) return;
             pgLaunch();
             const card = document.querySelector('#dash-memo-board>.dmb-card'); if (!card) return;
-            const now = new Date(), ds = getYYYYMMDD(now), ym = ds.slice(0, 7), yr = ds.slice(0, 4), day = d => Math.max(0, writerGetDayTotal(getYYYYMMDD(d)) || 0);
+            const now = writerToday(), ds = getYYYYMMDD(now), ym = ds.slice(0, 7), yr = ds.slice(0, 4), day = d => Math.max(0, writerGetDayTotal(getYYYYMMDD(d)) || 0);
             let mo = 0, days = 0, goal = 0, st = 0;
             Object.keys(writerDailyData).forEach(k => { if (k.startsWith(ym)) { const v = writerGetDayTotal(k) || 0; mo += v; if (v > 0) days++; } });
             Object.keys(writeSchedules).forEach(k => { if (k.startsWith(ym)) goal += writerGetDayGoal(k) || 0; });
@@ -42095,7 +42095,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             if (!sess.length) { lines.push('(아직 작업실 기록이 없어요)'); lines.push(''); return; }
             const pad = n => String(n).padStart(2, '0');
             const hm = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-            const dayOf = ms => novelDayKey(new Date(ms));
+            const dayOf = ms => { const d = new Date(ms), cd = novelDayKey(d); return d.getHours() >= novelDawn(cd) ? cd : novelShiftDay(cd, -1); };
             const span = x => Math.max(1, Math.round((x.e - x.s) / 6e4));
             const act = x => x.m ? Math.max(1, Object.keys(x.m).length) : span(x);
             const minTxt = m => `${Math.floor(m / 60) ? Math.floor(m / 60) + '시간 ' : ''}${m % 60}분`;
@@ -46419,7 +46419,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             if (!tab || !cont || !tab.classList.contains('active')) return;
             const rows = cont.querySelectorAll('tbody tr').length || 19;
             const over = () => Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) - window.innerHeight;
-            const MIN = 32, MAX = 40, GAP = 10;                 // 행 높이 범위(px), 화면 아래 남겨둘 여유
+            const MIN = 28, MAX = 40, GAP = 10;                 // 행 높이 범위(px), 화면 아래 남겨둘 여유
             let rh = 34;
             cont.style.setProperty('--rh', rh + 'px');
             // 남는/모자란 높이를 행 수로 나눠 한 번에 맞추고, 그래도 넘치면 1px씩 줄인다
@@ -46492,6 +46492,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
         let novelImportState = null;   // { range, from, to, slots, works, totals }
         function novelDayKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
         function novelShiftDay(ds, n) { const d = new Date(ds + 'T00:00:00'); d.setDate(d.getDate() + n); return novelDayKey(d); }
+        function novelDawn(cd) { return cd >= '2026-12-27' ? 5 : 2; }   // 그 날짜 새벽 몇 시 전까지가 전날인지 (예전 기록은 2시)
         function novelNormTitle(t) { return String(t || '').replace(/\s+/g, '').replace(/[\[\]()（）<>《》『』「」]/g, '').toLowerCase(); }
         function novelEsc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -46561,7 +46562,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             const out = {};
             Object.entries(best).forEach(([k, { e, T }]) => {
                 const d = new Date(e), h = d.getHours(), cd = novelDayKey(d);
-                out[k] = { ds: h >= 2 ? cd : novelShiftDay(cd, -1), slot: h >= 6 || h < 2 ? h : 6, T };
+                const dawn = novelDawn(cd); out[k] = { ds: h >= dawn ? cd : novelShiftDay(cd, -1), slot: h >= 6 || h < dawn ? h : 6, T };
             });
             return out;
         }
@@ -46577,7 +46578,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                 // 작업실이 1분 단위로 쓴 글자(m: {세션 시작부터 몇 분째: 글자})를 남겼으면 그걸로 정확히 나눈다
                 const mins = ss.m ? Object.entries(ss.m).filter(([, c]) => Number(c) > 0) : [];
                 if (mins.length) mins.forEach(([k, c]) => {
-                    const d = new Date(Number(ss.s) + Number(k) * 6e4 + 3e4);
+                    const d = new Date(Math.min(Number(ss.s) + Number(k) * 6e4 + 3e4, Number(ss.e) || Infinity));
                     const key = novelDayKey(d) + '|' + d.getHours();
                     buckets.set(key, (buckets.get(key) || 0) + Number(c));
                 });
@@ -46596,12 +46597,12 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                 const entries = [...buckets.entries()].filter(([, w]) => w > 0);
                 const totalW = entries.reduce((x, [, w]) => x + w, 0);
                 if (totalW <= 0) return;
-                // '날짜|시' 칸에 글자 넣기 — 새벽 0~1시 → 전날 '0시'·'1시' 칸 (집필 하루는 새벽 2시에 넘어감), 새벽 2~5시 → 그날 첫 칸(6시)
+                // '날짜|시' 칸에 글자 넣기 — 새벽 0~4시 → 전날 '0시'~'4시' 칸 (집필 하루는 새벽 5시에 넘어감), 새벽 5시 → 그날 첫 칸(6시)
                 const put = (k, wid, n) => {
                     if (n <= 0) return;
-                    const [cd, hh] = k.split('|'); const h = Number(hh);
-                    const ds = h >= 2 ? cd : novelShiftDay(cd, -1);
-                    const slot = h >= 6 || h < 2 ? h : 6;
+                    const [cd, hh] = k.split('|'); const h = Number(hh), dawn = novelDawn(cd);
+                    const ds = h >= dawn ? cd : novelShiftDay(cd, -1);
+                    const slot = h >= 6 || h < dawn ? h : 6;
                     const o = ((out[ds] ??= {})[wid] ??= {});
                     o[slot] = (o[slot] || 0) + n;
                 };
@@ -46619,7 +46620,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                             const v = novelVolNo(id in names ? names[id] : (docTitles || {})[id]), key = v ? wid0 + '#' + v : wid0;
                             Object.entries(mm || {}).forEach(([k, n]) => {
                                 n = Math.min(Math.round((Number(n) || 0) * f), c0); if (n <= 0) return;
-                                const d = new Date(Number(ss.s) + Number(k) * 6e4 + 3e4);
+                                const d = new Date(Math.min(Number(ss.s) + Number(k) * 6e4 + 3e4, Number(ss.e) || Infinity));
                                 put(novelDayKey(d) + '|' + d.getHours(), key, n); c0 -= n;
                             });
                         });
@@ -46667,10 +46668,13 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
         }
         function novelResolveKey(wk, works, items) { return novelSavedKey(wk, items) ?? novelAutoFor(wk, works, items); }
 
-        function openNovelImportModal() {
-            const ow = document.getElementById('novel-import-overwrite'); if (ow) ow.checked = true;
+        let novelImportBase = null;   // 글자수 관리에서 열면 그 달력의 달
+        // range 'month' = 글자수 관리에서 보고 있는 달 전체. 한 달치라 직접 적은 칸은 그대로 두는 쪽이 기본
+        function openNovelImportModal(range) {
+            const cal = range === 'month'; novelImportBase = cal ? new Date(writerCalDate) : null;
+            const ow = document.getElementById('novel-import-overwrite'); if (ow) ow.checked = !cal;
             document.getElementById('novel-import-modal').classList.add('open');
-            novelImportLoad('day');
+            novelImportLoad(cal ? 'month' : 'day');
         }
         function closeNovelImportModal() { document.getElementById('novel-import-modal').classList.remove('open'); novelImportState = null; }
 
@@ -46684,7 +46688,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
         // '기간 선택': 시작·끝 날짜를 고르고 '불러오기' (처음엔 이번 달 1일 ~ 보고 있는 날)
         function novelImportPickRange() {
             novelMarkRangeBtn('range');
-            const f = document.getElementById('novel-range-from'), t = document.getElementById('novel-range-to'), base = writerViewDate;
+            const f = document.getElementById('novel-range-from'), t = document.getElementById('novel-range-to'), base = novelImportBase || writerViewDate;
             if (!f.value) f.value = novelDayKey(new Date(base.getFullYear(), base.getMonth(), 1));
             if (!t.value) t.value = writerGetYYYYMMDD(base);
             novelImportState = null;
@@ -46696,7 +46700,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             const body = document.getElementById('novel-import-body');
             const go = document.getElementById('novel-import-go');
             novelMarkRangeBtn(range);
-            const base = writerViewDate;
+            const base = (range !== 'day' && novelImportBase) || writerViewDate;
             let from, to, label;
             if (range === 'month') { from = novelDayKey(new Date(base.getFullYear(), base.getMonth(), 1)); to = novelDayKey(new Date(base.getFullYear(), base.getMonth() + 1, 0)); label = `${base.getFullYear()}년 ${base.getMonth() + 1}월`; }
             else if (range === 'range') {
@@ -47055,14 +47059,14 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             const sl = (a, b, q, w) => `M${pt(q, a)} L${pt(w, a)} A${w} ${w} 0 0 1 ${pt(w, b)} L${pt(q, b)} A${q} ${q} 0 0 0 ${pt(q, a)}z`;
             const val = {}; WRITER_HOURS.forEach(h => { const c = document.getElementById('w-diff_' + h); val[h] = c ? Number(c.textContent) || 0 : 0; });
             const mx = Math.max(1500, ...Object.values(val)), same = lbHourOpen && lbHourOpen.key === ds + '|' + key, on = same ? lbHourOpen.h : null;
-            let v = `<circle cx="300" cy="300" r="292" fill="#FFFEFA" stroke="#F9CDD2" stroke-width="5"/><circle cx="300" cy="300" r="284" fill="none" stroke="#F9CDD2" stroke-width="1.6" stroke-dasharray="6 6"/><path d="${sl(30, 90, r0, R)}" fill="#E6DEF7" stroke="#fff" stroke-width="2.5"/>`;
+            let v = `<circle cx="300" cy="300" r="292" fill="#FFFEFA" stroke="#F9CDD2" stroke-width="5"/><circle cx="300" cy="300" r="284" fill="none" stroke="#F9CDD2" stroke-width="1.6" stroke-dasharray="6 6"/><path d="${sl(75, 90, r0, R)}" fill="#E6DEF7" stroke="#fff" stroke-width="2.5"/>`;
             WRITER_HOURS.forEach(h => {
                 const c = lbDayCol(h), a = h * 15; let g = `<path class="bs" d="${sl(a, a + 15, r0, R)}" fill="${c[0]}" stroke="#fff" stroke-width="2.5"/>`;
                 if (val[h]) { const w = r0 + (R - r0) * (.42 + .58 * val[h] / mx), p = pt(w - 25, a + 7.5).split(' '); g += `<path d="${sl(a + .6, a + 14.4, r0, w)}" fill="${c[1]}" stroke="${c[2]}" stroke-width="2"/><text x="${p[0]}" y="${p[1]}" class="n" style="font-size:${val[h] > 9999 ? 12.5 : 14.5}px" fill="${c[3]}">${n(val[h])}</text>`; }
                 v += key ? `<g data-h="${h}" tabindex="0" role="button" aria-label="${h}시 ${n(val[h])}자" class="${h === on ? 'on' : ''}" style="--m:${c[1]}">${g}</g>` : g;
             });
             for (let h = 0; h < 24; h++) { const p = pt(273, h * 15).split(' '); v += `<circle cx="${p[0]}" cy="${p[1]}" r="11.5" fill="#FFFEFA"/><text x="${p[0]}" y="${p[1]}" style="font-size:${h % 6 ? 13 : 16.5}px" fill="${h % 6 ? '#8B7B69' : '#A8485A'}">${h}</text>`; }
-            v += `<image href="deco/lb-cat.svg" x="420" y="206" width="92" height="76"/><circle cx="450.7" cy="256" r="5.6" fill="#FFFDF8"/><circle cx="481.1" cy="256" r="5.6" fill="#FFFDF8"/><path d="M445.7 255 q5 5 10 0 M476.1 255 q5 5 10 0" fill="none" stroke="#6A4B3C" stroke-width="2.4" stroke-linecap="round"/><text x="505" y="196" style="font-size:21px" fill="#A08AD6">z</text><text x="521" y="180" style="font-size:15px" fill="#A08AD6">z</text>`;
+            v += `<g transform="translate(478 252) scale(.55) translate(-420 -206)"><image href="deco/lb-cat.svg" x="420" y="206" width="92" height="76"/><circle cx="450.7" cy="256" r="5.6" fill="#FFFDF8"/><circle cx="481.1" cy="256" r="5.6" fill="#FFFDF8"/><path d="M445.7 255 q5 5 10 0 M476.1 255 q5 5 10 0" fill="none" stroke="#6A4B3C" stroke-width="2.4" stroke-linecap="round"/><text x="505" y="196" style="font-size:21px" fill="#A08AD6">z</text><text x="521" y="180" style="font-size:15px" fill="#A08AD6">z</text></g>`;
             v += `<circle cx="300" cy="300" r="90" fill="#FFFEFA" stroke="#F9CDD2" stroke-width="4"/><text x="300" y="262" style="font-size:14.5px" fill="#8B7B69">오늘 하루 집필량</text>` + (dayGoal > 0 ? `<text x="300" y="302" class="pp" fill="#A8485A">${Math.round(total / dayGoal * 100)}%</text><text x="300" y="342" style="font-size:14px" fill="#3F342C">${n(total)} / ${n(dayGoal)}자</text>` : `<text x="300" y="308" style="font-size:27px" fill="#A8485A">${n(total)}자</text>`);
             let w = box.querySelector('.lbd-c'); if (!w) { box.innerHTML = '<div class="lbd-c"></div>'; w = box.firstChild; w.addEventListener('click', e => { const g = e.target.closest('g[data-h]'); if (g) lbHour(+g.dataset.h); else lbHourClose(); }); w.addEventListener('keydown', e => { const g = e.target.closest('g[data-h]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); lbHour(+g.dataset.h); } }); }
             w.innerHTML = `<svg viewBox="0 0 600 600">${v}</svg>`;

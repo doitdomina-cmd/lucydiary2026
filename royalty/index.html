@@ -46632,8 +46632,10 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
         }
 
         // 세션들 → { 정산 날짜: { 작업실 작품id(초단은 '작품id#권'): { 칸(시): 글자수 } } }
+        // out._at['날짜|작품|칸'] = 그 칸에서 마지막으로 쓴 시각 (같은 시간에 두 작품을 썼을 때 나중 것을 알려고)
         function novelSessionsToSlots(days, docTitles) {
-            const out = {};
+            const out = {}, at = {};
+            Object.defineProperty(out, '_at', { value: at });
             days.forEach(day => (day.list || []).forEach(ss => {
                 const segs = (ss.segs && ss.segs.length) ? ss.segs : [{ a: ss.s, b: ss.e, c: ss.c }];
                 // 구간마다 쓴 글자로 무게를 준다 (지운 구간이 섞여 있으면 시간 길이로)
@@ -46662,13 +46664,15 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                 const totalW = entries.reduce((x, [, w]) => x + w, 0);
                 if (totalW <= 0) return;
                 // '날짜|시' 칸에 글자 넣기 — 새벽 0~4시 → 전날 '0시'~'4시' 칸 (집필 하루는 새벽 5시에 넘어감), 새벽 5시 → 그날 첫 칸(6시)
-                const put = (k, wid, n) => {
+                const put = (k, wid, n, ms) => {
                     if (n <= 0) return;
                     const [cd, hh] = k.split('|'); const h = Number(hh), dawn = novelDawn(cd);
                     const ds = h >= dawn ? cd : novelShiftDay(cd, -1);
                     const slot = h >= 6 || h < dawn ? h : 6;
                     const o = ((out[ds] ??= {})[wid] ??= {});
                     o[slot] = (o[slot] || 0) + n;
+                    const ak = ds + '|' + wid + '|' + slot, t = ms || Math.min(Number(ss.e) || Infinity, new Date(cd + 'T' + String(h).padStart(2, '0') + ':59:59').getTime());
+                    if (!(at[ak] >= t)) at[ak] = t;
                 };
                 Object.entries(ss.w || {}).forEach(([wid0, W]) => {
                     // 작업실 세션 글자(c)는 항상 공포라 그대로 쓴다 (환산 없음)
@@ -46685,7 +46689,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                             Object.entries(mm || {}).forEach(([k, n]) => {
                                 n = Math.min(Math.round((Number(n) || 0) * f), c0); if (n <= 0) return;
                                 const d = new Date(Math.min(Number(ss.s) + Number(k) * 6e4 + 3e4, Number(ss.e) || Infinity));
-                                put(novelDayKey(d) + '|' + d.getHours(), key, n); c0 -= n;
+                                put(novelDayKey(d) + '|' + d.getHours(), key, n, d.getTime()); c0 -= n;
                             });
                         });
                         if (c0 <= 0) return;   // 남은 글자(이 기록 방식 전에 쓴 부분)만 아래처럼 나눔
@@ -46742,12 +46746,12 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             document.getElementById('novel-import-modal').classList.add('open');
             novelImportLoad('day');
         }
-        // 가져온 작품 중 가장 늦은 시간에 쓴 작품 (같은 시간이면 많이 쓴 쪽)
+        // 가져온 작품 중 가장 늦게 쓴 작품 (같은 시간 칸이면 분까지 비교, 시각을 모르면 많이 쓴 쪽)
         function novelLatestKey(report) {
             let best = null;
-            Object.entries(report).forEach(([key, r]) => r.fill.forEach(([ds, h, n]) => {
+            Object.entries(report).forEach(([key, r]) => [...r.fill, ...r.skip].forEach(([ds, h, n, t = 0]) => {
                 const at = ds + String(WRITER_HOURS_SCAN.indexOf(Number(h))).padStart(2, '0');
-                if (n > 0 && (!best || at > best.at || (at === best.at && n > best.n))) best = { key, at, n };
+                if (n > 0 && (!best || at > best.at || (at === best.at && (t !== best.t ? t > best.t : n > best.n)))) best = { key, at, n, t };
             }));
             return best ? best.key : '';
         }
@@ -46804,7 +46808,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             Object.keys(all).forEach(ds => { if (ds >= from && ds <= to) slots[ds] = all[ds]; });
             const totals = {};
             Object.values(slots).forEach(byW => Object.entries(byW).forEach(([wid, hours]) => { totals[wid] = (totals[wid] || 0) + Object.values(hours).reduce((a, b) => a + b, 0); }));
-            novelImportState = { range, from, to, slots, works: res.works || {}, totals, anchors: novelAnchors(res.days) };
+            novelImportState = { range, from, to, slots, at: all._at, works: res.works || {}, totals, anchors: novelAnchors(res.days) };
             const wids = Object.keys(totals).filter(w => totals[w] > 0).sort((a, b) => totals[b] - totals[a]);
             if (!wids.length) {
                 body.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs">${label}에는 작업실에서 쓴 기록이 없어요.</div>`;
@@ -46886,7 +46890,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                 const dates = []; for (let d = from; d <= to; d = novelShiftDay(d, 1)) dates.push(d);
                 const snap = () => JSON.stringify(dates.map(d => writerDailyData[d] || null));
                 const before = snap();
-                const r = novelApplySlots({ from, to, slots, anchors: novelAnchors(res.days), auto: true }, map, false);
+                const r = novelApplySlots({ from, to, slots, at: all._at, anchors: novelAnchors(res.days), auto: true }, map, false);
                 if (snap() !== before) {
                     save();
                     novelRedrawWriter();
@@ -46924,6 +46928,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                 // 가져온 것 중 가장 최근 시간에 쓴 작품을 미니창에 보여 준다 (파일에 남겨야 미니창이 다시 읽어도 유지)
                 const pick = novelLatestKey(report);
                 if (pick && pick !== writerLastWorkKey) { writerLastWorkKey = pick; try { localStorage.setItem('writerLastWorkKey_v6', pick); } catch (e) {} }
+                if (pick) writerJumpToWorkKey = pick;   // 안 하면 상세 기록 탭이 예전 작품을 '마지막 작품'으로 다시 적는다
                 save(); novelRedrawWriter();
                 const items = novelTargetItems(), multiDay = st.from !== st.to;
                 const cellTxt = ([d, h, n]) => `${multiDay ? d.slice(5).replace('-', '/') + ' ' : ''}${h}시 +${Number(n).toLocaleString()}`;
@@ -46951,7 +46956,7 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
             Object.keys(all).forEach(d => { if (d >= from && d <= to) slots[d] = all[d]; });
             const totals = {};
             Object.values(slots).forEach(byW => Object.entries(byW).forEach(([wid, hours]) => { totals[wid] = (totals[wid] || 0) + Object.values(hours).reduce((a, b) => a + b, 0); }));
-            _miniNovelState = { from, to, slots, anchors: novelAnchors(res.days) };
+            _miniNovelState = { from, to, slots, at: all._at, anchors: novelAnchors(res.days) };
             const items = novelTargetItems();
             const rows = Object.keys(totals).filter(w => totals[w] > 0).sort((a, b) => totals[b] - totals[a]).map(wid => {
                 const auto = novelAutoFor(wid, res.works, items), saved = novelSavedKey(wid, items);
@@ -47006,17 +47011,17 @@ html body.theme-cozy:not(.theme-label):not(.theme-spiral):not(.theme-retro):not(
                             if (!st.auto) delete wd.cleared[slot];
                             else { n -= wd.cleared[slot]; if (n <= 0) return; }
                         }
-                        const cur = wd.hours[slot];
+                        const cur = wd.hours[slot], at = (st.at || {})[ds + '|' + wid + '|' + slot] || 0;
                         const manual = cur && cur.src !== NOVEL_SRC && ((cur.now !== '' && cur.now != null) || (cur.prev !== '' && cur.prev != null));
-                        if (manual && !overwrite) { skipped += n; rep(key).skip.push([ds, slot, n]); return; }
+                        if (manual && !overwrite) { skipped += n; rep(key).skip.push([ds, slot, n, at]); return; }
                         // 직접 적은 칸을 바꿀 때: 그날 시작 원고 위치(맨 앞 칸의 '이전')는 잃지 않게 따로 기억
                         if (manual) {
                             const firstH = WRITER_HOURS_SCAN.find(x => wd.hours[x] && (wd.hours[x].prev !== '' || wd.hours[x].now !== ''));
                             const fp = parseFloat(wd.hours[firstH]?.prev);
                             if (String(firstH) === String(slot) && !isNaN(fp) && wd.novelBase == null) wd.novelBase = fp;
                         }
-                        wd.hours[slot] = { prev: 0, now: n, diff: n, src: NOVEL_SRC };
-                        filled += n; rep(key).fill.push([ds, slot, n]);
+                        wd.hours[slot] = { prev: 0, now: n, diff: n, src: NOVEL_SRC, at };
+                        filled += n; rep(key).fill.push([ds, slot, n, at]);
                     });
                     keys.add(key);
                 });

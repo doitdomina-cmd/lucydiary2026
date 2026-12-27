@@ -4054,6 +4054,21 @@ body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .hl-memo button { color:
 body.th-lucy.th-lucy:not(.th-game).focus-mode #tool-dock#tool-dock { padding-top: 0; }
 }
 @media (min-width: 761px) and (max-width: 1500px) { body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .dk-tabs button { font-size: 13px; } body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .dk-tabs button em { margin-left: 2px; } body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .dk-tabs button.dk-x { flex-basis: 32px; } body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .spl-list { padding: 16px 12px 20px; } body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .ld-r { gap: 10px; } body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .ld-av { width: 40px; height: 40px; } body.th-lucy.th-lucy:not(.th-game) #tool-dock#tool-dock .dk-h { padding: 10px 12px; } }
+/* 다음에 쓸 내용: 본문 속 점선 메모 (글자 수에 안 들어감) */
+.manuscript { --nxl: color-mix(in srgb, var(--accent) 60%, var(--paper)); --nxt: color-mix(in srgb, color-mix(in srgb, var(--accent) 45%, var(--text)) 82%, var(--paper)); --nxb: color-mix(in srgb, var(--accent) 16%, var(--paper)); }
+body.th-lucy .manuscript { --nxl: #c9a5dc; --nxt: #7d6192; --nxb: #f1e6f7; }
+body.th-lucy.th-game .manuscript { --nxl: #8db4e2; --nxt: #52709f; --nxb: #dfeafa; }
+.manuscript .foldbar.nx { margin: 14px 0 0; padding: 0 0 0 16px; border: 0; border-left: 3px dashed var(--nxl); border-radius: 0; background: none; box-shadow: none; gap: 8px; font-size: 12.5px; line-height: 24px; color: var(--nxt); }
+.manuscript .foldbar.nx b { font-weight: 700; }
+.manuscript .foldbar.nx button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--nxb); color: var(--nxt); font-size: 15px; line-height: 20px; text-align: center; }
+.manuscript .foldbar.nx button:hover { background: var(--nxt); color: var(--paper); }
+.manuscript [data-fold^="nx"][data-fold] { display: block; margin: 0 !important; padding: 2px 0 2px 16px !important; border-left: 3px dashed var(--nxl); background: none; color: var(--nxt); font-family: 'Pretendard', 'Noto Sans KR', sans-serif; font-size: .94em; text-indent: 0 !important; text-align: left; }
+.manuscript [data-fold^="nx"] + :not([data-fold]):not(.foldbar) { margin-top: 14px !important; }
+#btn-nx { width: auto; padding: 0 9px; color: var(--text); white-space: nowrap; }
+#btn-nx .ic { width: 16px; height: 16px; margin-right: 4px; }
+@media (max-width: 760px) { body .toolbar > #btn-nx { display: none; } body.tl-more .toolbar > #btn-nx { display: inline-flex; order: 3; flex: 1 1 50%; height: 38px; font-size: 15.5px; } body.tl-on.tl-more:not(.focus-mode):not(.revise-full) { --tl: 138px; } .manuscript .foldbar.nx button { width: 30px; height: 30px; line-height: 28px; } }
+/* 폰: 글자 도구 ⋯ 를 열면 나와야 하는 글자 크기 단추 (숨기는 규칙이 더 세서 안 나오던 것) */
+@media (max-width: 760px) { body.tl-more #toolbar > .fsz { display: inline-flex; order: 4; flex: 1 1 36%; height: 38px; } }
 </style>
 </head>
 <body data-mtab="editor">
@@ -4114,6 +4129,7 @@ body.th-lucy.th-lucy:not(.th-game).focus-mode #tool-dock#tool-dock { padding-top
     <span class="sep"></span>
     <button class="tb" id="btn-img" title="사진 넣기"><i class="ic ic-image"></i></button>
     <button class="tb small" id="btn-sym" title="기호 넣기 (Ctrl+F10)"><span>※</span> 기호</button>
+    <button class="tb small" id="btn-nx" title="다음에 쓸 내용 메모 넣기 (Ctrl+F9) · 글자 수에 안 들어가요"><i class="ic ic-pen-line"></i> 다음 쓸 것</button>
     <span class="fsz"><button class="tb" data-fsz="-1" title="원고 글자 작게">−</button><b id="fsz-v"></b><button class="tb" data-fsz="1" title="원고 글자 크게">+</button></span>
     <button class="tb ph-only" id="tl-more" title="다른 글자 도구">⋯</button><span class="ph-only tl-br"></span>
     <span class="spacer"></span>
@@ -6659,6 +6675,7 @@ document.addEventListener('paste', e => {
     const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
     if (file) { savedRange = null; insertImageFile(file); return; }
     // 한글(HWP)·워드 등에서 색을 입힌 글(교정 표시)을 붙여넣으면 글자색·배경색·굵게·밑줄·취소선은 살림
+    if (nxPaste(ed, ((e.clipboardData || window.clipboardData).getData('text/plain') || '').replace(/\r\n?/g, '\n'))) return;
     const rich = pasteRichHtml((e.clipboardData || window.clipboardData).getData('text/html'));
     if (rich) { document.execCommand('insertHTML', false, rich); return; }
     const text = (e.clipboardData || window.clipboardData).getData('text/plain');
@@ -6676,6 +6693,10 @@ function onManuscriptCopy(e) {
     const box = document.createElement('div');
     for (let i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
     if (copyAll) box.querySelectorAll('.foldbar, [data-fold-x]').forEach(n => n.remove()); // 접기 막대와, 내보내기에서 뺀 단락은 복사에서 뺌
+    else {   // 메모 머리 글자는 빼고, 원고와 함께 골라 복사하면 메모도 뺌 (잘라내기는 글을 잃지 않게 그대로)
+        box.querySelectorAll('.foldbar').forEach(n => n.remove());
+        if (e.type === 'copy' && [...box.children].some(n => !nxId(n))) box.querySelectorAll(NX).forEach(n => n.remove());
+    }
     const rc = richCopyOf(box);
     if (copyAll) rc.text = copyAll.text;
     e.clipboardData.setData('text/html', rc.html);
@@ -6837,7 +6858,7 @@ function runCmd(cmd, val) {
 }
 // 버튼을 눌러도 선택 영역이 풀리지 않게
 ['mousedown', 'pointerdown'].forEach(ev => {
-    $('#toolbar').addEventListener(ev, e => { if (e.target.closest('.tb[data-cmd], .tb[data-pal], #btn-img, #btn-sym, #btn-fmt')) e.preventDefault(); });
+    $('#toolbar').addEventListener(ev, e => { if (e.target.closest('.tb[data-cmd], .tb[data-pal], #btn-img, #btn-sym, #btn-nx, #btn-fmt')) e.preventDefault(); });
     $('#selbar').addEventListener(ev, e => e.preventDefault());
 });
 $('#toolbar').addEventListener('click', e => {
@@ -11050,6 +11071,11 @@ function decorateFolds(ed) {
     const doc = items[ed.dataset.id]; if (!doc) return;
     const folds = doc.folds || {};
     foldGroups(ed).forEach((ps, fid) => {
+        if (fid.startsWith('nx')) {
+            const h = document.createElement('div'); h.className = 'foldbar nx'; h.contentEditable = 'false'; h.dataset.fid = fid;
+            h.innerHTML = '<b>다음에 쓸 내용</b><button data-fa="nxdel" title="다 썼으면 메모 지우기" aria-label="메모 지우기">×</button>';
+            ps[0].before(h); ps.forEach(p => p.removeAttribute('data-fh')); return;
+        }
         const st = folds[fid] || { closed: true };
         const excl = ps[0].hasAttribute('data-fold-x');
         const text = ps.map(p => p.textContent).join(' ').trim();
@@ -11073,7 +11099,7 @@ function foldEntries() {
         if (!/data-fold=/.test(d.body || '')) return;
         const t = document.createElement('template'); t.innerHTML = sanitizeHtml(d.body);
         const g = new Map();
-        [...t.content.children].forEach(p => { const f = p.getAttribute('data-fold'); if (!f) return; if (!g.has(f)) g.set(f, []); g.get(f).push(p); });
+        [...t.content.children].forEach(p => { const f = p.getAttribute('data-fold'); if (!f || f.startsWith('nx')) return; if (!g.has(f)) g.set(f, []); g.get(f).push(p); });
         g.forEach((ps, fid) => { const text = ps.map(p => p.textContent).join(' ').trim(); entries.push({ doc: d, fid, n: ps.length, chars: countChars(text).noSpace, text, excl: ps[0].hasAttribute('data-fold-x') }); });
     });
     return entries;
@@ -11214,6 +11240,7 @@ document.addEventListener('click', e => {
         touch(doc); decorateDoc(doc.id); return;
     }
     if (doc.locked) { toast('잠긴 문서예요. 먼저 잠금을 풀어 주세요.'); return; }
+    if (a === 'nxdel') { nxRemove(ed, fid); return; }
     if (a === 'excl') {
         const on = !ps[0]?.hasAttribute('data-fold-x');
         ps.forEach(p => on ? p.setAttribute('data-fold-x', '') : p.removeAttribute('data-fold-x'));
@@ -11226,6 +11253,102 @@ document.addEventListener('click', e => {
         onEditorInput(ed); decorateDoc(doc.id);
     }
 });
+
+/* =====================================================================
+   다음에 쓸 내용: 본문 속 점선 메모. 단락 접기와 같은 표시(data-fold + data-fold-x)를 써서
+   글자 수 · 복사 · 내보내기 · 쪽 보기에서 저절로 빠짐. id가 nx로 시작하면 이 메모
+   ===================================================================== */
+const NX = '[data-fold^="nx"]';
+const nxId = p => { const f = p && p.nodeType === 1 && p.getAttribute('data-fold'); return f && f.startsWith('nx') ? f : ''; };
+const nxTop = (ed, n) => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
+const nxEmpty = p => !!p && p.nodeType === 1 && !p.textContent.trim() && !p.querySelector('img');
+const nxBlank = () => { const p = document.createElement('p'); p.innerHTML = '<br>'; return p; };
+function nxCaret(p, end) {
+    const ed = p.closest('.manuscript'), r = document.createRange(), s = getSelection();
+    r.selectNodeContents(p); r.collapse(!end); ed.focus({ preventScroll: true }); s.removeAllRanges(); s.addRange(r);
+    p.scrollIntoView({ block: 'nearest' });
+}
+function nxSave(ed) { onEditorInput(ed); decorateDoc(ed.dataset.id); }
+// 이 문단을 메모 첫 줄로. 메모 뒤에는 이어 쓸 빈 줄이 늘 있음
+function nxMake(ed, p) {
+    p.setAttribute('data-fold', 'nx' + Date.now().toString(36)); p.setAttribute('data-fold-x', '');
+    const n = p.nextElementSibling; if (!n || n.matches('.foldbar, [data-fold]')) p.after(nxBlank());
+    nxSave(ed); nxCaret(p);
+}
+function nxAdd() {
+    const ed = activeEditorEl(), it = ed && get(ed.dataset.id);
+    if (!it || it.kind !== 'episode' || !ed.closest('.epane')) { toast('메모를 넣을 원고를 먼저 열어 주세요.'); return; }
+    if (it.locked || ed.getAttribute('contenteditable') !== 'true') { toast('잠긴 문서예요. 원고 창 위 자물쇠 버튼으로 잠금을 풀어 주세요.'); return; }
+    const s = getSelection();
+    let p = s.rangeCount && ed.contains(s.focusNode) ? nxTop(ed, s.focusNode) : null;
+    if (!p || p.nodeType !== 1) p = ed.lastElementChild;
+    if (nxId(p)) { nxCaret(p, true); return; }
+    const f = p && p.getAttribute('data-fold'); if (f) p = foldGroups(ed).get(f).pop();   // 접은 단락 묶음은 쪼개지 않고 그 뒤에
+    if (p && nxEmpty(p) && !p.hasAttribute('data-fold')) { nxMake(ed, p); return; }
+    const n = nxBlank(); if (p) p.after(n); else ed.append(n);
+    nxMake(ed, n);
+}
+function nxRemove(ed, fid, quiet) {
+    const ps = foldGroups(ed).get(fid) || []; if (!ps.length) return;
+    const id = ed.dataset.id, html = ps.map(p => p.outerHTML), had = ps.some(p => !nxEmpty(p));
+    const next = ps[ps.length - 1].nextElementSibling, bar = ps[0].previousElementSibling, prev = bar && bar.matches('.foldbar') ? bar.previousElementSibling : bar;
+    ps.forEach(p => p.remove());
+    if (!ed.querySelector(':scope > p, :scope > div:not(.foldbar)')) ed.append(nxBlank());
+    nxSave(ed);
+    if (nxEmpty(next) && next.isConnected) nxCaret(next); else if (prev && prev.isConnected && !prev.matches('.foldbar, [data-fh]')) nxCaret(prev, true);
+    if (quiet || !had) return;
+    toast('메모를 지웠어요.', '되돌리기', () => {
+        const e2 = ed.isConnected ? ed : $(`.epane .manuscript[data-id="${id}"]`), d = get(id); if (!e2 || !d || d.locked) return;
+        const t = document.createElement('template'); t.innerHTML = html.join('');
+        if (prev && prev.parentNode === e2) prev.after(t.content); else if (next && next.parentNode === e2) next.before(t.content); else e2.append(t.content);
+        nxSave(e2);
+    });
+}
+$('#btn-nx').addEventListener('click', nxAdd);
+document.addEventListener('keydown', e => { if (e.key === 'F9' && e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (!$('.modal-bg') && !$('.home')) nxAdd(); } });
+// 원고에 '다음에 쓸 내용'만 적고 엔터를 치면 그 줄이 메모가 됨 (집필 화면에서도)
+document.addEventListener('input', e => {
+    if (e.inputType !== 'insertParagraph') return;
+    const ed = e.target.closest && e.target.closest('.manuscript[contenteditable="true"]'), s = getSelection(); if (!ed || !s.rangeCount) return;
+    const p = nxTop(ed, s.focusNode), q = p && p.previousElementSibling;
+    if (!q || !nxEmpty(p) || p.hasAttribute('data-fold') || q.hasAttribute('data-fold') || !/^다음에? 쓸 내용:?$/.test(q.textContent.replace(/\u00a0/g, ' ').trim())) return;
+    q.remove(); nxMake(ed, p);
+});
+// 메모와 원고가 서로 섞이지 않게: 빈 줄에서 엔터 = 메모 밖으로, 경계에서 지우기 = 합치지 않음
+document.addEventListener('beforeinput', e => {
+    const ed = e.target.closest && e.target.closest('.manuscript[contenteditable="true"]'), s = getSelection();
+    if (!ed || e.isComposing || !s.rangeCount || !ed.querySelector(NX)) return;
+    const r = s.getRangeAt(0), a = nxTop(ed, r.startContainer), b = nxTop(ed, r.endContainer), ty = e.inputType || '';
+    if (!a || !b || a.nodeType !== 1 || b.nodeType !== 1) return;
+    if (!r.collapsed) {
+        if (nxId(a) === nxId(b) || !/^(delete|insert)/.test(ty)) return;
+        r.deleteContents(); [a, b].forEach(p => { if (p.isConnected && !p.firstChild) p.innerHTML = '<br>'; });
+        if (nxEmpty(b) && !nxId(b) && b.nextElementSibling) b.remove();
+        nxSave(ed); nxCaret(a, true);
+        if (/^delete/.test(ty)) e.preventDefault();
+        return;
+    }
+    const f = nxId(a), prev = a.previousElementSibling, next = a.nextElementSibling;
+    const at = end => { const q = document.createRange(); q.selectNodeContents(a); if (end) q.setStart(r.endContainer, r.endOffset); else q.setEnd(r.startContainer, r.startOffset); return !q.toString() && !q.cloneContents().querySelector('img'); };
+    if (ty === 'insertParagraph') {
+        if (!f || !nxEmpty(a) || nxId(prev) !== f || nxId(next) === f) return;
+        e.preventDefault(); a.remove();
+        let n = next; if (!nxEmpty(n) || n.hasAttribute('data-fold')) { n = nxBlank(); next ? next.before(n) : ed.append(n); }
+        nxSave(ed); nxCaret(n);
+    } else if (/^delete.*Backward$/.test(ty)) {
+        if (!at(false)) return;
+        if (f && nxId(prev) !== f) { e.preventDefault(); if ((foldGroups(ed).get(f) || []).every(nxEmpty)) nxRemove(ed, f, true); }
+        else if (!f && nxId(prev)) { e.preventDefault(); if (!nxEmpty(a)) return; if (next && !next.matches('.foldbar')) { a.remove(); nxSave(ed); } nxCaret(prev, true); }
+    } else if (/^delete.*Forward$/.test(ty)) {
+        if (at(true) && next && (f ? nxId(next) !== f : next.matches('.foldbar.nx'))) e.preventDefault();
+    }
+}, true);
+// 메모 안에 여러 줄을 붙이면 모두 메모 줄로
+function nxPaste(ed, text) {
+    const s = getSelection(); if (!s.rangeCount || !nxId(nxTop(ed, s.getRangeAt(0).startContainer))) return false;
+    text.split('\n').forEach((l, i) => { if (i) document.execCommand('insertParagraph'); if (l) document.execCommand('insertText', false, l); });
+    return true;
+}
 
 /* =====================================================================
    회차 흐름 · 타임라인 · 복선 (한 창에서 탭으로)
@@ -14833,7 +14956,7 @@ function markAiChecked(texts) {
     pref.aiChecked = [...set].slice(-8000); savePref();
 }
 function paraTexts(ed) {
-    return [...ed.children].filter(n => n.nodeType === 1 && !n.classList.contains('foldbar')).map(n => n.textContent.trim()).filter(t => t.length >= 4 && /[가-힣]/.test(t));
+    return [...ed.children].filter(n => n.nodeType === 1 && !n.classList.contains('foldbar') && !nxId(n)).map(n => n.textContent.trim()).filter(t => t.length >= 4 && /[가-힣]/.test(t));
 }
 function aiPending(ed) { const set = aiChecked(); return paraTexts(ed).filter((t, i, a) => !set.has(paraHash(t)) && a.indexOf(t) === i); }
 function aiBaseline() { // 원고를 새로 그리면 안 본 문단이 있는지 보고, 있으면 조금 뒤 검사

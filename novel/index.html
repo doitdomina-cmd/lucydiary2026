@@ -4094,6 +4094,11 @@ body.th-lucy .manuscript { --nxl: #c9a5dc; --nxt: #7d6192; --nxb: #f1e6f7; }
 body.th-lucy.th-game .manuscript { --nxl: #8db4e2; --nxt: #52709f; --nxb: #dfeafa; }
 .manuscript .foldbar.nx { margin: 14px 0 0; padding: 0 0 0 16px; border: 0; border-left: 3px dashed var(--nxl); border-radius: 0; background: none; box-shadow: none; gap: 8px; font-size: 12.5px; line-height: 24px; color: var(--nxt); }
 .manuscript .foldbar.nx b { font-weight: 700; }
+.manuscript[contenteditable="true"] .foldbar.nx { cursor: grab; } .manuscript[contenteditable="true"] .foldbar.nx b { touch-action: none; -webkit-touch-callout: none; }
+body.nx-mv, body.nx-mv * { cursor: grabbing !important; }
+.nx-line, .nx-tag { position: fixed; z-index: 9000; pointer-events: none; }
+.nx-line { height: 4px; border-radius: 2px; background: var(--nxl); }
+.nx-tag { padding: 5px 12px; border-radius: 12px; background: var(--nxb); color: var(--nxt); font: 700 13px/20px 'Pretendard', 'Noto Sans KR', sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(60, 40, 80, .22); }
 .manuscript .foldbar.nx button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--nxb); color: var(--nxt); font-size: 15px; line-height: 20px; text-align: center; }
 .manuscript .foldbar.nx button .ic { font-size: 12px; width: 12px; height: 12px; }
 .manuscript .foldbar.nx button:hover { background: var(--nxt); color: var(--paper); }
@@ -11215,7 +11220,7 @@ function decorateFolds(ed) {
     foldGroups(ed).forEach((ps, fid) => {
         if (fid.startsWith('nx')) {
             const h = document.createElement('div'); h.className = 'foldbar nx'; h.contentEditable = 'false'; h.dataset.fid = fid;
-            h.innerHTML = '<b>다음에 쓸 내용</b><button data-fa="nxdel" title="다 썼으면 메모 지우기" aria-label="메모 지우기">×</button><button data-fa="nxcopy" title="메모 글 복사" aria-label="메모 글 복사"><i class="ic ic-copy"></i></button>';
+            h.innerHTML = '<b title="잡고 끌면 자리를 옮겨요">다음에 쓸 내용</b><button data-fa="nxdel" title="다 썼으면 메모 지우기" aria-label="메모 지우기">×</button><button data-fa="nxcopy" title="메모 글 복사" aria-label="메모 글 복사"><i class="ic ic-copy"></i></button>';
             ps[0].before(h); ps.forEach(p => p.removeAttribute('data-fh')); return;
         }
         const st = folds[fid] || { closed: true };
@@ -11498,7 +11503,7 @@ const nxGapIn = () => !!nxG && nxG.contains(getSelection().focusNode);
 document.addEventListener('mousedown', e => {
     if (e.button || e.shiftKey || !e.target.closest || e.target.closest('button')) return;
     const ed = e.target.closest('.manuscript[contenteditable="true"]'), lab = e.target.closest('.foldbar.nx'); if (!ed || (e.target !== ed && !lab)) return;
-    if (lab) { const p = lab.previousElementSibling; e.preventDefault(); if (nxFold(p)) nxGap(ed, lab); else nxCaret(p, true); return; }
+    if (lab) { e.preventDefault(); return; }   // 끌기일 수 있어서 커서는 떼고 나서(아래 click)
     const foot = p => { while (p && !p.offsetHeight) p = p.previousElementSibling; return p ? p.getBoundingClientRect().bottom : -1e9; };
     for (const b of ed.querySelectorAll(':scope > .foldbar')) {
         const p = b.previousElementSibling; if (nxFold(p) && e.clientY >= foot(p) && e.clientY < b.getBoundingClientRect().top) { e.preventDefault(); nxGap(ed, b); return; }
@@ -11519,6 +11524,76 @@ document.addEventListener('keydown', e => {
         if (k && z && (up ? k.top >= z.bottom - 2 : k.bottom <= z.top + 2)) return;
     }
     e.preventDefault(); nxGap(ed, up ? n : n || null);
+});
+document.addEventListener('click', e => {
+    const lab = !nxDrag && e.target.closest && !e.target.closest('button') && e.target.closest('.foldbar.nx'), ed = lab && lab.closest('.manuscript[contenteditable="true"]'); if (!ed) return;
+    const p = lab.previousElementSibling; if (nxFold(p)) nxGap(ed, lab); else nxCaret(p, true);
+});
+// 제목 줄을 잡고 끌면 메모를 통째로 옮김 (문단 사이로만, 다른 메모나 접은 단락 속으로는 안 들어감)
+let nxDrag = false;
+function nxSpots(ed, fid) {   // 놓을 수 있는 자리: ref 앞(없으면 맨 끝)과 줄을 그릴 높이. 지금 자리의 위아래는 same
+    const out = [], ks = [...ed.children], mine = p => p && (p.getAttribute('data-fold') === fid || p.dataset.fid === fid); let last = null;
+    ks.forEach((k, i) => {
+        if (k !== nxG && (k.matches('.foldbar') || !k.hasAttribute('data-fold')) && k.offsetHeight) {
+            const a = k.getClientRects()[0], z = last && last.getBoundingClientRect(), up = z && z.bottom <= a.top + 1 && a.top - z.bottom < 60 ? (z.bottom + a.top) / 2 : a.top - 4;
+            out.push({ ref: k, x: a.left, w: a.width, y: up, same: mine(k) || mine(ks[i - 1]) });
+        }
+        if (k.offsetHeight) last = k;
+    });
+    if (last) { const z = last.getBoundingClientRect(); out.push({ ref: null, x: z.left, w: z.width, y: z.bottom + 5, same: mine(ks[ks.length - 1]) }); }
+    return out;
+}
+function nxMoveTo(ed, fid, ref) {   // 뒤의 요소 ref 앞으로 (null 이면 맨 끝)
+    const ps = foldGroups(ed).get(fid) || []; if (!ps.length) return false;
+    const s = getSelection(), c = s.rangeCount && ps.some(p => p.contains(s.focusNode)) ? [s.focusNode, s.focusOffset] : null;
+    if (ref && ref.matches('.foldbar')) ref = ref.nextElementSibling;   // 표시 줄은 다시 그려지니 그 묶음 첫 문단 앞으로
+    ps.forEach(p => ref ? ref.before(p) : ed.append(p));
+    nxSave(ed);
+    if (c && c[0].isConnected) { try { s.collapse(c[0], c[1]); } catch (_) {} }
+    return true;
+}
+document.addEventListener('pointerdown', e => {
+    if (e.button || !e.isPrimary || !e.target.closest || e.target.closest('button')) return;
+    const lab = e.target.closest('.foldbar.nx'), ed = lab && lab.closest('.manuscript[contenteditable="true"]'); if (!ed || (e.pointerType === 'touch' && !e.target.closest('b'))) return;
+    const fid = lab.dataset.fid, id = ed.dataset.id, wrap = ed.closest('.ed-wrap'), x0 = e.clientX, y0 = e.clientY, pid = e.pointerId; let x = x0, y = y0, on = null, spot = null, raf = 0;
+    const draw = () => {
+        raf = 0; if (!on) return; if (!ed.isConnected) { stop(); return; }
+        const w = wrap.getBoundingClientRect(), t = wrap.scrollTop;
+        if (y < w.top + 46) wrap.scrollTop -= Math.min(16, (w.top + 46 - y) / 3); else if (y > w.bottom - 46) wrap.scrollTop += Math.min(16, (y - w.bottom + 46) / 3);
+        const d = q => Math.abs(q.y - y) + Math.max(0, q.x - x, x - q.x - q.w) * 2, L = nxSpots(ed, fid).filter(q => q.y > w.top - 4 && q.y < w.bottom + 4);   // 보이는 자리에서만
+        spot = L.length && x > w.left - 60 && x < w.right + 60 ? L.reduce((a, b) => d(b) < d(a) ? b : a) : null;
+        on.tag.style.left = Math.min(x + 14, innerWidth - on.tag.offsetWidth - 6) + 'px'; on.tag.style.top = Math.min(y + 12, innerHeight - 36) + 'px';
+        const show = spot && !spot.same; on.line.style.display = show ? '' : 'none'; if (!show) spot = null;
+        if (show) { on.line.style.left = spot.x + 'px'; on.line.style.width = spot.w + 'px'; on.line.style.top = spot.y - 2 + 'px'; }
+        if (wrap.scrollTop !== t) raf = requestAnimationFrame(draw);
+    };
+    const start = () => {
+        nxGapOff(); nxDrag = true; document.body.classList.add('nx-mv'); const v = getComputedStyle(ed), mk = c => { const n = document.createElement('div'); n.className = c; ['--nxl', '--nxt', '--nxb'].forEach(k => n.style.setProperty(k, v.getPropertyValue(k))); document.body.append(n); return n; };
+        on = { line: mk('nx-line'), tag: mk('nx-tag'), css: document.createElement('style') }; on.tag.textContent = '다음에 쓸 내용';
+        on.css.textContent = `.manuscript [data-fold="${CSS.escape(fid)}"], .manuscript .foldbar[data-fid="${CSS.escape(fid)}"] { opacity: .4; }`; document.head.append(on.css);
+    };
+    const move = ev => {
+        if (ev.pointerId !== pid) return; x = ev.clientX; y = ev.clientY;
+        if (!on) { if (Math.hypot(x - x0, y - y0) < 6) return; start(); }
+        ev.preventDefault(); if (!raf) raf = requestAnimationFrame(draw);
+    };
+    const stop = () => {
+        removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', stop, true); removeEventListener('keydown', key, true); removeEventListener('blur', stop);
+        cancelAnimationFrame(raf); if (!on) return; on.line.remove(); on.tag.remove(); on.css.remove(); on = null; document.body.classList.remove('nx-mv'); setTimeout(() => { nxDrag = false; });
+    };
+    const key = ev => { if (on && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); stop(); } };
+    const up = ev => {
+        if (ev.pointerId !== pid) return; if (on) { x = ev.clientX; y = ev.clientY; cancelAnimationFrame(raf); draw(); }
+        const to = on && spot, it = get(id); stop(); if (!to || !ed.isConnected || !it || it.locked || (to.ref && to.ref.parentNode !== ed)) return;
+        const ps = foldGroups(ed).get(fid) || [], back = ps.length && ps[ps.length - 1].nextElementSibling; if (!nxMoveTo(ed, fid, to.ref)) return;
+        const prev = back && back.matches('.foldbar') ? back.dataset.fid : null;
+        toast('메모를 옮겼어요.', '되돌리기', () => {
+            const e2 = ed.isConnected ? ed : $(`.epane .manuscript[data-id="${id}"]`), d = get(id); if (!e2 || !d || d.locked || e2.getAttribute('contenteditable') !== 'true') return;
+            const at = prev ? (foldGroups(e2).get(prev) || [])[0] : back; if (back && (!at || at.parentNode !== e2)) { toast('그 사이 원고가 바뀌어서 되돌리지 못했어요.'); return; }
+            nxMoveTo(e2, fid, at || null);
+        });
+    };
+    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', stop, true); addEventListener('keydown', key, true); addEventListener('blur', stop);
 });
 document.addEventListener('beforeinput', () => { if (nxG) nxGapIn() ? nxG = null : nxGapOff(); }, true);
 document.addEventListener('selectionchange', () => { if (nxG && !nxGapIn()) setTimeout(() => { if (nxG && !nxGapIn()) nxGapOff(); }, 250); });

@@ -39494,7 +39494,8 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
         }
 
         // [NEW] 누적 글자수 계산 (전체 일정 기준)
-        function buildWriteGoalMap() {
+        function buildWriteGoalMap(extra) {   // extra = 창에서 고치는 중인(아직 저장 안 한) 기간 일정
+                const spans = extra ? [...writeSpans.filter(x => x.id !== extra.id), extra] : writeSpans;
                 let workStats = {};
                 // 전체 일정을 순회하여 작품별로 목표 분량을 모음
                 Object.entries(writeSchedules).forEach(([dateStr, schedules]) => {
@@ -39511,8 +39512,9 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
                 });
 
                 // 같은 작품의 패시브 분량도 시작일 자리에 넣어, 확정 카드 누적이 이어지게 한다
-                writeSpans.forEach(sp => {
-                    if (sp.type !== 'passive' || !sp.workId || !workStats[sp.workId]) return;
+                spans.forEach(sp => {
+                    if (sp.type !== 'passive' || !sp.workId) return;
+                    if (!workStats[sp.workId]) workStats[sp.workId] = { total: 0, items: [] };
                     const g = passiveStats(sp).total || 0;
                     if (!g) return;
                     workStats[sp.workId].total += g;
@@ -39553,8 +39555,10 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
                     let rawSum = 0;       // 실제 진행률 계산용 누적 (권과 무관하게 계속 쌓임)
                     const lastIdByVol = {};   // 권(또는 무권)마다 날짜상 마지막 카드 — 현재 글자수를 여기에 보여준다
                     const cardItems = items.filter(it => !it.passive);
+                    const only = !cardItems.length && items.length > 0;   // 집필 카드 없이 패시브만 있는 작품
+                    if (only) rawSum = passiveWrittenBefore(workId, items);
                     items.forEach(item => {
-                        if (item.passive) { map[item.id] = { passive: true, rawStart: rawSum }; volSums[''] = (volSums[''] || 0) + item.goal; rawSum += item.goal; return; }   // 패시브도 앞 카드 누적 위치를 남겨, 카드 분량을 넘겨 쓴 글자가 패시브를 채우게
+                        if (item.passive) { map[item.id] = { passive: true, rawStart: rawSum, only }; volSums[''] = (volSums[''] || 0) + item.goal; rawSum += item.goal; return; }   // 패시브도 앞 카드 누적 위치를 남겨, 카드 분량을 넘겨 쓴 글자가 패시브를 채우게
                         lastIdByVol[item.volumeId || ''] = item.id;
                         const vKey = item.volumeId || '';
                         if (volSums[vKey] === undefined) volSums[vKey] = 0;
@@ -44207,6 +44211,37 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
             const keep = span.workId && span.passiveDaily ? passiveKeep(span, old) : 0;   // 긴 작품의 일부만 맡은 막대는 그 글자수를 적어 둔다 (끌 때마다 조금씩 늘지 않게)
             if (keep && keep !== passiveKeep({ ...span, passiveDaily: 0 }, { passiveDaily: 0 })) span.passivePart = keep;
         }
+        // 패시브 막대가 만들어진 날(번호 안의 시각). 시작일보다 늦으면 시작일
+        function passiveSince(id, start) {
+            const m = /^wsp_(\d{13})/.exec(id || ''), d = m ? getYYYYMMDD(new Date(Number(m[1]))) : id === '__new' ? getYYYYMMDD(new Date()) : start;
+            return d < start ? d : start;
+        }
+        // 카드 없이 패시브만 있는 작품: 패시브 몫이 아닌, 그 전에 써 둔 글자수. 작품 목표를 다 맡은 막대면 0(언제 썼든 모두 막대에 찬다),
+        // 긴 작품의 일부만 맡은 막대면 막대를 만들기 전에 쓴 것
+        function passiveWrittenBefore(workId, items) {
+            const goal = passiveGoal(workId), rest = goal - items.reduce((n, i) => n + i.goal, 0);
+            if (!goal || rest <= goal * 0.1) return 0;
+            const from = items.map(i => passiveSince(i.id, i.date)).sort()[0];
+            return Math.min(rest, Math.max(0, writerGetWorkTotal(workId) - writerGetWorkWrittenSince(workId, from)));
+        }
+        // 작품을 안 잇고 제목만 적은 패시브: 제목이 똑같은 작품이 하나 있으면 그 작품에 쓴 것을 센다
+        function passiveWorkId(span) {
+            if (span.workId) return span.workId;
+            const n = t => String(t || '').replace(/\s/g, ''), t = n(span.title);
+            if (!t) return '';
+            const hit = [];
+            masterWorks.forEach(w => { if (n(w.title) === t) hit.push(w.id); (w.extras || []).forEach(e => { if (n(`${w.title} [${e.name}]`) === t) hit.push(w.id + '::' + e.id); }); });
+            return hit.length === 1 ? hit[0] : '';
+        }
+        // 패시브 막대에 채울 글자수(달력 막대와 창이 같이 쓴다). 시작일 전에 미리 쓴 것도 센다 (2026-12-28 사용자 지시)
+        function passiveWritten(span, map) {
+            const workId = passiveWorkId(span);
+            if (!workId) return 0;
+            const g = (span.workId ? map : buildWriteGoalMap({ ...span, workId, passivePart: passiveStats(span).total }))[span.id], since = () => writerGetWorkWrittenSince(workId, span.startDate);
+            if (!g || !g.passive) return since();
+            const own = Math.max(0, writerGetWorkTotal(workId) - g.rawStart);
+            return g.only ? Math.max(own, since()) : own;
+        }
         function passiveFixedAmount(span) {
             const amt = Math.max(0, Number(span.workId ? span.passivePart : span.passiveTotal) || 0);
             if (amt) return amt;
@@ -45260,10 +45295,11 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
             spanProg = null;
             if (!(total > 0)) { box.classList.add('hidden'); return; }
             let written = 0;
+            const cur = isPassive ? { id: currentEditSpanId || '__new', type: 'passive', title: document.getElementById('span-title-input').value, workId, passivePart: spanPassivePartVal(), passiveTotal: spanPassiveTotalVal(), passiveDaily: spanPassiveDailyVal(), ...spanObj } : null;
+            if (cur) workId = passiveWorkId(cur);
             if (workId) {
                 try {
-                    const pg = isPassive && currentEditSpanId && writeCumGoalMap[currentEditSpanId];
-                    written = (pg && pg.passive) ? Math.max(0, writerGetWorkTotal(workId) - pg.rawStart) : writerGetWorkWrittenSince(workId, start);
+                    written = cur ? passiveWritten(cur, buildWriteGoalMap(cur)) : writerGetWorkWrittenSince(workId, start);
                 } catch (e) { written = 0; }
             }
             written = Math.min(Math.max(0, Math.round(written)), total);
@@ -45600,9 +45636,7 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
                     const ps = passiveStats(s);
                     let written = 0;
                     // 앞 확정 카드 분량을 넘겨 쓴 글자수가 패시브 몫 (카드 게이지와 같은 기준 — 시작일 전에 미리 쓴 것도 채운다)
-                    const pg = s.workId && writeCumGoalMap[s.id];
-                    try { written = !s.workId ? 0 : (pg && pg.passive) ? Math.max(0, writerGetWorkTotal(s.workId) - pg.rawStart) : writerGetWorkWrittenSince(s.workId, s.startDate); } catch (e) {}
-                    if (s.workId) written = Math.min(written, ps.total);   // 그 뒤에 쓴 것은 확정 카드 몫
+                    try { written = Math.min(passiveWritten(s, writeCumGoalMap), ps.total); } catch (e) {}   // 그 뒤에 쓴 것은 확정 카드 몫
                     p.ps = ps; p.written = written;
                     p.info.statText = ps.total ? `${written.toLocaleString()}/${ps.total.toLocaleString()}자 · 하루 ${(Number(s.passiveDaily) || Math.ceil(ps.daily)).toLocaleString()}자` : `${written.toLocaleString()}자`;   // 기간을 늘이고 줄이면 하루 분량이 바로 바뀌어 보이게
                     p.info.label = `${p.info.headText} (${p.info.statText})`;

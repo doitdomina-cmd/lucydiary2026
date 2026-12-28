@@ -4095,6 +4095,7 @@ body.th-lucy.th-game .manuscript { --nxl: #8db4e2; --nxt: #52709f; --nxb: #dfeaf
 .manuscript .foldbar.nx { margin: 14px 0 0; padding: 0 0 0 16px; border: 0; border-left: 3px dashed var(--nxl); border-radius: 0; background: none; box-shadow: none; gap: 8px; font-size: 12.5px; line-height: 24px; color: var(--nxt); }
 .manuscript .foldbar.nx b { font-weight: 700; }
 .manuscript .foldbar.nx button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--nxb); color: var(--nxt); font-size: 15px; line-height: 20px; text-align: center; }
+.manuscript .foldbar.nx button .ic { font-size: 12px; width: 12px; height: 12px; }
 .manuscript .foldbar.nx button:hover { background: var(--nxt); color: var(--paper); }
 .manuscript [data-fold^="nx"][data-fold] { display: block; margin: 0 !important; padding: 2px 0 2px 16px !important; border-left: 3px dashed var(--nxl); background: none; color: var(--nxt); font-family: 'Pretendard', 'Noto Sans KR', sans-serif; font-size: .94em; text-indent: 0 !important; text-align: left; }
 .manuscript [data-fold^="nx"] + :not([data-fold]):not(.foldbar) { margin-top: 14px !important; }
@@ -6813,9 +6814,9 @@ function onManuscriptCopy(e) {
     const box = document.createElement('div');
     for (let i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
     if (copyAll) box.querySelectorAll('.foldbar, [data-fold-x]').forEach(n => n.remove()); // 접기 막대와, 내보내기에서 뺀 단락은 복사에서 뺌
-    else {   // 메모 머리 글자는 빼고, 원고와 함께 골라 복사하면 메모도 뺌 (잘라내기는 글을 잃지 않게 그대로)
+    else {   // 메모 머리 글자는 빼고, 원고 글과 함께 골라 복사하면 메모도 뺌 (빈 줄만 딸려 온 건 메모를 고른 것 · 잘라내기는 글을 잃지 않게 그대로)
         box.querySelectorAll('.foldbar').forEach(n => n.remove());
-        if (e.type === 'copy' && [...box.children].some(n => !nxId(n))) box.querySelectorAll(NX).forEach(n => n.remove());
+        if (e.type === 'copy' && [...box.children].some(n => !nxId(n) && !nxEmpty(n))) box.querySelectorAll(NX).forEach(n => n.remove());
     }
     const rc = richCopyOf(box);
     if (copyAll) rc.text = copyAll.text;
@@ -11214,7 +11215,7 @@ function decorateFolds(ed) {
     foldGroups(ed).forEach((ps, fid) => {
         if (fid.startsWith('nx')) {
             const h = document.createElement('div'); h.className = 'foldbar nx'; h.contentEditable = 'false'; h.dataset.fid = fid;
-            h.innerHTML = '<b>다음에 쓸 내용</b><button data-fa="nxdel" title="다 썼으면 메모 지우기" aria-label="메모 지우기">×</button>';
+            h.innerHTML = '<b>다음에 쓸 내용</b><button data-fa="nxdel" title="다 썼으면 메모 지우기" aria-label="메모 지우기">×</button><button data-fa="nxcopy" title="메모 글 복사" aria-label="메모 글 복사"><i class="ic ic-copy"></i></button>';
             ps[0].before(h); ps.forEach(p => p.removeAttribute('data-fh')); return;
         }
         const st = folds[fid] || { closed: true };
@@ -11381,6 +11382,7 @@ document.addEventListener('click', e => {
         doc.folds = { ...(doc.folds || {}), [fid]: { ...st, closed: !st.closed } };
         touch(doc); decorateDoc(doc.id); return;
     }
+    if (a === 'nxcopy') { const t = (foldGroups(ed).get(fid) || []).map(p => p.textContent.replace(/\u00a0/g, ' ')).join('\n').trim(); if (t) copyText(t, '메모를', ''); else toast('메모가 비어 있어요.'); return; }
     if (doc.locked) { toast('잠긴 문서예요. 먼저 잠금을 풀어 주세요.'); return; }
     if (a === 'nxdel') { nxRemove(ed, fid); return; }
     if (a === 'excl') {

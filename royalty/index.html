@@ -21571,6 +21571,7 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
 .r0 b,.w0 s{color:#D8587F}.w0{--h:#F9A9BE}.w0.on s{background:#D8587F;color:#fff}.r1 b,.w1 s{color:#B97A08}.w1{--h:#FFD766}.w1.on s{background:#B97A08;color:#fff}.r2 b,.w2 s{color:#3D84C6}.w2{--h:#A6D2F5}.w2.on s{background:#3D84C6;color:#fff}.r3 b,.w3 s{color:#2F9468}.w3{--h:#A5DEC0}.w3.on s{background:#2F9468;color:#fff}.r4 b,.w4 s{color:#8560C9}.w4{--h:#CDB8F2}.w4.on s{background:#8560C9;color:#fff}.r5 b,.w5 s{color:#D9743A}.w5{--h:#FFC29B}.w5.on s{background:#D9743A;color:#fff}.r6 b,.w6 s{color:#D8587F}.w6{--h:#F9A9BE}.w6.on s{background:#D8587F;color:#fff}
 @media(max-width:767px){.x{width:100%;height:446px}.l{left:9px;right:9px;top:9px;padding:7px 12px;column-gap:14px;border-radius:20px}.r{height:31px;font-size:13.5px}.r b{font-size:16px}.r1 b{font-size:20px}.p{width:144px;height:250px;bottom:12px}.k{left:134px;right:5px;height:270px}.w u{height:calc(16px + var(--n)*1.65px)}.w u::before{transform:scale(.66)}.w u::after{transform:scale(.7)}.w s{width:22px;font-size:14px;line-height:20px}}</script>
 <!-- LUCY STAT END -->
+<style id="cell-fit">#genre-sheets-container input.cell-input { zoom: var(--cfit, 1); }</style>
 </head>
 <body class="theme-cozy">
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -30546,7 +30547,7 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
                             const val = (monthlyData[m] || {})[w.id] || 0;
                             // 선인세가 들어온 달은 칸 숫자를 테마색으로 (선인세 입금 내역에서 자동으로 채워진 금액)
                             const advAttr = advSums[m] ? `style="color:color-mix(in srgb, var(--primary) 82%, #000)" title="선인세 ₩ ${formatCurrency(advSums[m])} 포함 — 선인세는 작품 관리/웹툰 관리의 '선인세 입금 내역'에서 고쳐주세요"` : '';
-                            html += `<td><input type="text" class="cell-input${val ? '' : ' cell-zero'}" value="₩ ${formatCurrency(val)}" ${advAttr} ${readonlyAttr} onchange="updateRoyalty('${m}', '${w.id}', this.value)" onfocus="if (this.readOnly) return; this.value = this.value.replace(/[^0-9]/g, ''); this.select();" oninput="this._t = 1" onblur="if (this._t && !((monthlyData['${m}'] || {})['${w.id}'] >= 0) && /0/.test(this.value)) updateRoyalty('${m}', '${w.id}', '0'); this._t = 0; this.value = '₩ ' + formatCurrency(this.value.replace(/[^0-9]/g, '')); this.classList.toggle('cell-zero', this.value === '₩ 0')"></td>`;
+                            html += `<td><input type="text" class="cell-input${val ? '' : ' cell-zero'}" value="₩ ${formatCurrency(val)}${cellEnd()}" ${advAttr} ${readonlyAttr} onchange="updateRoyalty('${m}', '${w.id}', this.value)" onfocus="if (this.readOnly) return; this.value = this.value.replace(/[^0-9]/g, ''); this.select();" oninput="this._t = 1" onblur="if (this._t && !((monthlyData['${m}'] || {})['${w.id}'] >= 0) && /0/.test(this.value)) updateRoyalty('${m}', '${w.id}', '0'); this._t = 0; this.value = '₩ ' + formatCurrency(this.value.replace(/[^0-9]/g, '')) + cellEnd(); this.classList.toggle('cell-zero', this.value.trim() === '₩ 0')"></td>`;
                         });
                         html += `<td id="work-total-${w.id}" class="genre-total-row pr-4" style="min-width:135px;">0</td></tr>`;
                     });
@@ -30605,7 +30606,19 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
             const afterSpace = document.documentElement.scrollHeight - (el.getBoundingClientRect().bottom + window.scrollY);
             const h = (window.innerHeight - top - afterSpace) / (el.currentCSSZoom || 1);   // 글자 크기(zoom)가 걸려 있으면 배율 전 값으로
             el.style.maxHeight = Math.max(h, 200) + 'px';
+            fitSheetCells();
         }
+        const cellEnd = () => document.body.classList.contains('theme-pinkgame') ? '\u2004' : '\u2009';   // 분홍게임은 숫자 간격을 많이 좁혀서 조금 더 넓은 빈칸
+        // 금액 칸: 끝 숫자가 칸 끝에서 잘리지 않게 금액 뒤에 얇은 빈칸(cellEnd)을 붙이고, 그래도 넘치면 표 전체 숫자를 같은 비율로 줄인다
+        function fitSheetCells() {
+            const box = document.getElementById('genre-sheets-container'); if (!box) return;
+            box.style.removeProperty('--cfit');
+            const all = [...box.querySelectorAll('input.cell-input')].filter(e => e.value); if (!all.length || !all[0].offsetWidth) return;
+            const n = Math.max(...all.map(e => e.value.length));
+            let k = 1; all.filter(e => e.value.length >= n - 1).slice(0, 60).forEach(e => { if (e.scrollWidth > e.clientWidth) k = Math.min(k, e.clientWidth / e.scrollWidth); });
+            if (k < 1) box.style.setProperty('--cfit', Math.max(.6, Math.floor(k * 100 - 1) / 100));
+        }
+        document.fonts.addEventListener('loadingdone', () => { try { if (document.getElementById('tab-records').classList.contains('active')) fitSheetCells(); } catch (e) {} });
         window.addEventListener('resize', () => {
             const recordsTab = document.getElementById('tab-records');
             if (recordsTab && recordsTab.classList.contains('active')) fitSpreadsheetHeight();
@@ -30656,6 +30669,7 @@ html body:is(.theme-gaming,.theme-retro,.theme-spiral):not(#_l#_l#_l#_l#_l#_l#_l
                 let wSum = 0; months.forEach(m => wSum += (monthlyData[m] || {})[w.id] || 0);
                 const el = document.getElementById('work-total-' + w.id); if (el) el.innerText = `₩ ${formatCurrency(wSum)}`;
             });
+            requestAnimationFrame(fitSheetCells);
         }
         // 사용자가 정한 장르 색: 현로 분홍 · BL 파랑 · 현로 초단 노랑 · BL 초단 민트 · 로판 초단 살구 · 웹툰 보라 (인사이트 장르 카드, 작품별 수익 형광펜)
         const GENRE_PICK = { 'BL 장편': '#9CC7EC', '현로 장편': '#F2A9B8', '웹툰': '#B9A3E3', '현로 초단': '#F5D45E', 'BL 초단': '#8FD9C0', '로판 초단': '#FFBD99' };

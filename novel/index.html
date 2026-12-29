@@ -4793,6 +4793,18 @@ function ensureSeed() {
     if (!get(curWorkId())) { layout().workId = works()[0].id; touch(layout()); }
 }
 
+// 마지막에 본 때: 이 창에서 본 때, 없으면 저장해 둔 자리(lastpos)의 때
+const seenDoc = {};
+const seenAt = id => seenDoc[id] || posItem()?.docs?.[id]?.t || 0;
+const lastSeen = ids => ids.reduce((a, b) => a && seenAt(a) >= seenAt(b) ? a : b, null);
+function lastEpisode() {
+    const eps = flatDocs().filter(d => d.kind === 'episode' && !isRefDoc(d)), id = lastSeen(eps.map(d => d.id));
+    return id && seenDoc[id] ? get(id) : eps.find(d => d.id === posItem()?.doc) || (id && seenAt(id) ? get(id) : eps[0] || flatDocs()[0]);   // 막 켰으면 저장해 둔 마지막 문서부터
+}
+function shutTab(P, id) {
+    const k = P.tabs.indexOf(id); if (k < 0) return; P.tabs.splice(k, 1); if (P.active !== id) return;
+    const to = lastSeen(P.tabs); P.active = to && seenAt(to) ? to : P.tabs[Math.min(k, P.tabs.length - 1)] || null;
+}
 /* 열린 문서가 지워졌거나 다른 작품 것이면 정리 */
 function sanitizePanes() {
     const W = WL();
@@ -4801,11 +4813,11 @@ function sanitizePanes() {
         const tabs = p.tabs.filter(id => openable(get(id)));
         if (tabs.length !== p.tabs.length) { p.tabs = tabs; changed = true; }
         if (p.single && p.tabs.length > 1) { p.tabs = [p.active && p.tabs.includes(p.active) ? p.active : p.tabs[0]]; changed = true; }
-        if (!p.tabs.includes(p.active) && p.active !== (p.tabs[0] || null)) { p.active = p.tabs[0] || null; changed = true; }   // 빈 칸(null)은 바뀐 게 아님: 그릴 때마다 저장돼 기기끼리 끝없이 주고받던 문제
+        if (!p.tabs.includes(p.active) && p.active !== (p.tabs[0] || null)) { p.active = lastSeen(p.tabs); changed = true; }   // 빈 칸(null)은 바뀐 게 아님: 그릴 때마다 저장돼 기기끼리 끝없이 주고받던 문제
         if (p.ref && !openable(get(p.ref))) { p.ref = null; changed = true; }
     });
     if (!W.panes[0].tabs.length) {
-        const first = flatDocs().find(d => !isRefDoc(d)) || flatDocs()[0];
+        const first = lastEpisode();
         if (first) { W.panes[0].tabs = [first.id]; W.panes[0].active = first.id; changed = true; }
     }
     if (W.activeEditor >= W.editorN) { W.activeEditor = 0; changed = true; }
@@ -4881,8 +4893,15 @@ function treeBands() {
     $$('.tree-sec.sec', t).forEach((e, i) => { const r = e.getBoundingClientRect(); t.style.setProperty('--y' + (i + 1), r.top - top + 'px'); t.style.setProperty('--h' + (i + 1), r.height + 'px'); });
 }
 $('#tree').addEventListener('scroll', treeBands, { passive: true });
-new MutationObserver(treeBands).observe($('#tree'), { childList: true });
-new ResizeObserver(treeBands).observe($('#tree'));
+let treeKey = '';
+function treeSee() {
+    const t = $('#tree'), id = WL().panes[WL().activeEditor]?.active, k = curWorkId() + '/' + id; if (k === treeKey || !t.clientHeight) return;
+    const e = id && $(`.row[data-id="${id}"]`, t); if (!e) return; treeKey = k;
+    const a = e.getBoundingClientRect(), b = t.getBoundingClientRect();
+    if (a.bottom < b.top + 34 || a.top > b.bottom - 6) t.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+}
+new MutationObserver(() => { treeBands(); treeSee(); }).observe($('#tree'), { childList: true });
+new ResizeObserver(() => { treeBands(); if (items.layout) treeSee(); }).observe($('#tree'));
 function renderTree() {
     flattenShortWork(); volNameFix();
     const W = WL();
@@ -4966,6 +4985,7 @@ function renderEditors() {
     if (vmSync()) applyPref();
     rememberScroll();
     const W = WL();
+    { const id = W.panes[W.activeEditor]?.active; if (id && !$('.home')) seenDoc[id] = Date.now(); }
     const grid = $('#editor-grid');
     grid.className = 'editor-grid n' + W.editorN;
     let html = '';
@@ -7628,7 +7648,8 @@ function focusManuscript(ed, mark) {
     // 커서가 화면 가운데쯤 보이게 스크롤
     const wrap = ed.closest('.ed-wrap'); const rc = (r.getClientRects()[0]) || (node && node.parentElement ? node.parentElement.getBoundingClientRect() : root !== ed ? root.getBoundingClientRect() : null);
     if (!wrap || !rc) return;
-    const wr = wrap.getBoundingClientRect(), y = rc.top - wr.top + wrap.scrollTop, x = rc.left - wr.left + (root !== ed && !node ? parseFloat(getComputedStyle(root).textIndent) || 0 : 0);
+    const wr = wrap.getBoundingClientRect(); if (!mark && scrollMem[id] != null && rc.top > wr.top + 8 && rc.bottom < wr.bottom - 8) return;
+    const y = rc.top - wr.top + wrap.scrollTop, x = rc.left - wr.left + (root !== ed && !node ? parseFloat(getComputedStyle(root).textIndent) || 0 : 0);
     wrap.scrollTop = y - wrap.clientHeight * 0.4;
     if (mark) { $('.pos-mark')?.remove(); const m = document.createElement('i'); m.className = 'pos-mark'; m.style.cssText = `left:${x}px;top:${y}px;height:${Math.min(rc.height, 34)}px`; wrap.appendChild(m); }
 }
@@ -7890,9 +7911,7 @@ $('#editor-grid').addEventListener('click', async e => {
     const tab = e.target.closest('.tab[data-tab]');
     if (a === 'close-tab' && tab) {
         setWL(W => {
-            const P = W.panes[i]; const k = P.tabs.indexOf(tab.dataset.tab);
-            P.tabs.splice(k, 1);
-            if (P.active === tab.dataset.tab) P.active = P.tabs[Math.min(k, P.tabs.length - 1)] || null;
+            shutTab(W.panes[i], tab.dataset.tab);
         });
         renderAll(); return;
     }
@@ -8067,7 +8086,7 @@ function phDoc() {
     phSheet(h, (b, bg) => {
         const a = b.dataset.p, head = q => $(`.epane.active [data-a="${q}"]`);
         if (a === 'open') { bg.remove(); if (b.dataset.id !== WL().panes[WL().activeEditor].active) $(`.epane.active .tab[data-tab="${b.dataset.id}"]`) ? $(`.epane.active .tab[data-tab="${b.dataset.id}"]`).click() : openDoc(b.dataset.id); return; }
-        if (a === 'shut') { const x = $(`.epane.active .tab[data-tab="${b.dataset.id}"] [data-a="close-tab"]`); if (x) x.click(); else { setWL(w => { const q = w.panes[w.activeEditor]; q.tabs = q.tabs.filter(i => i !== b.dataset.id); if (q.active === b.dataset.id) q.active = q.tabs[q.tabs.length - 1] || null; }); renderAll(); } phTop(); phDoc(); return; }
+        if (a === 'shut') { const x = $(`.epane.active .tab[data-tab="${b.dataset.id}"] [data-a="close-tab"]`); if (x) x.click(); else { setWL(w => { shutTab(w.panes[w.activeEditor], b.dataset.id); }); renderAll(); } phTop(); phDoc(); return; }
         bg.remove();
         if (a === 'ol') { const show = !(document.body.classList.contains('ph-ol') && !WL().hideOutline); document.body.classList.toggle('ph-ol', show); if (show && WL().hideOutline) { setWL(w => { w.hideOutline = !show; }); renderEditors(); } }
         else head(a)?.click();
@@ -16399,7 +16418,7 @@ async function homeClick(e) {
     if (t.dataset.work) enterWork(t.dataset.work);
 }
 function enterWork(id, ep) {
-    posArm('open');
+    posArm('open'); treeKey = '';
     closeHome();
     layout().workId = id; touch(layout());
     if (ep && get(ep) && posActive() !== ep) openDoc(ep); else renderAll();

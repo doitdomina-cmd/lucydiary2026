@@ -38730,11 +38730,13 @@ html body:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_
             inp.classList.toggle('hidden', !on);
             if (on && focus) inp.focus();
         }
-        // 분홍 카드의 작은 글씨 색: 회색 계열은 분홍 위에서 안 보여서 기타 = 진한 민트(2026-12-31 사용자 지시), 그 밖 = 검정
+        // '기타'는 분류 이름을 카드에 안 쓴다(2026-12-31 사용자 지시): 제목·메모만. 둘 다 없을 때만 '기타'라고 쓴다
+        function taskHideCat(t, title) { return t.category === '기타' && !!(String(title || '').trim() || String(t.memo || '').trim()); }
+        // 분홍 카드의 작은 글씨 색: 회색 계열은 분홍 위에서 안 보여서 기타 = 진핑크(2026-12-31 사용자 지시, 민트·녹색 아님), 그 밖 = 검정
         function taskInk(c, cat) {
             const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return c;
             const v = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
-            return Math.max(...v) - Math.min(...v) < 45 ? (cat === '기타' ? '#006B58' : '#2F2933') : c;
+            return Math.max(...v) - Math.min(...v) < 45 ? (cat === '기타' ? '#BE1465' : '#2F2933') : c;
         }
 
         // ════ 집필 설정 ════
@@ -39601,7 +39603,8 @@ html body:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_
             let nxLabel = '';
             if (nx) {
                 const r = resolveWorkItem(nx.t.workId);
-                nxLabel = short('[' + nx.t.category + ']' + (r.work ? ' ' + r.displayTitle : nx.t.customTitle ? ' ' + nx.t.customTitle : ''));
+                const ti = r.work ? r.displayTitle : nx.t.customTitle || '';
+                nxLabel = short(taskHideCat(nx.t, ti) ? ti || nx.t.memo : '[' + nx.t.category + ']' + (ti ? ' ' + ti : ''));
             }
             box.innerHTML = `<div class="left"><div class="eyebrow">schedule &amp; tasks</div>
                 <div class="row"><span class="mname">${MN[m]}</span><span class="yr">${y}</span></div></div>
@@ -39625,9 +39628,10 @@ html body:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_
                 let opacity = t.isCompleted ? 'opacity-70' : '';
                 const titlePart = work ? ' ' + resolved.displayTitle : t.customTitle ? ' ' + escapeHtml(t.customTitle) : '';
 
+                const noCat = taskHideCat(t, titlePart);   // 제목이 없으면 메모가 제목 자리로
                 let content = `
-                    <div class="font-bold text-slate-700 ${opacity}${titlePart ? '' : ' ct-only'}" style="white-space:normal; word-break:break-word;"><span style="color:${catTextColor(TASK_COLORS[t.category] || '#64748b', catColor)}"><span class="ct-br">[</span>${t.category}<span class="ct-br">]</span></span>${titlePart}</div>
-                    ${t.memo ? `<div class="wc-cat-memo ${opacity}" style="font-size:11px; font-weight:700; color:#8A2F50; line-height:1.35; margin-top:1px; white-space:normal; word-break:break-word;">${t.memo}</div>` : ''}
+                    <div class="font-bold text-slate-700 ${opacity}${titlePart || noCat ? '' : ' ct-only'}" style="white-space:normal; word-break:break-word;">${noCat ? '' : `<span style="color:${catTextColor(TASK_COLORS[t.category] || '#64748b', catColor)}"><span class="ct-br">[</span>${t.category}<span class="ct-br">]</span></span>`}${noCat && !titlePart ? t.memo : titlePart}</div>
+                    ${t.memo && !(noCat && !titlePart) ? `<div class="wc-cat-memo ${opacity}" style="font-size:11px; font-weight:700; color:#8A2F50; line-height:1.35; margin-top:1px; white-space:normal; word-break:break-word;">${t.memo}</div>` : ''}
                 `;
 
                 const bgClass = t.isCompleted ? 'bg-slate-100' : 'bg-white';
@@ -40080,6 +40084,7 @@ html body:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_
                 const dColor = diff === 0 ? '#ef4444' : diff <= 7 ? '#f97316' : diff <= 30 ? 'var(--primary)' : '#94a3b8';
                 const _tk = taskCatTone(t.category), catColor = DDAY_TONES[_tk].lc;   // 스케줄 달력 카드처럼 분류 색 (완고 입고=분홍·작교본=보라·시놉시스=민트·표지=파랑·그 외=노랑) — 2026-11-27
                 const titlePart = t.resolved.work ? ` ${t.resolved.displayTitle}` : t.customTitle ? ` ${escapeHtml(t.customTitle)}` : '';
+                const noCat = taskHideCat(t, titlePart), memoTitle = noCat && !titlePart;
                 const volMemo = /^\s*\[[^\]]*권\]\s*$/.test(t.memo || '');   // '[2권]' 같은 권수 메모는 제목 뒤에 같은 글씨로 붙인다 (출간 카드처럼)
                 return `<div class="flex items-start gap-2 p-2.5 bg-white rounded-xl border border-slate-100 shadow-sm hover:shadow-md transition-all group cursor-pointer" style="--c:${ddayMute(catColor)}; --g:${catColor}; ${ddayToneVarsByName(_tk)}; --dd:${diff}; --ck:${crayonTone(TASK_COLORS[t.category] || '#F7B267')}${lbVars(t.resolved.work ? t.resolved.work.genre : '')}" data-vg="${t.resolved.work ? vgName(t.resolved.work.genre) : ''}" data-tp="${ddayTp(t.id + t.date)}" onclick="openTaskEditModal('${t.id}', '${t.date}')">
                     <div class="shrink-0 w-1 self-stretch rounded-full" style="background:${catColor}"></div>
@@ -40088,10 +40093,10 @@ html body:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_
                             <span class="text-sm font-black" style="color:${dColor}">${dLabel}</span>
                             <span class="text-[12px] font-semibold shrink-0" style="color:var(--primary); filter:saturate(1.9) brightness(0.85);">${t.date.slice(5)}</span>
                         </div>
-                        ${ddLike(ddayCardDesigns.task) && titlePart   /* 빈티지: 출간 카드와 똑같이 위 제목 · 아래 분류 */
-                            ? `<div class="dd-title font-bold text-slate-700 text-sm" style="white-space:normal; word-break:break-word;">${titlePart.trim()}${volMemo ? ' ' + t.memo.trim() : ''}</div><div class="dd-meta text-[10px] text-slate-400 mt-0.5" style="white-space:normal; word-break:break-word;">[${t.category}]${t.memo && !volMemo ? ' ' + t.memo : ''}</div>`
-                            : `<div class="dd-title font-bold text-slate-700 text-sm" style="white-space:normal; word-break:break-word;"><span style="color:${catTextColor(TASK_COLORS[t.category] || '#64748b', TASK_COLORS[t.category] || '#64748b')}">[${t.category}]</span>${titlePart}${volMemo ? ' <span style="white-space:nowrap">' + t.memo.trim() + '</span>' : ''}</div>`}
-                        ${ddLike(ddayCardDesigns.task) && titlePart ? '' : t.memo && !volMemo ? `<div class="dd-meta text-[10px] text-slate-400 mt-0.5" style="white-space:normal; word-break:break-word;">${t.memo}</div>` : ''}
+                        ${ddLike(ddayCardDesigns.task) && (titlePart || memoTitle)   /* 빈티지: 출간 카드와 똑같이 위 제목 · 아래 분류 */
+                            ? `<div class="dd-title font-bold text-slate-700 text-sm" style="white-space:normal; word-break:break-word;">${memoTitle ? t.memo : titlePart.trim() + (volMemo ? ' ' + t.memo.trim() : '')}</div>${noCat && (memoTitle || volMemo || !t.memo) ? '' : `<div class="dd-meta text-[10px] text-slate-400 mt-0.5" style="white-space:normal; word-break:break-word;">${noCat ? t.memo : `[${t.category}]${t.memo && !volMemo ? ' ' + t.memo : ''}`}</div>`}`
+                            : `<div class="dd-title font-bold text-slate-700 text-sm" style="white-space:normal; word-break:break-word;">${noCat ? '' : `<span style="color:${catTextColor(TASK_COLORS[t.category] || '#64748b', TASK_COLORS[t.category] || '#64748b')}">[${t.category}]</span>`}${memoTitle ? t.memo : titlePart}${volMemo && !memoTitle ? ' <span style="white-space:nowrap">' + t.memo.trim() + '</span>' : ''}</div>`}
+                        ${memoTitle || (ddLike(ddayCardDesigns.task) && titlePart) ? '' : t.memo && !volMemo ? `<div class="dd-meta text-[10px] text-slate-400 mt-0.5" style="white-space:normal; word-break:break-word;">${t.memo}</div>` : ''}
                     </div>
                 </div>`;
             }).join('');

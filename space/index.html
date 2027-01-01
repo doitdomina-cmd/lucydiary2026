@@ -2003,6 +2003,11 @@ i.tg{background:#E9DCCB}i.bar{background:#EADBCB}
 .lc-plan{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--al);border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:0.8em}.lc-plan span{flex:1;min-width:0}
 .lc-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.lc-acts2{justify-content:flex-start;margin-top:12px}
 .lc-b{font-family:inherit;font-size:0.8em;padding:6px 13px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--t2);cursor:pointer;white-space:nowrap}.lc-b:hover{border-color:var(--accent);color:var(--accent)}
+.lc-b.lc-end,.lc-card[class*="lc-c"] .lc-b.lc-end{color:#B4534A;border-color:#E9C6C1}
+.pe-box{border-radius:16px;padding:15px 16px;margin-bottom:12px}.pe-box b{font-size:1.02em}.pe-box p{margin:4px 0 12px;font-size:.88em;line-height:1.55;color:var(--t2)}.pe-a{background:#EEF5EE}.pe-b{background:#FBEFEE}
+.pe-r{display:flex;align-items:center;gap:8px}.pe-r label{flex:none;font-size:.86em;color:var(--t2)}.pe-r .inp{flex:1;min-width:0;width:auto}.pe-r .btn{flex:none}.pe-b .pe-r{justify-content:flex-end}.pe-del{color:#B4534A!important;border-color:#E9C6C1!important;background:#fff!important}
+.pr-closed{margin-top:14px;padding:0 18px}.pr-closed summary{padding:15px 0;cursor:pointer;font-weight:600}.pr-closed summary small{font-weight:400;color:var(--t3)}
+.pc-r{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--border)}.pc-t{flex:1 1 130px;min-width:0}.pc-t b{display:block;font-weight:600;overflow-wrap:anywhere}.pc-t small{color:var(--t3);font-size:.8em}.pc-r em{font-style:normal;font-variant-numeric:tabular-nums}.pc-r span{display:flex;gap:6px}
 .lc-b.pri{background:var(--accent);border-color:var(--accent);color:#fff}.lc-b.sm{font-size:0.72em;padding:3px 9px}
 .lc-panel{display:none;margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)}.lc-panel.on{display:block}
 .lc-rows{margin-bottom:8px}.lc-r{display:flex;justify-content:space-between;gap:10px;font-size:0.82em;padding:4px 0}.lc-r span{color:var(--t3)}.lc-r b{font-weight:500;text-align:right}
@@ -15462,7 +15467,7 @@ function ldSeedFromText(){
   var t=document.getElementById('seed-ta').value.trim(),d; try{ d=JSON.parse(t); }catch(e){ alert('자료 형식이 맞지 않아요. 받은 파일 내용을 그대로 붙여 넣어 주세요.'); return; }
   closeMo(); ldSeedAll(d);
 }
-function ldNeedSeed(){ return !ldPrList().length||!(LD.assetGoals&&LD.assetGoals.length); }
+function ldNeedSeed(){ return !(ldPrList().length||ldPrClosed().length)||!(LD.assetGoals&&LD.assetGoals.length); }
 
 // ── 상품 고치기 · 금액 추가 · 인출 ──
 function ldPrGet(id){ return ldPrList().find(function(p){return p.id===id;}); }
@@ -15520,6 +15525,42 @@ function savePr(id){
   saveLedger(); ldAutoPay(); closeMo(); render();
 }
 function delPr(id){ var p=ldPrGet(id); if(!p||!confirm('‘'+p.name+'’ 상품과 납입 기록을 지울까요?\n(자산현황에서도 같이 빠져요)'))return; LD.products=ldPrList().filter(function(x){return x.id!==id;}); saveLedger(); closeMo(); render(); }
+// ── 저축 해지 · 삭제 ──
+// 해지: 목록·총자산에서 빼고 LD.productsClosed 로 옮김. 지난 납입 기록(월별 추이·신규 저축 실적)은 그대로 셈. 되살릴 수 있음
+// 삭제: 상품과 납입 기록을 아예 지움 (delPr)
+function ldPrClosed(){ return Array.isArray(LD.productsClosed)?LD.productsClosed:[]; }
+function openPrEnd(id){
+  var p=ldPrGet(id); if(!p) return;
+  openMo(p.name+' 정리',
+    '<div class="pe-box pe-a"><b>해지하기</b><p>목록과 총자산에서 빠져요. 납입 기록은 남고, 나중에 되살릴 수 있어요.</p>'+
+      '<div class="pe-r"><label for="pe-d">해지한 날</label><input class="inp" type="date" id="pe-d" value="'+todStr()+'"><button class="btn bp" onclick="endPr(\''+id+'\')">해지</button></div></div>'+
+    '<div class="pe-box pe-b"><b>삭제하기</b><p>납입 기록 '+((p.hist||[]).length)+'건까지 모두 지워요. 되돌릴 수 없어요.</p>'+
+      '<div class="pe-r"><button class="btn bg pe-del" onclick="delPr(\''+id+'\')">삭제</button></div></div>',
+    '<button class="btn bg" onclick="closeMo()">닫기</button>');
+}
+function endPr(id){
+  var p=ldPrGet(id); if(!p) return; var el=document.getElementById('pe-d');
+  p.closedDate=el&&el.value||todStr();
+  LD.productsClosed=ldPrClosed().filter(function(x){return x.id!==id;}).concat([p]);
+  LD.products=ldPrList().filter(function(x){return x.id!==id;});
+  saveLedger(); closeMo(); render(); try{lsdToast('‘'+p.name+'’ 저축을 해지했어요.');}catch(_){}
+}
+function backPr(id){
+  var p=ldPrClosed().find(function(x){return x.id===id;}); if(!p) return;
+  delete p.closedDate; if(p.autoPay&&p.monthly>0) p.autoFrom=ldPrAutoStartYm(p); // 해지해 둔 사이의 달은 채우지 않음
+  LD.productsClosed=ldPrClosed().filter(function(x){return x.id!==id;});
+  if(!ldPrGet(id)) ldPrList().push(p);
+  saveLedger(); render(); try{lsdToast('‘'+p.name+'’ 저축을 되살렸어요.');}catch(_){}
+}
+function delPrClosed(id){
+  var p=ldPrClosed().find(function(x){return x.id===id;}); if(!p||!confirm('‘'+p.name+'’ 저축과 납입 기록 '+((p.hist||[]).length)+'건을 지울까요?\n되돌릴 수 없어요.')) return;
+  LD.productsClosed=ldPrClosed().filter(function(x){return x.id!==id;}); saveLedger(); render();
+}
+function ldPrClosedHtml(){
+  var l=ldPrClosed().slice().sort(function(a,b){return String(b.closedDate||'').localeCompare(String(a.closedDate||''));}); if(!l.length) return '';
+  return '<details class="card pr-closed"'+(window._prClosedOpen?' open':'')+' ontoggle="window._prClosedOpen=this.open"><summary>해지한 저축 <small>'+l.length+'개</small></summary>'+l.map(function(p){
+    return '<div class="pc-r"><div class="pc-t"><b>'+esc(p.name)+'</b><small>'+ldPrKindLabel(p)+' · '+String(p.closedDate||'').replace(/-/g,'.')+' 해지</small></div><em>'+fmtMoney(ldPrVal(p))+'</em><span><button class="lc-b" onclick="backPr(\''+p.id+'\')">되살리기</button><button class="lc-b lc-end" onclick="delPrClosed(\''+p.id+'\')">삭제</button></span></div>'; }).join('')+'</details>';
+}
 function ldMoneyFmt(v){ var n=String(v==null?'':v).replace(/[^\d]/g,''); return n?n.replace(/\B(?=(\d{3})+(?!\d))/g,','):''; }
 document.addEventListener('input',function(e){ var t=e.target; if(!t||!t.hasAttribute||!t.hasAttribute('data-money')) return;
   var pos=t.selectionStart,digitsLeft=t.value.slice(0,pos).replace(/[^\d]/g,'').length,f=ldMoneyFmt(t.value);
@@ -15562,7 +15603,7 @@ function togglePrAuto(id,on){
 
 // ── 저축 월별 실적 (자동·추가 납입만, 처음 원금·잔액 수정·계좌 간 이동은 빼고) ──
 function ldPrDeposits(fn){
-  ldPrList().forEach(function(p){ (p.hist||[]).forEach(function(h){ if((h.type==='auto'||h.type==='add')&&h.amount>0) fn(p,h); }); });
+  ldPrList().concat(ldPrClosed()).forEach(function(p){ (p.hist||[]).forEach(function(h){ if((h.type==='auto'||h.type==='add')&&h.amount>0) fn(p,h); }); });
 }
 function ldNewSaveMonth(year){ // {MM: 금액}
   var m={}; ldPrDeposits(function(p,h){ if(h.xfer) return; if(String(h.date).slice(0,4)!==String(year)) return; var k=h.date.slice(5,7); m[k]=(m[k]||0)+h.amount; }); return m;
@@ -15600,7 +15641,7 @@ function ldProductsHtml(){
     h+='<div class="card pr-trend"><div class="pr-ct">월별 저축 추이 <small>자동·추가 납입 (처음 원금·잔액 수정은 빼고)</small></div><div class="pr-bars">'+
       months.map(function(k2){var v=by[k2]||0;return '<div class="pr-bc" title="'+k2+' '+fmtMoney(v)+'"><i style="height:'+Math.round(v/mx*100)+'%"></i><span>'+(+k2.slice(5))+'월</span></div>';}).join('')+'</div></div>';
   }
-  return h+'</div>';
+  return h+ldPrClosedHtml()+'</div>';
 }
 
 // ── 자산 분류 (자산현황) ──
@@ -16184,7 +16225,7 @@ function ldPrCardHtml(p,i){
       '<div class="lc-ht">납입 내역 <small>'+hist.length+'건</small></div>'+
       (hist.length?hist.map(function(x){var lb=x.type==='auto'?'자동 납입 (예정액)':x.type==='seed'?'기준 원금':x.type==='adjust'?'잔액 수정':x.type==='withdraw'?'인출':'추가'+(x.xfer?' · 계좌 이동':'');
         return '<div class="pr-hr"><span>'+String(x.date).slice(2).replace(/-/g,'.')+'</span><em>'+lb+(x.note&&x.type!=='seed'?' · '+esc(x.note):'')+'</em><b class="'+(x.amount<0?'neg':'')+'">'+(x.amount<0?'-':'+')+fmtMoney(Math.abs(x.amount))+'</b><button class="bi" onclick="delPrHist(\''+p.id+'\',\''+x.id+'\')" title="지우기">×</button></div>';}).join(''):'<div class="lc-note" style="padding:6px 0">기록이 없어요</div>')+
-      '<div class="lc-acts lc-acts2"><button class="lc-b" onclick="openPrForm(\''+p.id+'\')">정보 수정</button></div>'+
+      '<div class="lc-acts lc-acts2"><button class="lc-b" onclick="openPrForm(\''+p.id+'\')">정보 수정</button><button class="lc-b lc-end" onclick="openPrEnd(\''+p.id+'\')">해지 · 삭제</button></div>'+
     '</div>'+
   '</div>';
 }

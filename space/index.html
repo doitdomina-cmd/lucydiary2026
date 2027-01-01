@@ -2006,6 +2006,9 @@ i.tg{background:#E9DCCB}i.bar{background:#EADBCB}
 .lc-b.lc-end,.lc-card[class*="lc-c"] .lc-b.lc-end{color:#B4534A;border-color:#E9C6C1}
 .pe-box{border-radius:16px;padding:15px 16px;margin-bottom:12px}.pe-box b{font-size:1.02em}.pe-box p{margin:4px 0 12px;font-size:.88em;line-height:1.55;color:var(--t2)}.pe-a{background:#EEF5EE}.pe-b{background:#FBEFEE}
 .pe-r{display:flex;align-items:center;gap:8px}.pe-r label{flex:none;font-size:.86em;color:var(--t2)}.pe-r .inp{flex:1;min-width:0;width:auto}.pe-r .btn{flex:none}.pe-b .pe-r{justify-content:flex-end}.pe-del{color:#B4534A!important;border-color:#E9C6C1!important;background:#fff!important}
+.ac-card{margin-bottom:16px}.ac-none{margin-bottom:16px}.ac-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ac-h .ct{margin:0}.ac-h>b{margin-left:auto;font-size:1.2em;font-variant-numeric:tabular-nums}
+.ac-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.ac-i{display:flex;flex-direction:column;gap:3px;text-align:left;font-family:inherit;color:var(--text);background:rgba(255,255,255,.72);border:1px solid var(--border);border-radius:14px;padding:12px 14px;cursor:pointer;min-width:0}.ac-i span{font-size:.84em;color:var(--t2);overflow-wrap:anywhere}.ac-i b{font-size:1.12em;font-variant-numeric:tabular-nums}.ac-i b.neg{color:var(--red)}.ac-i small{font-size:.74em;color:var(--t3)}
+.as-n{font-size:.86em;color:var(--t2);margin-bottom:12px}.as-r{padding:10px 0;border-top:1px solid var(--border)}.as-r label{display:block;font-weight:600;font-size:.92em;margin-bottom:6px}#as-new{width:100%;margin-bottom:6px}.as-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.as-2 .inp{width:100%;min-width:0}
 .pr-closed{margin-top:14px;padding:0 18px}.pr-closed summary{padding:15px 0;cursor:pointer;font-weight:600}.pr-closed summary small{font-weight:400;color:var(--t3)}
 .pc-r{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--border)}.pc-t{flex:1 1 130px;min-width:0}.pc-t b{display:block;font-weight:600;overflow-wrap:anywhere}.pc-t small{color:var(--t3);font-size:.8em}.pc-r em{font-style:normal;font-variant-numeric:tabular-nums}.pc-r span{display:flex;gap:6px}
 .lc-b.pri{background:var(--accent);border-color:var(--accent);color:#fff}.lc-b.sm{font-size:0.72em;padding:3px 9px}
@@ -14894,6 +14897,7 @@ function renderLedgerDashboard(){
   html+=ldDashTop(expList,curInc,curExp,totalBudget,totalSpent,totalPct,incCatMap,curSv);
   }
 
+  html+=ldAcCardHtml();
   html+='<div class="g2 ldd-g2" style="margin-bottom:16px">'+ldDashDetail(expList,curExp)+ldDashBudget(budgetedCats,catMap,fixedItems,totalBudget,totalSpent)+'</div>';
 
   // 월별 흐름
@@ -15282,7 +15286,8 @@ function goalTipsCard(){
 
 // 저축 현황(기존 저축 + 드림보드 저축 카드)을 자산 현황에 자동으로 끌어와 보여 줌 (저축은 저축 현황에서만 관리)
 function ldAllAssets(){
-  var out=(LD.assets||[]).slice(),sv=S.savings||{};
+  var _ac=ldAcOn(),_an=_ac.map(ldNormName),out=(LD.assets||[]).filter(function(a){return a.type!=='asset'||_an.indexOf(ldNormName(a.name))<0;}),sv=S.savings||{};
+  if(_ac.length){ try{ldAcSync();}catch(e){} _ac.forEach(function(n){out.push({id:'ac~'+n,type:'asset',category:'현금/입출금',name:esc(n)+' <small style="color:var(--t3)">(통장 잔액)</small>',amount:ldAcBal(n),_ac:true});}); }
   if((sv.current||0)>0)out.push({id:'sv~main',type:'asset',category:'저축',name:esc(sv.goalName||'저축 현황')+' <small style="color:var(--t3)">(자동)</small>',amount:sv.current,_sv:true});
   // 저축현황의 금융상품(예·적금·보험) — 같은 원본을 그대로 보여 줌 (자산 쪽엔 따로 저장하지 않아 이중 합산 없음)
   try{ldPrList().forEach(function(p){var ins=ldPrIns(p),inv=ldPrInv(p),act=ldPrAutoActive(p);out.push({id:'pr~'+p.id,type:'asset',category:ins?'보험 납입원금':inv?'주식·투자 ('+ldPrKindLabel(p)+')':'예·적금',_inv:inv,name:esc(p.name)+' <small style="color:var(--t3)">(저축현황)</small>',amount:ldPrVal(p),interestRate:p.rate||0,maturityDate:p.maturityDate||'',payDay:act?p.payDay:0,monthly:act?ldPrMonthAmt(p):0,_sv:true,_pr:true,_ins:ins,_k:p.kind});});}catch(e){}
@@ -15646,6 +15651,7 @@ function ldProductsHtml(){
 
 // ── 자산 분류 (자산현황) ──
 function ldAssetClass(a){
+  if(a._ac) return 'cash';
   if(a._pr) return a._ins?'ins':a._inv?'inv':'dep';
   var c=(a.category||'')+' '+String(a.name||'').replace(/<[^>]*>/g,'');
   if(/보험/.test(c)) return 'ins';
@@ -16230,6 +16236,55 @@ function ldPrCardHtml(p,i){
   '</div>';
 }
 
+// ═══════════ 통장 잔액: 시작 잔액 + 그날부터 적은 수입 · 지출 · 이체 · 고정 지출 · 자동 납입 · 상환 ═══════════
+// LD.accStart[통장 이름]={amount,date} (그날 쓰기 전 금액). 카드는 통장이 아니라서 뺌
+// LD.acFx['YYYY-MM|고정지출id']={a,v,d,m}: 지난달 고정 지출은 적어 둠 (나중에 고정 지출을 고치거나 지워도 지난 잔액이 안 바뀌게)
+function ldAcList(){ return (LD.accounts||[]).filter(function(a){return !/카드/.test(a);}); }
+function ldAcSt(n){ var o=LD.accStart; return o&&Object.prototype.hasOwnProperty.call(o,n)?o[n]:null; }
+function ldAcOn(){ return ldAcList().filter(ldAcSt); }
+function ldAcFxDay(fi,ym){ var L=ldLastDay(+ym.slice(0,4),+ym.slice(5,7)); return ym+'-'+String(Math.min(Number(fi.day)||1,L)).padStart(2,'0'); }
+function ldAcSync(){
+  var on=ldAcOn(); if(!on.length) return; var t=todStr(),cur=t.slice(0,7),ym=on.map(function(n){return ldAcSt(n).date.slice(0,7);}).sort()[0],g=0,ch=false,fx=LD.acFx||{};
+  for(;ym<=cur&&g++<600;ym=ldYmNext(ym)){ var seen={};
+    ldFxEff(ym).forEach(function(fi){ var k=ym+'|'+fi.id,d=ldAcFxDay(fi,ym),v=Number(fi.amount)||0; if(fi.amount==='req_input'||!(v>0)||!fi.account||d>t) return; seen[k]=1;
+      var o=fx[k]; if(o&&ym<cur){ if(fi._ov&&o.v!==v){ o.v=v; ch=true; } return; }
+      if(!o||o.a!==fi.account||o.v!==v||o.d!==d||o.m!==(fi.majorCategory||'')){ fx[k]={a:fi.account,v:v,d:d,m:fi.majorCategory||''}; ch=true; } });
+    if(ym===cur) Object.keys(fx).forEach(function(k){ if(k.slice(0,7)===cur&&!seen[k]){ delete fx[k]; ch=true; } });
+  }
+  if(ch){ LD.acFx=fx; saveLedger(); }
+}
+function ldAcBal(n){
+  var st=ldAcSt(n); if(!st) return 0; var b=Number(st.amount)||0,t=todStr(),used={},norm=function(x){return String(x||'').replace(/\s/g,'').toLowerCase();},inn=function(d){return d>=st.date&&d<=t;};
+  var tx=(LD.transactions||[]).filter(function(x){return inn(String(x.date||''));});
+  tx.forEach(function(x){ var v=Number(x.amount)||0; if(x.account===n) b+=x.type==='income'?v:-v; if(x.type==='transfer'&&x.toAccount===n) b+=v; });
+  Object.keys(LD.acFx||{}).forEach(function(k){ var f=LD.acFx[k]; if(f.a!==n||!inn(f.d)) return;
+    var hit=tx.find(function(x){return x.type==='expense'&&!used[x.id]&&x.account===n&&x.majorCategory===f.m&&Number(x.amount)===f.v&&x.date.slice(0,7)===f.d.slice(0,7);}); // 고정 지출을 직접 또 적은 것은 한 번만
+    if(hit) used[hit.id]=1; else b-=f.v; });
+  var have={}; (LD.fixedItems||[]).forEach(function(f){have[norm(f.memo)]=1;});
+  ldPrList().concat(ldPrClosed()).forEach(function(p){ if(p.account!==n||have[norm(p.name)]) return; (p.hist||[]).forEach(function(h){ if(h.type==='auto'&&inn(String(h.date))) b-=Number(h.amount)||0; }); });
+  ldDtList().forEach(function(d){ if(d.account!==n) return; var fx=ldDtFixed(d); (d.hist||[]).forEach(function(h){ if(h.status==='missed'||h.status==='cancelled'||!inn(String(h.date))) return; if(fx&&h.type!=='extra'&&h.type!=='payoff') return; b-=Number(h.amount)||0; }); });
+  return b;
+}
+function ldAcCardHtml(){
+  var on=ldAcOn(); if(!on.length) return '<button type="button" class="card pr-seed ac-none" onclick="openAcStart()"><b>통장 시작 잔액 넣기</b><span>그날부터 적은 수입 · 지출이 잔액에 반영돼요</span></button>';
+  ldAcSync(); var sum=0,rows=on.map(function(n){ var b=ldAcBal(n),d=ldAcSt(n).date; sum+=b; return '<button type="button" class="ac-i" onclick="openAcStart()"><span>'+esc(n)+'</span><b'+(b<0?' class="neg"':'')+'>'+fmtMoney(b)+'</b><small>'+(+d.slice(5,7))+'월 '+(+d.slice(8))+'일부터</small></button>'; }).join('');
+  return '<div class="card ac-card"><div class="ac-h"><div class="ct">통장 잔액</div><b>'+fmtMoney(sum)+'</b><button type="button" class="lc-b" onclick="openAcStart()">시작 잔액</button></div><div class="ac-l">'+rows+'</div></div>';
+}
+function ldAcRow(n,i){ var st=ldAcSt(n); return '<div class="as-r" data-n="'+esc(n)+'">'+(n?'<label for="as-a'+i+'">'+esc(n)+'</label>':'<input class="inp" id="as-new" placeholder="새 통장 이름">')+
+  '<div class="as-2"><input class="inp as-a" type="text" data-money id="as-a'+i+'" inputmode="numeric" placeholder="시작 잔액 (원)" value="'+(st?(ldMoneyFmt(Math.abs(st.amount))||'0'):'')+'"><input class="inp as-d" type="date" aria-label="시작한 날" value="'+(st?st.date:todStr())+'"></div></div>'; }
+function openAcStart(){
+  openMo('통장 시작 잔액','<div class="as-n">그날 쓰기 전 금액을 적어 주세요. 비워 둔 통장은 셈하지 않아요.</div>'+ldAcList().concat(['']).map(ldAcRow).join(''),
+    '<button class="btn bg" onclick="closeMo()">취소</button><button class="btn bp" onclick="saveAcStart()">저장</button>');
+}
+function saveAcStart(){
+  var o=Object.assign({},LD.accStart||{}),err='';
+  document.querySelectorAll('.as-r').forEach(function(r){ var n=r.dataset.n,a=r.querySelector('.as-a').value.replace(/[^\d]/g,''),d=r.querySelector('.as-d').value||todStr();
+    if(!n){ n=document.getElementById('as-new').value.trim(); if(!n){ if(a) err='새 통장 이름을 적어 주세요.'; return; } if(/카드/.test(n)){ err='카드는 통장 잔액에 넣을 수 없어요.'; return; } if(!LD.accounts) LD.accounts=[]; if((LD.accounts).indexOf(n)<0) LD.accounts.push(n); else if(!a) return; }
+    if(a==='') delete o[n]; else o[n]={amount:Number(a),date:d}; });
+  if(err){ alert(err); return; }
+  LD.accStart=o; ldAcSync(); saveLedger(); closeMo(); render();
+}
+
 // ═══════════ 지출 현황: 등록한 고정 지출을 한눈에 (이번 달 결제 일정 · 분류별 · 결제 수단별) ═══════════
 // 저축현황에서 자동 납입 켠 상품 → 지출 현황(고정 지출)에 '저축/투자'로 같이 보여 주기 (따로 저장하지 않음)
 // 같은 이름의 고정 지출을 직접 적어 둔 게 있으면 두 번 세지 않게 건너뜀
@@ -16381,7 +16436,7 @@ function ldAssetCardsHtml(assets){
   var sumTag=function(v,neg){return '<em class="ald-sum'+(neg?' neg':'')+'">'+fmtMoney(v)+'</em>';};
   var invTx=function(k){if(!LD_PR_INV[k])return '';var P=0,V=0;ldPrList().forEach(function(p){if((p.kind||'installment')===k){P+=ldPrBal(p);V+=ldPrVal(p);}});if(!P||V===P)return '';var d=V-P;return ' <b class="ald-pl '+(d<0?'neg':'pos')+'">'+(d>0?'+':'')+(d/P*100).toFixed(1)+'%</b>';};
   if(!assets.length) return h+'<div class="empty">자산을 추가해 보세요</div></div>';
-  if(own.length){h+='<div class="ald-h">내가 넣은 자산'+sumTag(sOwn)+'</div><div class="ald-g">'+own.map(function(a){return card('var(--s2)',esc(a.name),'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.maturityDate?' · 만기 '+a.maturityDate:''),fmtMoney(a.amount),false,'openLedgerAssetForm(\''+a.id+'\')',a.amount);}).join('')+'</div>';}
+  if(own.length){h+='<div class="ald-h">내가 넣은 자산'+sumTag(sOwn)+'</div><div class="ald-g">'+own.map(function(a){if(a._ac)return card('#e6f0f6',esc(plain(a.name)).replace('(통장 잔액)','').trim(),'','통장 잔액',fmtMoney(a.amount),a.amount<0,'openAcStart()',a.amount);return card('var(--s2)',esc(a.name),'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.maturityDate?' · 만기 '+a.maturityDate:''),fmtMoney(a.amount),false,'openLedgerAssetForm(\''+a.id+'\')',a.amount);}).join('')+'</div>';}
   if(order.length){h+='<div class="ald-h">저축현황에서 가져온 자산 <small>종류별로 합쳤어요</small>'+sumTag(sSv)+'</div><div class="ald-g">'+order.map(function(k){var g=grp[k],m=LD_ASC[k]||['저축 목표','#f3efe9'];return card(m[1],m[0],g.names.length>1?'<small>'+g.names.length+'개</small>':'',esc(g.names.join(' · ')),fmtMoney(g.sum)+invTx(k),false,"ledgerTab='savings';render()",g.sum);}).join('')+'</div>';}
   if(debts.length){h+='<div class="ald-h">부채'+sumTag(sDebt,1)+'</div><div class="ald-g">'+debts.map(function(a){var nm=esc(plain(a.name)),click=a._dt?'ldDtFocus(\''+a._dtId+'\')':'openLedgerAssetForm(\''+a.id+'\')';return card('#f8e6e3',nm,a._dt?'':'<span class="bi ald-x" onclick="event.stopPropagation();deleteLedgerAsset(\''+a.id+'\')">✕</span>',esc(a.category)+(a.interestRate?' · '+a.interestRate+'%':''),fmtMoney(a.amount),true,click,a.amount);}).join('')+'</div>';}
   return h+'</div>';
@@ -16591,7 +16646,7 @@ function renderLedgerSettings(){
 
   // 아래 줄: 왼쪽 결제 수단 / 오른쪽 데이터 관리 + 인세 정산 불러오기
   html+='<div class="g2" style="margin-top:16px;align-items:start">';
-  html+='<div class="card" style="margin:0"><div class="ct" style="margin-bottom:14px">💳 결제 수단 관리</div>';
+  html+='<div class="card" style="margin:0"><div class="ct" style="margin-bottom:14px">💳 결제 수단 관리<button class="lc-b" style="margin-left:auto" onclick="openAcStart()">통장 시작 잔액</button></div>';
   (LD.accounts||[]).forEach(function(acc){
     html+='<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">';
     html+='<div style="flex:1;font-size:0.9em">'+acc+'</div>';
@@ -16911,7 +16966,8 @@ function lcatDelMinor(t,i,j){ var mj=lcatList(t)[i]; if(mj==null) return; var m=
 function lcatAddOpen(el){ if(el.classList.contains('open'))return; el.classList.add('open'); var e=el.querySelector('input'); if(e)setTimeout(function(){e.focus();},0); }
 function lcatAddMinor(t,i,v){ v=String(v||'').trim(); var mj=lcatList(t)[i]; if(!v||mj==null) return; var a=LD.categories[t][mj]||(LD.categories[t][mj]=[]); if(a.indexOf(v)<0) a.push(v); saveLedger(); render(); setTimeout(function(){var r=document.querySelectorAll('.lcat-row')[i];var e=r&&r.querySelector('.lcat-bx.add input');if(e){e.parentNode.classList.add('open');e.focus();}},30); }
 function renameLedgerAccount(i){var L=LD.accounts||[],old=L[i];if(old==null)return;var v=prompt('결제 수단 이름',old);if(v==null)return;v=v.trim();if(!v||v===old)return;if(L.indexOf(v)>=0){alert('이미 있는 이름이에요');return;}
-  L[i]=v;(LD.transactions||[]).forEach(function(t){if(t.account===old)t.account=v;});(LD.fixedItems||[]).forEach(function(t){if(t.account===old)t.account=v;});saveLedger();render();}
+  L[i]=v;(LD.transactions||[]).forEach(function(t){if(t.account===old)t.account=v;if(t.toAccount===old)t.toAccount=v;});(LD.fixedItems||[]).concat(ldPrList(),ldPrClosed(),ldDtList()).forEach(function(t){if(t.account===old)t.account=v;});
+  if(ldAcSt(old)){LD.accStart[v]=LD.accStart[old];delete LD.accStart[old];} Object.keys(LD.acFx||{}).forEach(function(k){if(LD.acFx[k].a===old)LD.acFx[k].a=v;});saveLedger();render();}
 function deleteLedgerAccount(acc){if(!confirm(acc+' 삭제?'))return;LD.accounts=(LD.accounts||[]).filter(a=>a!==acc);saveLedger();render();}
 function addLedgerAccount(){const v=document.getElementById('new-acc').value.trim();if(!v)return;if(!LD.accounts)LD.accounts=[];if(!LD.accounts.includes(v))LD.accounts.push(v);saveLedger();render();}
 function deleteLedgerMajor(type,major){if(!confirm('대분류 '+major+' 삭제?'))return;if(LD.categories&&LD.categories[type])delete LD.categories[type][major];saveLedger();render();}
@@ -16981,6 +17037,7 @@ function openLedgerTxForm(idOrDate){
     '<span style="color:var(--t3);font-size:0.9em">일</span>'+
     '</div></div>'+
     '<div class="fg"><label class="fl">결제 수단</label><select class="sel" id="otx-acc">'+accs.map(a=>'<option '+(a===(tx&&tx.account||accs[0])?'selected':'')+'>'+a+'</option>').join('')+'</select></div>'+
+    '<div class="fg" id="otx-to-g" style="display:'+(type==='transfer'?'':'none')+'"><label class="fl">받는 통장 (선택)</label><select class="sel" id="otx-to"><option value="">선택 안 함</option>'+ldAcList().map(a=>'<option'+(tx&&tx.toAccount===a?' selected':'')+'>'+esc(a)+'</option>').join('')+'</select></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
     '<div><label class="fl">대분류</label><select class="sel" id="otx-major" onchange="_ltxMajorChange(this.value)">'+majors.map(m=>'<option '+(m===selMajor?'selected':'')+'>'+m+'</option>').join('')+'</select></div>'+
     '<div><label class="fl">소분류</label><select class="sel" id="otx-minor">'+minors.map(m=>'<option '+(m===(tx&&tx.minorCategory||minors[0])?'selected':'')+'>'+m+'</option>').join('')+'</select></div></div>'+
@@ -17035,6 +17092,7 @@ function openLedgerTxFormTyped(ds, type){
     '<span style="color:var(--t3);font-size:0.9em">일</span>'+
     '</div></div>'+
     '<div class="fg"><label class="fl">결제 수단</label><select class="sel" id="otx-acc">'+accs.map(a=>'<option>'+a+'</option>').join('')+'</select></div>'+
+    '<div class="fg" id="otx-to-g" style="display:'+(type==='transfer'?'':'none')+'"><label class="fl">받는 통장 (선택)</label><select class="sel" id="otx-to"><option value="">선택 안 함</option>'+ldAcList().map(a=>'<option'+(false?' selected':'')+'>'+esc(a)+'</option>').join('')+'</select></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'+
     '<div><label class="fl">대분류</label><select class="sel" id="otx-major" onchange="_ltxMajorChange(this.value)">'+majors.map(m=>'<option '+(m===selMajor?'selected':'')+'>'+m+'</option>').join('')+'</select></div>'+
     '<div><label class="fl">소분류</label><select class="sel" id="otx-minor">'+minors.map(m=>'<option>'+m+'</option>').join('')+'</select></div></div>'+
@@ -17063,6 +17121,7 @@ function _ltxDayOpts(){
   dSel.innerHTML=s;
 }
 function _ltxTypeChange(v){
+  var _tg=document.getElementById('otx-to-g'); if(_tg) _tg.style.display=v==='transfer'?'':'none';
   document.querySelectorAll('[name="otx-type"]').forEach(function(el){
     const div=el.nextElementSibling;
     const on=el.value===v;
@@ -17098,12 +17157,13 @@ function _ltxSave(editId){
   const minor=document.getElementById('otx-minor').value;
   const amt=parseInt(String(document.getElementById('otx-amt').value).replace(/,/g,''))||0;
   const memo=document.getElementById('otx-memo').value;
+  const _to=document.getElementById('otx-to'),toAccount=type==='transfer'&&_to&&_to.value!==acc?_to.value:'';
   if(!date||!amt)return;
   if(!LD.transactions)LD.transactions=[];
   if(editId){
-    LD.transactions=LD.transactions.map(t=>t.id===editId?Object.assign({},t,{type,date,account:acc,majorCategory:major,minorCategory:minor,amount:amt,memo}):t);
+    LD.transactions=LD.transactions.map(t=>t.id===editId?Object.assign({},t,{type,date,account:acc,majorCategory:major,minorCategory:minor,amount:amt,memo,toAccount}):t);
   } else {
-    LD.transactions.push({id:gid(),type,date,account:acc,majorCategory:major,minorCategory:minor,amount:amt,memo});
+    LD.transactions.push(Object.assign({id:gid(),type,date,account:acc,majorCategory:major,minorCategory:minor,amount:amt,memo},toAccount?{toAccount}:{}));
   }
   LD.transactions.sort((a,b)=>b.date.localeCompare(a.date));
   saveLedger();

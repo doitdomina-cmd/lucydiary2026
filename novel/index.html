@@ -301,7 +301,7 @@ body.pane-resizing.gut-row, body.pane-resizing.gut-row * { cursor: row-resize !i
 .tip.show { opacity: 1; }
 .tip::after { content: ''; position: absolute; left: var(--ax, 50%); top: 100%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #2b2e28; }
 .tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #2b2e28; }
-::highlight(spell-active) { background-color: rgba(229, 72, 77, .18); }
+::highlight(spell-active) { background-color: #ffe066; color: #2b2320; } .spl .ld-m[data-sp-i] { cursor: pointer; }
 .spl { position: fixed; right: 12px; top: 96px; bottom: 12px; width: min(360px, calc(100vw - 24px)); z-index: 60; display: flex; flex-direction: column; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.14); overflow: hidden; }
 .hl-card { padding: 4px 4px 2px; gap: 0; cursor: default; }
 .hl-card .hl-item { padding: 6px 8px; }
@@ -15880,7 +15880,7 @@ function openSpellPanel(docId) {
     if (!spellPanel) {
         spellPanel = document.createElement('aside'); spellPanel.className = 'spl';
         $('#dk-pg').appendChild(spellPanel);
-        spellPanel.addEventListener('mousedown', e => { if (e.target.closest('button, .spl-card')) e.preventDefault(); });
+        spellPanel.addEventListener('mousedown', e => { if (e.target.closest('button, [data-sp-i]')) e.preventDefault(); });
         spellPanel.addEventListener('click', onSpellPanelClick);
         spellPanel.addEventListener('change', e => { if (e.target.matches('[data-sp-talk]')) { settings().spellSkipTalk = e.target.checked; touch(settings()); spellActive = -1; refreshLiveSpell(); renderSpellPanel(); } });
     }
@@ -15919,17 +15919,18 @@ function renderSpellPanel() {
 function spellStep(d) {
     const fs = spellPanel?._fs || []; if (!fs.length) return;
     spellActive = spellActive < 0 ? (d > 0 ? 0 : fs.length - 1) : (spellActive + d + fs.length) % fs.length;
-    renderSpellPanel(); spellGo(fs[spellActive]);
+    renderSpellPanel(); spellGo(spellPanel._fs[spellActive]);
     $('.spl-card.on', spellPanel)?.scrollIntoView({ block: 'nearest' });
 }
 function spellGo(f) {
-    const ed = spellPanelEd(); if (!ed) return;
+    const ed = spellPanelEd(); if (!ed || !f || !f.node.isConnected) return;
+    const fh = f.node.parentElement.closest('[data-fh]'); if (fh) $(`.foldbar[data-fid="${fh.dataset.fold}"] [data-fa=toggle]`, ed)?.click();   // 접어 둔 단락이면 펼쳐서 보여 줌
     const r = new Range(); r.setStart(f.node, f.start); r.setEnd(f.node, f.end);
-    const wrap = ed.closest('.ed-wrap'), rr = r.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
-    if (rr.top < wr.top + 40 || rr.bottom > wr.bottom - 40) wrap.scrollTop += rr.top - wr.top - wr.height / 3;
+    const wrap = ed.closest('.ed-wrap'), rr = r.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), dk = isPhone() && $('#tool-dock')?.getBoundingClientRect(), bot = dk && dk.height ? Math.min(wr.bottom, dk.top) : wr.bottom;   // 폰은 아래 도구 창에 가린 줄도 위로
+    if (rr.top < wr.top + 40 || rr.bottom > bot - 40) wrap.scrollTop += rr.top - wr.top - (bot - wr.top) / 3;
 }
 async function onSpellPanelClick(e) {
-    const t = e.target.closest('button, .spl-card'); if (!t) return;
+    const t = e.target.closest('button, [data-sp-i]'); if (!t) return;
     const ed = spellPanelEd(), fs = spellPanel._fs || [];
     if (t.dataset.spNav != null) { spellStep(+t.dataset.spNav); return; }
     if (t.dataset.spKey != null) { openSettings('ai'); return; }
@@ -15957,7 +15958,7 @@ async function onSpellPanelClick(e) {
         const f = fs[+t.dataset.spIgn]; if (!f) return;
         sessionIgnoreWords.add(f.wrong); refreshLiveSpell(); return;
     }
-    if (t.dataset.spI != null) { spellActive = +t.dataset.spI; renderSpellPanel(); spellGo(fs[spellActive]); }
+    if (t.dataset.spI != null) { spellActive = +t.dataset.spI; renderSpellPanel(); spellGo(spellPanel._fs[spellActive]); }
 }
 
 /* =====================================================================
@@ -17690,7 +17691,7 @@ document.addEventListener('click', e => {
     r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); r.classList.remove('hit'); void r.offsetWidth; r.classList.add('hit');
 });
 /* ===== 루시 도구 창: 루시와 대화 (맞춤법 · 반복 · 이름 · 형광펜 · 접기) ===== */
-const ldSay = (h, x = '') => `<div class="ld-r"><span class="ld-av" aria-hidden="true"></span><div class="ld-m"><div class="ld-b">${h}</div>${x}</div></div>`;
+const ldSay = (h, x = '', at = '') => `<div class="ld-r"><span class="ld-av" aria-hidden="true"></span><div class="ld-m"${at}><div class="ld-b">${h}</div>${x}</div></div>`;
 let ldAt = '';
 const ldTop = (k, keep) => { const same = ldAt === k; ldAt = k; return lwOn() && !same ? 0 : keep; }; // 다른 것을 고르면 말풍선이 보이게 맨 위로
 function ldSpell(fs, ed, show, ro, ai) {
@@ -17699,7 +17700,7 @@ function ldSpell(fs, ed, show, ro, ai) {
     const hi = !ed ? '원고 창에 회차를 열어 줘!' : spellAiBusy ? '읽고 있어. 잠깐만!' : n ? `고칠 곳을 <b>${n}개</b> 찾았어!` : aiReady() ? '고칠 곳이 없어!<br>AI 검사도 해 볼까?' : '고칠 곳이 없어!<br>AI 키를 넣으면 더 읽어 볼게.';
     return `<div class="dk-h"><div class="dk-r"><label class="dk-ck" title="큰따옴표 안의 인물 말투는 그대로 둬요"><input type="checkbox" data-sp-talk ${spellSkipTalk() ? 'checked' : ''}> 대사 건너뛰기</label><span class="sp"></span>${n ? '<button class="dk-b ld-all" data-sp-all>모두 고치기</button>' : ''}</div></div>
         <div class="spl-list">${ldSay(hi, nav)}${spellAiMsg && !spellAiBusy ? ldSay(esc(spellAiMsg)) : ''}${f ? ldSay(`<div class="dk-cx">${esc(cutA(f.before, 13))}<mark>${esc(show(f.wrong))}</mark>${esc(cutZ(f.after, 13))}</div><div class="dk-fx"><del>${esc(show(f.wrong))}</del> → ${f.rights.map(r => esc(show(r))).join(' · ')}</div>${spellWhy(f) ? `<div class="dk-s">${esc(spellWhy(f))}</div>` : ''}`,
-            `<div class="ld-cs">${f.rights.map(r => `<button data-sp-fix="${spellActive}" data-r="${esc(r)}">${esc(ro(r))}</button>`).join('')}<button data-sp-ign="${spellActive}" title="작업실을 다시 열 때까지 이 말을 표시하지 않아요">이 말은 그만 표시</button>${n > 1 ? '<button data-sp-nav="1" title="표시는 남겨 두고 다음 것으로 가요">그냥 다음 거 보기</button>' : ''}</div>`) : ''}
+            `<div class="ld-cs">${f.rights.map(r => `<button data-sp-fix="${spellActive}" data-r="${esc(r)}">${esc(ro(r))}</button>`).join('')}<button data-sp-ign="${spellActive}" title="작업실을 다시 열 때까지 이 말을 표시하지 않아요">이 말은 그만 표시</button>${n > 1 ? '<button data-sp-nav="1" title="표시는 남겨 두고 다음 것으로 가요">그냥 다음 거 보기</button>' : ''}</div>`, ` data-sp-i="${spellActive}"`) : ''}
         ${n > (f ? 1 : 0) ? `<div class="ld-l">${fs.map((x, i) => i === spellActive ? '' : `<button class="spl-card" data-sp-i="${i}"><span class="dk-r"><b><del>${esc(show(x.wrong))}</del> → ${esc(show(x.rights[0]))}</b><span class="sp"></span><span class="dk-s">${esc(x.cat)}</span></span></button>`).join('')}</div>` : ''}${ed ? `<div class="ld-ai">${ai}</div>` : ''}</div>`;
 }
 function ldRepeat(ed, groups, sc, strip) {

@@ -14967,7 +14967,9 @@ function renderLedgerDashboard(){
 
   // 카테고리별 수입
   const incCatMap={}, expCatMapDetail={};
-  const recent=[...(LD.transactions||[])].filter(tx=>tx.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
+  const txAll=[...(LD.transactions||[])].filter(tx=>tx.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date));
+  let txN=Math.min(8,txAll.length); while(txN<txAll.length&&txAll[txN].date===txAll[txN-1].date) txN++;   // 접었을 때 하루가 중간에 잘리지 않게 그날 끝까지
+  const recent=LDH_OPEN===ym?txAll:txAll.slice(0,txN);
   // 고정 지출을 expCatMapDetail에 추가
   ldFxEff(ym).forEach(function(fi){
     if(fi.amount&&fi.amount!=='req_input'&&!ldIsSv(fi.majorCategory)&&ldFxPassed(fi,ym)){
@@ -15056,8 +15058,7 @@ function renderLedgerDashboard(){
             '<i style="color:'+(inc?'var(--in)':'var(--ex)')+'">'+(inc?'+':'-')+fmtMoney(tx.amount)+'</i><u onclick="event.stopPropagation();deleteLedgerTx(\''+tx.id+'\')" title="삭제">✕</u></span>';
         }).join('')+'</div><div class="fxg-t" style="color:'+(net>=0?'var(--in)':fut?'var(--pl)':'var(--ex)')+'">'+(net>=0?'+':'-')+fmtMoney(Math.abs(net))+'</div></div>';
     });
-    const total=(LD.transactions||[]).filter(tx=>tx.date.slice(0,7)===ym).length;
-    if(total>8)html+='<div style="text-align:center;padding:12px 0"><button class="btn bg bsm" onclick="showAllLedgerTx(\''+ym+'\')" style="font-size:0.85em">+ '+(total-8)+'개 더 보기</button></div>';
+    if(txAll.length>txN)html+='<div style="text-align:center;padding:12px 0"><button class="btn bg bsm" id="ldh-more" onclick="ldhToggle(\''+ym+'\')" style="font-size:0.85em">'+(LDH_OPEN===ym?'− 접기':'+ '+(txAll.length-txN)+'개 더 보기')+'</button></div>';
   }
   html+='</div>';
 
@@ -15117,33 +15118,11 @@ function ldDashBudget(cats,catMap,fixed,tb,ts){
   if(rows.length>5) h+='<div class="ldd-more" onclick="LDD_BUD_OPEN=!LDD_BUD_OPEN;render()">'+(LDD_BUD_OPEN?'− 접기':'+ '+(rows.length-5)+'개 더 보기')+'</div>';
   return h+'</div>';
 }
-function showAllLedgerTx(ym){
-  const MN=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
-  const m=parseInt(ym.split('-')[1])-1;
-  const all=[...(LD.transactions||[])].filter(tx=>tx.date.slice(0,7)===ym).sort((a,b)=>a.date.localeCompare(b.date));
-  let body='<div style="max-height:60vh;overflow-y:auto">';
-  all.forEach(function(tx){ body+=ledgerTxRow(tx); });
-  body+='</div>';
-  openMo(MN[m]+' 전체 내역 ('+all.length+'건)', body, '<button class="btn bg" onclick="closeMo()">닫기</button>');
-}
-function ledgerTxRow(tx){
-  const sign=tx.type==='income'?'+':tx.type==='transfer'?'±':'-';
-  const color=tx.type==='income'?'var(--in)':tx.type==='transfer'?'var(--t2)':ldIsSv(tx.majorCategory)?'var(--sg)':tx.date>todStr()?'var(--pl)':'var(--ex)';
-  return '<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border)">'+
-    '<div style="min-width:44px;text-align:center;background:var(--s2);border-radius:8px;padding:4px 6px">'+
-      '<div style="font-size:0.65em;color:var(--t3)">'+tx.date.slice(5,7)+'/'+tx.date.slice(8,10)+'</div>'+
-      '<div style="font-size:0.8em;font-weight:500">'+tx.date.slice(8,10)+'</div>'+
-    '</div>'+
-    '<div style="flex:1;min-width:0">'+
-      '<div style="font-size:0.9em">'+tx.majorCategory+' <span style="color:var(--t3);font-size:0.85em">'+tx.minorCategory+'</span></div>'+
-      (tx.memo?'<div style="font-size:0.78em;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+tx.memo+'</div>':'')+
-    '</div>'+
-    '<div style="font-size:0.95em;font-weight:500;color:'+color+'">'+sign+fmtMoney(tx.amount)+'</div>'+
-    '<div style="display:flex;gap:2px">'+
-      '<button class="bi" onclick="openLedgerTxForm(\''+tx.id+'\')" style="font-size:0.8em">✎</button>'+
-      '<button class="bi" onclick="deleteLedgerTx(\''+tx.id+'\')" style="font-size:0.8em;color:var(--red)">✕</button>'+
-    '</div>'+
-  '</div>';
+// 대시보드 '○월 내역' 더 보기: 창을 띄우지 않고 그 자리에서 아래로 펼친다 (다른 달로 가면 다시 접힘)
+var LDH_OPEN='';
+function ldhToggle(ym){
+  var was=LDH_OPEN===ym; LDH_OPEN=was?'':ym; render();
+  if(was){ var c=document.querySelector('.ld-hist'); if(c&&c.getBoundingClientRect().top<0) c.scrollIntoView({block:'start'}); }   // 접었을 때 엉뚱한 곳에 남지 않게
 }
 
 // ═══════════ 가계부 캘린더 툴팁 ═══════════

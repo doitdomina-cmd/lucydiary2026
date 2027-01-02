@@ -4074,7 +4074,7 @@ body.cozy.theme-mint.theme-mint.theme-mint.theme-mint.theme-mint.theme-mint.them
 <span class="save-ind" id="save-ind"></span>
 <div class="mo" id="mo" onclick="moOut(event)">
   <div class="md">
-    <div class="mh"><div class="mt" id="mo-t"></div><button class="bi" onclick="closeMo()">✕</button></div>
+    <div class="mh"><div class="mt" id="mo-t"></div><button class="bi" onclick="moX()">✕</button></div>
     <div class="mb" id="mo-b"></div>
     <div class="mf" id="mo-f"></div>
   </div>
@@ -4867,7 +4867,11 @@ function closeMo(){
 }
 function moOut(e){
   var mo=document.getElementById('mo');if(e.target!==mo)return;
-  // 건강 입력창: 쓰던 내용이 있으면 바깥을 눌러도 바로 닫지 않음
+  moX();
+}
+// 건강 입력창: 쓰던 내용이 있으면 바깥이나 ✕ 를 눌러도 바로 닫지 않음
+function moX(){
+  var mo=document.getElementById('mo');
   if(mo.querySelector('.mo-hbtns')&&[].some.call(mo.querySelectorAll('#mo-b input:not([type=hidden]):not([type=file]),#mo-b textarea'),function(x){return !x.readOnly&&x.value!==x.defaultValue;})&&!confirm('저장하지 않은 내용이 있어요. 닫을까요?'))return;
   closeMo();
 }
@@ -10779,13 +10783,13 @@ function renderHealth(){
       html+='<div class="card">'+
         '<div class="ct" style="margin-bottom:10px;gap:5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20.5l1-4 12-12a1.6 1.6 0 0 1 2.3 0l0.7 0.7a1.6 1.6 0 0 1 0 2.3l-12 12z"/><path d="M14 6l4 4"/></svg>건강 메모</div>'+
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-      memos.slice(0,4).forEach(function(memo){
+      memos.slice(-4).reverse().forEach(function(memo){   // 최근에 쓴 것부터
         html+='<div style="background:var(--s2);border-radius:8px;padding:10px 12px">'+
           '<div style="font-size:0.94em;font-weight:600;margin-bottom:4px">'+esc(memo.title)+'</div>'+
           '<div style="font-size:0.91em;color:var(--t3);white-space:pre-wrap;line-height:1.4">'+esc(memo.content)+'</div>'+
         '</div>';
       });
-      html+='</div></div>';
+      html+='</div>'+(memos.length>4?'<div style="text-align:center;padding-top:10px"><button type="button" class="hlx-b" onclick="setHealthTab(\'memo\')">전체 메모 보기 ('+memos.length+')</button></div>':'')+'</div>';
     }
 
     if(!latest&&!nextSched.length&&!recs.length&&(!H.memos||!H.memos.length)&&(!H.supplements||Object.keys(H.supplements).length===0)){
@@ -14442,7 +14446,7 @@ function setLedgerStart(v){
   if(old) LD.transactions=LD.transactions.filter(function(t){return String(t.date||'')>=v+'-01';});
   LD.startYm=v; saveLedger(); render(); lsdToast&&lsdToast(v.replace('-','년 ')+'월부터 시작해요');
 }
-function loadLedger(){try{const d=localStorage.getItem(LEDGER_KEY);if(d)LD=Object.assign({},LD,JSON.parse(d));}catch(e){}}
+function loadLedger(){if(_memReady)return;try{const d=localStorage.getItem(LEDGER_KEY);if(d)LD=Object.assign({},LD,JSON.parse(d));}catch(e){}}
 function saveLedger(){
   if(_noSave) return;
   try{
@@ -17227,11 +17231,12 @@ function migrateDefaultAreas(){
   S.defAreasGone=true;
   if(S.lifeAreas.length!==n)save();
 }
+var _memReady=false;   // 켜진 뒤로는 화면에 있는 내용(S·LD)이 진짜. 기기에 저장된 것을 다시 읽어 덮지 않는다
 function initApp(){
-  load();
+  // 여기서 load()를 다시 부르면 안 됨: 저장 공간이 꽉 차 이 기기 저장이 실패했을 때, 방금 클라우드에서 받은 새 내용을 옛 내용으로 덮고 클라우드에까지 올렸다
+  _memReady=true;
   migrateDefaultAreas();
   migrateCondHistoryToRecords();
-  loadLedger();
   // 사진 되돌리기: 화면에 바로 보이는 골즈·프로젝트·드림보드 사진 먼저 → 한 번 그리고 → 나머지(일기·추억 등)
   PH.ready = plPreload().then(function(){ if(Object.keys(PL.pre).length){ try{ render(); }catch(e){} } return phHydrate({d:S.dream,l:S.lifeAreas,p:S.projects,z:S.todayZonePhotos}); }).then(function(n){ if(n){ try{ render(); }catch(e){} } return phHydrate(S); }).then(function(n){ if(n){ try{ render(); }catch(e){} } return n; });
   cleanupStaleDiaryPhotos();

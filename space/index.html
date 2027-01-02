@@ -4387,6 +4387,7 @@ function applyDrawer(key, from, next, failed){
   var out=merge3(from, live, next);
   if(sameJson(out,live)) return false;
   if(key==='_misc'){
+    hhKeep();   // 합치기 전 건강 내용을 남겨 둔다
     out=out||{};
     Object.keys(liveV||{}).forEach(function(k){ if(out[k]===undefined && k!=='_ledger'){ if(S_DEFAULT[k]!==undefined) S[k]=JSON.parse(JSON.stringify(S_DEFAULT[k])); else delete S[k]; } });
     Object.keys(out).forEach(function(k){ if(k==='_ledger') LD=patchTo(LD,out[k]); else S[k]=patchTo(S[k],out[k]); });
@@ -4555,6 +4556,109 @@ function mergeChunks(chunks) {
   return result;
 }
 
+// ═══════════ 건강 지난 글 보관 ═══════════
+// 건강 내용이 바뀔 때마다, 그리고 클라우드 내용과 합치기 직전에 그때 모습을 이 기기 보관소(IndexedDB)에 남긴다. 합치기가 잘못되거나 실수로 지워도 되살릴 수 있다.
+// 글이 늘기만 했으면 10분 안의 것은 하나로 합치고, 없어지거나 바뀐 글이 있으면 꼭 따로 남긴다
+var HH_DAYS=14, HH_MAX=120, _hhT=null, _hhQ=Promise.resolve(), _hhLast='', _hhShown=[];
+var HH_SKIP={id:1,done:1,color:1,conditionIds:1,conditionId:1,fromRecordId:1,nextApptSchedId:1,history:1};
+var HH_KIND={records:'검진 기록',schedules:'검진 일정',inbody:'인바디',conditions:'건강 상태',memos:'메모',supplements:'식품',memo:'메모'};
+var HH_FIELD={title:'이름',name:'이름',date:'날짜',hospital:'병원',abnormal:'이상 소견',normal:'정상 범위',treatment:'처치 / 처방',action:'추후 조치',nextApptDate:'다음 예약',nextApptNote:'예약 메모',note:'내용',memo:'메모',content:'내용',metrics:'수치',files:'첨부',weight:'체중',muscle:'근육량',fat:'체지방',bmi:'BMI',height:'키',category:'분류',onsetDate:'발병일',diagDate:'진단일'};
+// 건강 내용을 {종류|번호: 항목} 으로 펼친다
+function hhItems(h){
+  var o={}; if(!h) return o;
+  ['records','schedules','inbody','conditions','memos'].forEach(function(k){ (Array.isArray(h[k])?h[k]:[]).forEach(function(x){ if(x&&x.id) o[k+'|'+x.id]=x; }); });
+  Object.keys(isObj(h.supplements)?h.supplements:{}).forEach(function(sl){ (Array.isArray(h.supplements[sl])?h.supplements[sl]:[]).forEach(function(x){ if(isObj(x)&&x.id) o['supplements|'+x.id]=Object.assign({},x,{_slot:sl}); }); });
+  if(typeof h.memo==='string'&&h.memo.trim()) o['memo|']={memo:h.memo};
+  return o;
+}
+function hhNm(v){ return phIsData(v) ? PH_PRE+phReg(v) : v; }
+// 예전 항목(a)에 있던 글 가운데 지금 항목(b)에는 없는 칸
+function hhLostFields(a,b){
+  return Object.keys(a).filter(function(k){
+    var v=a[k], w=b&&b[k]; if(HH_SKIP[k]||k.charAt(0)==='_'||v===''||v==null||typeof v==='boolean') return false;
+    if(Array.isArray(v)){ var js=function(x){ return JSON.stringify(x,function(_,y){ return hhNm(y); }); }, have=(Array.isArray(w)?w:[]).map(js); return v.some(function(x){ return have.indexOf(js(x))<0; }); }
+    if(typeof v==='object') return false;
+    return !(typeof v==='string' ? String(w==null?'':w).indexOf(v.trim())>=0 : String(v)===String(w));
+  });
+}
+function hhLoses(oldH,newH){ var A=hhItems(oldH),B=hhItems(newH); return Object.keys(A).some(function(k){ return !B[k]||hhLostFields(A[k],B[k]).length; }); }
+function hhKeep(){
+  clearTimeout(_hhT); _hhT=null;
+  if(!currentUser||!S.health) return _hhQ;
+  var j; try{ j=JSON.stringify(S.health,function(k,v){ return k==='tab'?undefined:hhNm(v); }); }catch(e){ return _hhQ; }
+  if(j===_hhLast) return _hhQ;
+  _hhLast=j;
+  var key='hh|'+currentUser.uid, now=Date.now();
+  _hhQ=_hhQ.then(function(){ return phTx('u','readwrite',function(os){
+    var g=os.get(key);
+    g.onsuccess=function(){
+      var a=Array.isArray(g.result)?g.result:[], l=a[a.length-1];
+      if(l&&l.j===j) return;
+      if(!l&&!Object.keys(hhItems(JSON.parse(j))).length) return;
+      if(l&&now-l.at<600000&&!hhLoses(JSON.parse(l.j),JSON.parse(j))) a.pop();
+      a.push({at:now,j:j});
+      a=a.filter(function(x,i){ return i===a.length-1||a[i+1].at>now-HH_DAYS*864e5; }).slice(-HH_MAX);   // 다음 것으로 바뀐 지 14일이 지난 것만 버린다
+      os.put(a,key);
+    };
+    return g;
+  }); }).catch(function(){});
+  return _hhQ;
+}
+function hhSoon(){ clearTimeout(_hhT); _hhT=setTimeout(hhKeep,800); }
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden'&&_appReady&&!_noSave) hhKeep(); });
+window.addEventListener('pagehide', function(){ if(_appReady&&!_noSave) hhKeep(); });
+// 지금은 없는 항목과, 글이 없어지거나 바뀐 항목을 최근 것부터 모은다
+function hhFind(list){
+  var now=hhItems(S.health), out=[], seen={}, cnt={};
+  for(var i=list.length-1;i>=0;i--){
+    var its=hhItems(JSON.parse(list[i].j)), until=i===list.length-1?Date.now():list[i+1].at;
+    Object.keys(its).forEach(function(k){
+      var x=its[k], cur=now[k], lost=hhLostFields(x,cur); if(cur&&!lost.length) return;
+      if(!cur&&cnt[k]) { var p=out.filter(function(y){ return y.k===k; }); if(p.some(function(y){ return !hhLostFields(x,y.x).length; })) return; }
+      var sig=k+JSON.stringify(lost.map(function(f){ return [f,x[f]]; })); if(seen[sig]||(cnt[k]||0)>=5) return;
+      seen[sig]=1; cnt[k]=(cnt[k]||0)+1; out.push({k:k,x:x,gone:!cur,lost:lost,until:until});
+    });
+  }
+  return out;
+}
+async function openHealthHist(){
+  await hhKeep();
+  var list=await phTx('u','readonly',function(os){ return os.get('hh|'+phUid()); });
+  list=Array.isArray(list)?list:[]; _hhShown=hhFind(list);
+  var val=function(f,v){ return f==='metrics'?hrMetricsToText(v):f==='files'?v.map(function(x){ return x.name||'첨부'; }).join(', '):String(v); };
+  var h='<div style="font-size:.86em;color:var(--t3);line-height:1.6;margin-bottom:12px">최근 '+HH_DAYS+'일 동안 이 기기에서 지워지거나 바뀐 건강 글이에요. 되살려도 다른 내용은 그대로예요.</div>';
+  if(!_hhShown.length) h+='<div style="padding:26px 0;text-align:center;color:var(--t3)">'+(list.length?'없어지거나 바뀐 글이 없어요':'아직 보관된 내용이 없어요')+'</div>';
+  _hhShown.forEach(function(o,i){
+    var kd=o.k.split('|')[0], x=o.x, nm=x.title||x.name||(kd==='inbody'?x.date:'')||'';
+    h+='<div style="padding:12px 0;border-top:1px solid var(--border)"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'+
+      '<span style="font-size:.76em;font-weight:700;color:var(--accent);background:var(--al);padding:2px 8px;border-radius:99px;flex-shrink:0">'+(HH_KIND[kd]||'')+'</span>'+
+      '<b style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(nm)+'</b>'+
+      '<button type="button" class="hlx-b p" style="flex-shrink:0" onclick="hhRestore('+i+')">'+(o.gone?'되살리기':'이때 글로')+'</button></div>'+
+      '<div style="font-size:.78em;color:var(--t3);margin-bottom:6px">'+(o.gone?'없어짐':'바뀜')+' · '+lsdWhen(o.until)+'까지 있던 글</div>'+
+      o.lost.filter(function(f){ return HH_FIELD[f]&&!((f==='title'||f==='name')&&o.gone); }).map(function(f){
+        return '<div style="font-size:.92em;line-height:1.6;color:var(--t2);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:3px"><span style="color:var(--t3)">'+HH_FIELD[f]+'</span> '+esc(val(f,x[f]))+'</div>'; }).join('')+
+    '</div>';
+  });
+  openMo('건강 지난 글',h,'<button class="btn bg" onclick="closeMo()">닫기</button>');
+}
+async function hhRestore(i){
+  var o=_hhShown[i]; if(!o) return;
+  var kd=o.k.split('|')[0], x=JSON.parse(JSON.stringify(o.x)), H=S.health, sl=x._slot; delete x._slot;
+  if(kd==='memo') H.memo=x.memo;
+  else{
+    var arr;
+    if(kd==='supplements'){
+      if(!isObj(H.supplements)) H.supplements={};
+      Object.keys(H.supplements).forEach(function(k){ if(Array.isArray(H.supplements[k])&&H.supplements[k].some(function(y){ return y&&y.id===x.id; })) sl=k; });
+      arr=H.supplements[sl]=H.supplements[sl]||[];
+    } else arr=H[kd]=H[kd]||[];
+    var cur=arr.find(function(y){ return y&&y.id===x.id; });
+    if(cur) o.lost.forEach(function(f){ cur[f]=x[f]; }); else arr.push(x);   // 바뀐 칸만 예전 글로
+  }
+  save(); await phHydrate(H); save(); render(); await openHealthHist();
+  lsdToast(o.gone?'되살렸어요 ✓':'그때 글로 바꿨어요 ✓');
+}
+
 // 로그인 화면 표시
 function showLoginScreen() {
   document.getElementById('app-wrap').style.display = 'none';
@@ -4688,6 +4792,7 @@ function save(){
           : '브라우저 저장 공간이 부족해요. 오래된 데이터를 정리해 주세요.'));
     }
   }
+  hhSoon();
   scheduleSave();
 }
 function gid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
@@ -13947,6 +14052,7 @@ function renderSettings(){
           '<button type="button" style="display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;min-height:42px;padding:8px 6px;border-radius:12px;border:1.5px solid transparent;background:#F8F6F0;color:var(--text);cursor:pointer;font-family:inherit;font-size:0.86em" onclick="exportD()">📤 내보내기</button>'+
           '<label style="display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;min-height:42px;padding:8px 6px;border-radius:12px;border:1.5px solid transparent;background:#F8F6F0;color:var(--text);cursor:pointer;font-family:inherit;font-size:0.86em">📥 가져오기<input type="file" accept=".json" style="display:none" onchange="importD(this)"></label>'+
           '<label style="display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;min-height:42px;padding:8px 6px;border-radius:12px;border:1.5px solid transparent;background:#F8F6F0;color:var(--text);cursor:pointer;font-family:inherit;font-size:0.86em" title="백업 파일에 있는 검진 기록·일정·인바디·영양제·건강 상태 중, 지금 없는 것만 추가해요">🩺 건강 합치기<input type="file" accept=".json" style="display:none" onchange="mergeHealthFromBackup(this)"></label>'+
+          '<button type="button" style="display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;min-height:42px;padding:8px 6px;border-radius:12px;border:1.5px solid transparent;background:#F8F6F0;color:var(--text);cursor:pointer;font-family:inherit;font-size:0.86em" title="최근 14일 동안 지워지거나 바뀐 건강 글을 되살려요" onclick="openHealthHist()">🕘 건강 지난 글</button>'+
           '<button type="button" style="display:flex;align-items:center;justify-content:center;text-align:center;gap:5px;min-height:42px;padding:8px 6px;border-radius:12px;border:1.5px solid transparent;background:#F8F6F0;color:var(--text);cursor:pointer;font-family:inherit;font-size:0.86em;color:var(--red)" onclick="resetD()">🗑️ 초기화</button>'+
         '</div>'+
       '</div></div>'
@@ -17339,7 +17445,7 @@ auth.onAuthStateChanged(async function(user){
       hasLocal = (!u || u === user.uid) && !!JSON.parse(localStorage.getItem(KEY) || 'null');
       if (localStorage.getItem(LEDGER_KEY)) JSON.parse(localStorage.getItem(LEDGER_KEY));
     } catch(e) { hasLocal = false; }
-    if (hasLocal) { load(); loadLedger(); base = await loadBase(); }
+    if (hasLocal) { load(); loadLedger(); hhKeep(); base = await loadBase(); }
     try { cloud = await loadFromCloud(); } catch(e) { console.error('Cloud load error:', e); }
 
     if (!cloud && !hasLocal) {
@@ -17381,6 +17487,7 @@ auth.onAuthStateChanged(async function(user){
     hideLoginScreen();
     initApp();
     _appReady = true;
+    hhKeep();
     if (_cloudReady) saveToCloud();   // 이 기기에만 있던 변경이 있으면 올린다 (없으면 아무것도 안 보냄)
   } else {
     if (currentUser) { _noSave = true; location.reload(); return; }   // 로그아웃: 화면에 남은 내용까지 비우고 로그인 화면으로
